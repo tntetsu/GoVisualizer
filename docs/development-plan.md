@@ -37,7 +37,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 
 | Phase | 内容 | 誰が回すか | 完了条件 | 状況 |
 |---|---|---|---|---|
-| **S. 立ち上げ** | S1 リポジトリを作る（private）。S2 Go と Delve を入れる。S3 CppVisualizer のハーネスとコンテキストの仕組みを写す（5 節）。S4 この計画書 | 人とのセッション | `npm test`・`doctor` が通り、6 つの hook が効くことを `tests/harness.test.js` で確かめた。CI（`actions/setup-go`）が通る | **手元は済み（2026-12-01）**。GitHub のリポジトリの作成・push・CI は利用者の確認待ち |
+| **S. 立ち上げ** | S1 リポジトリを作る（private）。S2 Go と Delve を入れる。S3 CppVisualizer のハーネスとコンテキストの仕組みを写す（5 節）。S4 この計画書 | 人とのセッション | `npm test`・`doctor` が通り、6 つの hook が効くことを `tests/harness.test.js` で確かめた。CI（`actions/setup-go`）が通る | **済み（2026-12-01）**。1 セッション（CppVisualizer のセッションから）。GitHub は private（`tntetsu/GoVisualizer`）、CI は成功（run 46573254044、約 1 分）。わざと壊す確認の初回の見逃しから HAR-001（台帳 XR-014） |
 | **0. スパイク** | `@lezer/go` の評価、小さな評価器、全ビューに載せる。3 節を決める。画面の道具（5 節の「Phase 0 で写す」）を写す | 人とのセッション | ADR-001〜004、報告書 `docs/phase0-report.md`、Go / No-Go | まだ |
 | **1. 土台の調整** | 画面の作業ブランチに、スライス（元の配列・`len`・`cap`・共有）の見せ方を足す。ポインタ・構造体は Cpp の画面を使う | 人とのセッション（共有の土台なので） | JS・Python・Java・C/C++ の画面が変わらない（`check-siblings --all`）。タグ `multilang-*` | まだ |
 | **L. ループを作る** | [start-plan.md](start-plan.md) の 3 節のループの仕様書（`docs/loops/`）・進捗ファイル（`docs/progress.md`）・起動スクリプト（`scripts/loop.mjs`）を作り、1 回だけ回して確かめる | 人とのセッション | start-plan.md の 4 節のテストが通る。わざと壊す確認にループの部品を足す | まだ |

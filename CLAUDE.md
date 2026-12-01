@@ -20,7 +20,7 @@
 - パーサーは `@lezer/go` ＋ 自前の AST 変換（構文エラーの説明は自前）
 - **人が決めることと、ループに任せることを分ける**（[docs/start-plan.md](docs/start-plan.md) の 1 節）。設計の判断（ADR）と共有の土台の変更は人とのセッションで、決まった範囲を埋める作業はループ（段階 L で作る）で行う
 
-**現在のステータス**（2026-12-01）: **段階 S（立ち上げ）の手元の作業は済み**。Go 1.27.4・Delve 1.27.2 を入れ、CppVisualizer のハーネス（hooks 6 つ・印・わざと壊す確認・文書のテスト・CI）を写した。GitHub のリポジトリ（private）・push・CI は確認待ち。次は Phase 0（スパイク）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
+**現在のステータス**（2026-12-01）: **段階 S（立ち上げ）は済み**。Go 1.27.4・Delve 1.27.2 を入れ、CppVisualizer のハーネス（hooks 6 つ・印・わざと壊す確認・文書のテスト・CI）を写した。GitHub は private。次は Phase 0（スパイク）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
 
 ## 関連リポジトリ
 
