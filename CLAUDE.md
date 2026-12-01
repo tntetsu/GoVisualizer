@@ -2,7 +2,7 @@
 
 このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
 
-<!-- 反映済み: ADR-000 -->
+<!-- 反映済み: ADR-005 -->
 
 ## プロジェクト概要
 
@@ -17,10 +17,10 @@
 - **実行時の状態はすべて配列に記録する**（オムニシェント・デバッグ）
 - **AST のノード型名は、意味が同じ構文には JS（ESTree）の名前を使い**、Go 固有の構文には新しい型を足す
 - 言語ごとの差は**言語プロファイル**でフロントエンドに渡す
-- パーサーは `@lezer/go` ＋ 自前の AST 変換（構文エラーの説明は自前）
+- パーサーは `@lezer/go` ＋ 自前の AST 変換（式の骨組みは組み直す。構文エラーの説明は自前。ADR-001）
 - **人が決めることと、ループに任せることを分ける**（[docs/start-plan.md](docs/start-plan.md) の 1 節）。設計の判断（ADR）と共有の土台の変更は人とのセッションで、決まった範囲を埋める作業はループ（段階 L で作る）で行う
 
-**現在のステータス**（2026-12-01）: **段階 S（立ち上げ）は済み**。Go 1.27.4・Delve 1.27.2 を入れ、CppVisualizer のハーネス（hooks 6 つ・印・わざと壊す確認・文書のテスト・CI）を写した。GitHub は private。次は Phase 0（スパイク）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
+**現在のステータス**（2026-12-01）: **段階 S・Phase 0（スパイク）は済み**（Go）。`@lezer/go` は式の骨組みを組み直して使う（ADR-001）。値の表現・型の検査・本物との比べ方は ADR-002〜004。本物の Go・Delve との比較がすべて一致し、全ビューに載った。次は Phase 1（スライスの見せ方）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
 
 ## 関連リポジトリ
 
@@ -71,9 +71,9 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 ### テスト
 
 - テストは Node 標準の `node:test` を使う
-- **Go の意味の正しさは、本物の処理系と比べるテストで確認する**：同じプログラムを `go run` で実行し、(1) 出力と終了のしかた、(2) 変数の状態の変化の列（Delve で取り出す）を比べる（Phase 0 で作る）。`map` の繰り返しの順序・ゴルーチンのスケジュールに頼る出力は比べない
+- **Go の意味の正しさは、本物の処理系と比べるテストで確認する**：同じプログラムを `go run` で実行し、(1) 出力と終了のしかた、(2) 変数の状態の変化の列（Delve で取り出す。ADR-004）を比べる。`map` の繰り返しの順序・ゴルーチンのスケジュールに頼る出力は比べない
 - **エラーメッセージ**：日本語は初学者向けの説明、英語表示では本物（`go build`・`go run`）と同じ文面。訳し漏れを検出するテストを最初から作る（`tests/messages-en.test.js`）
-- **ルーチン**：`src/` を変えたら、コミットの前に `npm run coverage:check`（**hook が強制する**）。エンジンか言語プロファイルを変えたら `npm run test:dom`（Phase 0 で写す。**hook が強制する**）。テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。**hook が強制する**）
+- **ルーチン**：`src/` を変えたら、コミットの前に `npm run coverage:check`（**hook が強制する**）。エンジンか言語プロファイルを変えたら `npm run test:dom`（**hook が強制する**）。テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。**hook が強制する**）
 
 ## コマンド
 
@@ -81,8 +81,12 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 npm install                     # 兄弟ディレクトリに ../JSInterpreter-core・../JSVisualizer-multilang が必要（file: 依存）
 npm test                        # 全テスト
 npm run coverage:check          # カバレッジの抜けの確認（通ると印を書く）
+npm run test:dom                # 画面の回帰テスト（変更の前と後の全サンプル × 全タブの表示を比べる。通ると印を書く）
 npm run doctor                  # 開発環境の点検（go・dlv・兄弟の worktree・Chromium・hooks）
 npm run mutation:check          # わざと壊す確認（mutation）：わざと壊して、テストが見つけるか（テスト・hook を変えたら）
+node scripts/build.mjs --serve  # ビルドして http://127.0.0.1:8129/ で配信
+node scripts/run.mjs main.go    # エンジンだけで実行（出力と終了コード）
+node scripts/shot.mjs 30_slices --human 12 --tab memory   # 1 つの場面のスクリーンショット（ブラウザのエラーも）
 go run main.go                  # 本物で実行（比較の正解。Go は ~/.local/go、Delve は ~/go/bin。どちらも ~/.local/bin にリンク）
 go build -gcflags='all=-N -l' -o /tmp/x main.go && dlv exec /tmp/x   # 変数の状態を見る（最適化を切る）
 ```

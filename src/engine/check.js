@@ -1,0 +1,1802 @@
+/**
+ * check.js — Go の型の検査（コンパイルエラー。ADR-003）
+ *
+ * AST に型を付ける：式の node.gtype（型）・node.constValue（定数の値。評価器はこれを返す）・node.box（インターフェースに
+ * 入れる値）、名前の node.ref（何を指すか）、呼び出しの node.callKind など。評価器はこれを使う。
+ *
+ * エラーは、本物の go build と同じ文面（英語）と、初学者向けの日本語の説明を対にする。本物はエラーを位置の順に並べて
+ * 出すので、文ごとに集めてから、いちばん前のものを投げる（行と文面を本物と比べる。tests/compile-errors.test.js）。
+ *
+ * 定数の値：検査の中では、整数は BigInt、小数は number、文字列はバイトの列、bool は boolean で持つ。型が決まったら
+ * 評価器の値の形（values.js）に直して node.constValue に置く。
+ */
+import {
+  T, U, GoType, ANY, ERROR, ERROR_STRING, under, isUntyped, defaultType, identical, comparable, typeString, intRange,
+  isInteger, isFloat, isNumeric, isString, isBoolean, isIface, isPointer, isStruct, isArray, isSlice, isMap, isFunc,
+  isNillable, arrayOf, sliceOf, mapOf, pointerTo, structOf, funcOf, ifaceOf, tupleOf, named, lookupMember, missingMethod,
+} from './types.js';
+import { norm, encodeString } from './values.js';
+import { Rat, isRat } from './rat.js';
+import { GoCompileError, GoUnsupportedError } from './errors.js';
+import { PACKAGES } from './packages.js';
+
+// ── スコープ ───────────────────────────────────────────────────────────────────
+
+class Env {
+  constructor(parent = null, kind = 'block') {
+    this.names = new Map();
+    this.parent = parent;
+    this.kind = kind;
+    this.fn = parent?.fn ?? null;
+  }
+  lookup(name) {
+    for (let e = this; e; e = e.parent) if (e.names.has(name)) return e.names.get(name);
+    return null;
+  }
+}
+
+const BUILTIN_NAMES = ['len', 'cap', 'append', 'make', 'new', 'delete', 'copy', 'panic', 'recover', 'print', 'println', 'min', 'max', 'clear'];
+
+function universe() {
+  const u = new Env(null, 'universe');
+  for (const [name, t] of Object.entries({
+    int: T.int, int8: T.int8, int16: T.int16, int32: T.int32, int64: T.int64, uint: T.uint, uint8: T.uint8, uint16: T.uint16,
+    uint32: T.uint32, uint64: T.uint64, uintptr: T.uintptr, float32: T.float32, float64: T.float64, string: T.string,
+    bool: T.bool, byte: T.byte, rune: T.rune, error: ERROR, any: ANY,
+  })) u.names.set(name, { kind: 'type', name, type: t });
+  u.names.set('true', { kind: 'const', name: 'true', type: U.bool, val: true });
+  u.names.set('false', { kind: 'const', name: 'false', type: U.bool, val: false });
+  u.names.set('nil', { kind: 'nil', name: 'nil' });
+  u.names.set('iota', { kind: 'iota', name: 'iota' });
+  for (const b of BUILTIN_NAMES) u.names.set(b, { kind: 'builtin', name: b });
+  for (const c of ['complex64', 'complex128']) u.names.set(c, { kind: 'type', name: c, type: null, unsupported: true });
+  return u;
+}
+
+// ── 式の文字列（本物のエラーの文面と同じ書き方） ─────────────────────────────────
+
+export function exprString(n) {
+  if (!n) return '';
+  const s = exprString;
+  let out;
+  switch (n.type) {
+    case 'Identifier': out = n.name; break;
+    case 'Literal': out = n.raw; break;
+    case 'BinaryExpression': case 'LogicalExpression': out = `${s(n.left)} ${n.operator} ${s(n.right)}`; break;
+    case 'UnaryExpression': out = `${n.operator}${s(n.argument)}`; break;
+    case 'CallExpression': out = `${s(n.callee)}(${n.arguments.map(s).join(', ')}${n.spread ? '...' : ''})`; break;
+    case 'MemberExpression': out = n.computed ? `${s(n.object)}[${s(n.property)}]` : `${s(n.object)}.${n.property.name}`; break;
+    case 'SliceExpression': out = `${s(n.object)}[${s(n.low)}:${s(n.high)}${n.full ? `:${s(n.max)}` : ''}]`; break;
+    case 'TypeAssertion': out = `${s(n.expression)}.(${typeExprString(n.typeExpr)})`; break;
+    case 'CompositeLiteral': out = `${n.typeExpr ? typeExprString(n.typeExpr) : ''}{${n.elements.length ? '…' : ''}}`; break;
+    case 'FunctionExpression': out = '(func literal)'; break;
+    case 'TypeExpr': out = typeExprString(n); break;
+    default: out = '?';
+  }
+  return n.paren ? `(${out})` : out;
+}
+
+function typeExprString(te) {
+  if (!te) return '';
+  switch (te.kind) {
+    case 'name': case 'qualified': return te.name;
+    case 'pointer': return `*${typeExprString(te.elem)}`;
+    case 'slice': return `[]${typeExprString(te.elem)}`;
+    case 'array': return `[${te.len ? exprString(te.len) : '...'}]${typeExprString(te.elem)}`;
+    case 'map': return `map[${typeExprString(te.key)}]${typeExprString(te.elem)}`;
+    case 'struct': return 'struct{…}';
+    case 'func': return 'func(…)';
+    case 'iface': return 'interface{…}';
+  }
+  return '?';
+}
+
+/** 定数の値の書き方（エラーの文面の constant 300） */
+function constString(v, t) {
+  if (isRat(v)) return v.toString();
+  if (typeof v === 'string') return JSON.stringify(new TextDecoder().decode(Uint8Array.from(v, c => c.charCodeAt(0))));
+  if (typeof v === 'number') return Number.isInteger(v) && Math.abs(v) < 1e21 ? String(v) : String(v);
+  if (isUntyped(t) && t === U.rune) return String(v);
+  return String(v);
+}
+
+/** 型の種類の言葉（variable of struct type P。名前を付けた型のうち、本物が種類を書くもの） */
+function typeDesc(t) {
+  if (t?.kind === 'named' && !t.predeclared && t.underlying) {
+    const k = { struct: 'struct', iface: 'interface', slice: 'slice', map: 'map', pointer: 'pointer', func: 'func', array: 'array' }[t.underlying.kind];
+    if (k) return `${k} type ${typeString(t)}`;
+  }
+  return `type ${typeString(t)}`;
+}
+
+// ── 検査 ───────────────────────────────────────────────────────────────────────
+
+class Checker {
+  constructor(ast) {
+    this.ast = ast;
+    this.errors = [];
+    this.universe = universe();
+    this.pkg = new Env(this.universe, 'package');
+    this.imports = new Map();   // 名前 → { path, used, node }
+    this.funcEnvs = [];         // 関数の中の変数（使われていないものを知らせる）
+  }
+
+  /** エラーを作る（日本語・本物の文面） */
+  error(ja, node, go) {
+    return new GoCompileError(ja, node?.loc ?? { line: 0, column: 0 }, go);
+  }
+
+  /** エラーを記録して先へ進む（本物は位置の順に並べて出す） */
+  report(e) {
+    if (!(e instanceof GoCompileError) && !(e instanceof GoUnsupportedError)) throw e;
+    this.errors.push(e);
+  }
+
+  /** 文などを 1 つ検査し、エラーなら記録して続ける */
+  guard(fn) {
+    try { fn(); } catch (e) { this.report(e); }
+  }
+
+  run() {
+    const ast = this.ast;
+    // import
+    for (const spec of ast.imports) {
+      if (!PACKAGES[spec.path]) {
+        this.report(new GoUnsupportedError(`パッケージ "${spec.path}"`, spec.loc, `package "${spec.path}"`));
+        continue;
+      }
+      const name = spec.path.split('/').pop();
+      if (this.imports.has(name)) {
+        this.report(this.error(`"${spec.path}" を 2 回 import しています`, spec, `${name} redeclared in this block`));
+        continue;
+      }
+      this.imports.set(name, { kind: 'pkg', name, path: spec.path, used: false, node: spec });
+    }
+    // 型の名前を先に登録する（互いに参照する型のため）
+    const typeDecls = ast.body.filter(d => d.type === 'TypeDeclaration');
+    for (const d of typeDecls) {
+      if (this.pkg.names.has(d.id.name)) { this.report(this.redeclared(d.id)); continue; }
+      const t = d.alias ? null : named(d.id.name);
+      this.pkg.names.set(d.id.name, { kind: 'type', name: d.id.name, type: t, decl: d });
+    }
+    for (const d of typeDecls) this.guard(() => this.resolveTypeDecl(d, this.pkg));
+    // 関数の宣言（シグネチャ）とメソッド
+    for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
+      this.guard(() => this.declareFunc(d));
+    }
+    // パッケージの定数・変数（書いた順）
+    for (const d of ast.body) {
+      if (d.type === 'ConstDeclaration') this.guard(() => this.constDecl(d, this.pkg));
+      if (d.type === 'VariableDeclaration') this.guard(() => this.varDecl(d, this.pkg, true));
+    }
+    // 関数の本体
+    for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
+      if (d.sig) this.guard(() => this.funcBody(d, d.sig, this.pkg));
+    }
+    // 使っていない import
+    for (const imp of this.imports.values()) {
+      if (!imp.used) this.report(this.error(`import した "${imp.path}" を使っていません（使わないパッケージは import しません）`, imp.node, `"${imp.path}" imported and not used`));
+    }
+    const main = this.pkg.names.get('main');
+    if (!main || main.kind !== 'func') {
+      this.report(this.error('main 関数（func main() { … }）がありません', { loc: { line: 1, column: 1 } }, 'function main is undeclared in the main package'));
+    }
+    if (this.errors.length) {
+      this.errors.sort((a, b) => (a.loc?.line ?? 0) - (b.loc?.line ?? 0) || (a.loc?.column ?? 0) - (b.loc?.column ?? 0));
+      throw this.errors[0];
+    }
+  }
+
+  redeclared(id) {
+    return this.error(`${id.name} は、同じ所ですでに宣言されています`, id, `${id.name} redeclared in this block`);
+  }
+
+  // ── 型 ──
+
+  /** 型の式 → GoType */
+  resolveType(te, env) {
+    if (!te) return null;
+    switch (te.kind) {
+      case 'name': {
+        const e = env.lookup(te.name);
+        if (!e) throw this.error(`型 ${te.name} が見つかりません`, te, `undefined: ${te.name}`);
+        if (e.kind !== 'type') throw this.error(`${te.name} は型ではありません`, te, `${te.name} is not a type`);
+        if (e.unsupported) throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
+        if (!e.type) this.resolveTypeDecl(e.decl, env);   // 別名を先に
+        return e.type;
+      }
+      case 'qualified': {
+        // パッケージの型（strings.Builder）：import は使ったことにする（使っていない import のエラーを先に出さない）
+        const imp = this.imports.get(te.name.split('.')[0]);
+        if (imp) imp.used = true;
+        throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
+      }
+      case 'pointer': return pointerTo(this.resolveType(te.elem, env));
+      case 'slice': return sliceOf(this.resolveType(te.elem, env));
+      case 'map': {
+        const k = this.resolveType(te.key, env);
+        if (!comparable(k)) throw this.error(`map のキーには、== で比べられる型を使います（${typeString(k)} は比べられません）`, te.key, `invalid map key type ${typeString(k)}`);
+        return mapOf(k, this.resolveType(te.elem, env));
+      }
+      case 'array': {
+        if (!te.len) throw new GoUnsupportedError('[...] の配列の型', te.loc, '[...] array types outside composite literals');
+        const x = this.expr(te.len, env);
+        if (x.mode !== 'const' || !isInteger(x.type) && !(isUntyped(x.type) && Number.isInteger(Number(x.val)))) {
+          throw this.error('配列の長さには、定数の整数を書きます', te.len, `array length ${exprString(te.len)} (${this.desc(x)}) must be constant`);
+        }
+        const n = Number(x.val);
+        if (n < 0) throw this.error('配列の長さは 0 以上にします', te.len, `invalid array length ${exprString(te.len)}`);
+        return arrayOf(this.resolveType(te.elem, env), n);
+      }
+      case 'struct': {
+        const seen = new Set();
+        const fields = te.fields.map(f => {
+          if (seen.has(f.name)) throw this.error(`フィールド ${f.name} が 2 回あります`, f, `${f.name} redeclared`);
+          seen.add(f.name);
+          return { name: f.name, type: this.resolveType(f.typeExpr, env), embedded: !!f.embedded };
+        });
+        return structOf(fields);
+      }
+      case 'func': return this.signature(te.params, te.results, env).type;
+      case 'iface': {
+        const methods = te.methods.map(m => ({ name: m.name, type: this.signature(m.params, m.results, env).type }));
+        return methods.length ? ifaceOf(methods) : ANY;
+      }
+    }
+    throw new GoUnsupportedError('この型の書き方', te.loc, 'this type syntax');
+  }
+
+  resolveTypeDecl(d, env) {
+    const entry = env.names.get(d.id.name);
+    if (d.alias) {
+      if (!entry.type) entry.type = this.resolveType(d.typeExpr, env);
+      return;
+    }
+    if (entry.type.underlying) return;
+    const u = this.resolveType(d.typeExpr, env);
+    entry.type.underlying = u.kind === 'named' ? (u.underlying ?? (this.resolveTypeDecl(env.lookup(u.name).decl, env), u.underlying)) : u;
+  }
+
+  /** 引数と戻り値 → { type, params: [{ name, type }], results: [{ name, type }] } */
+  signature(params, results, env) {
+    const ps = params.map(p => ({ name: p.name, type: this.resolveType(p.typeExpr, env), variadic: p.variadic, node: p }));
+    const variadic = ps.length > 0 && ps[ps.length - 1].variadic;
+    if (ps.some((p, i) => p.variadic && i < ps.length - 1)) {
+      throw this.error('... は最後の引数にだけ付けます', params[0], 'can only use ... with final parameter');
+    }
+    if (variadic) ps[ps.length - 1].type = sliceOf(ps[ps.length - 1].type);
+    const rs = results.map(r => ({ name: r.name, type: this.resolveType(r.typeExpr, env), loc: r.loc }));
+    return { type: funcOf(ps.map(p => p.type), rs.map(r => r.type), variadic), params: ps, results: rs };
+  }
+
+  declareFunc(d) {
+    const sig = this.signature(d.params, d.results, this.pkg);
+    d.sig = sig;
+    if (d.recv) {
+      // メソッド：レシーバの型（T か *T。T はこのパッケージで名前を付けた型）
+      let rt = d.recv.typeExpr;
+      const ptrRecv = rt.kind === 'pointer';
+      if (ptrRecv) rt = rt.elem;
+      const e = rt.kind === 'name' ? this.pkg.lookup(rt.name) : null;
+      if (!e || e.kind !== 'type' || e.type?.kind !== 'named' || e.type.predeclared) {
+        throw this.error(`メソッドのレシーバには、このプログラムで type で名前を付けた型を書きます`, d.recv, `cannot define new methods on non-local type ${typeExprString(rt)}`);
+      }
+      const T0 = e.type;
+      if (isPointer(T0) || isIface(T0)) throw this.error('ポインタ・インターフェースの型にはメソッドを定義できません', d.recv, `invalid receiver type ${typeString(T0)}`);
+      if (T0.methods.has(d.id.name)) throw this.error(`メソッド ${typeString(T0)}.${d.id.name} はすでに定義されています`, d.id, `method ${typeString(T0)}.${d.id.name} already declared`);
+      if (isStruct(T0) && under(T0).fields.some(f => f.name === d.id.name)) {
+        throw this.error(`${typeString(T0)} には同じ名前のフィールド ${d.id.name} があります`, d.id, `field and method with the same name ${d.id.name}`);
+      }
+      d.recvType = ptrRecv ? pointerTo(T0) : T0;
+      d.ptrRecv = ptrRecv;
+      T0.methods.set(d.id.name, { name: d.id.name, type: sig.type, ptrRecv, decl: d });
+      d.qualifiedName = `${T0.name}.${d.id.name}`;
+      return;
+    }
+    if (d.id.name === 'init') throw new GoUnsupportedError('init 関数', d.loc, 'init functions');
+    if (this.pkg.names.has(d.id.name)) throw this.redeclared(d.id);
+    this.pkg.names.set(d.id.name, { kind: 'func', name: d.id.name, type: sig.type, decl: d });
+    d.qualifiedName = d.id.name;
+    if (d.id.name === 'main' && (d.params.length || d.results.length)) {
+      throw this.error('main 関数には、引数も戻り値も書きません', d.id, 'func main must have no arguments and no return values');
+    }
+  }
+
+  // ── 宣言 ──
+
+  /** 変数を登録する */
+  declareVar(env, id, type, global = false) {
+    id.gtype = type;
+    if (id.name === '_') return null;
+    if (env.names.has(id.name) && env.kind !== 'universe') throw this.redeclared(id);
+    const v = { kind: 'var', name: id.name, type, decl: id, used: false, global, fnNode: global ? null : this.fnNode };
+    env.names.set(id.name, v);
+    id.ref = v;
+    if (!global) this.currentFnVars?.push(v);
+    return v;
+  }
+
+  varDecl(d, env, global = false) {
+    const ids = d.declarations.map(x => x.id);
+    if (d.kind === ':=') return this.shortVarDecl(d, env);
+    const declType = d.typeExpr ? this.resolveType(d.typeExpr, env) : null;
+    const values = d.values;
+    let types;
+    if (values.length === 0) {
+      types = ids.map(() => declType);
+    } else if (d.tupleInit) {
+      const x = this.expr(d.tupleInit, env);
+      const tt = this.tupleTypes(x, d.tupleInit, ids.length, 'variable');
+      types = tt.map(t => declType ?? t);
+      if (declType) tt.forEach((t, i) => this.assignTypes(t, declType, d.tupleInit, 'variable declaration'));
+    } else {
+      if (values.length !== ids.length) throw this.countMismatch(ids.length, values.length, values[0] ?? d, 'variable');
+      types = values.map((v, i) => {
+        const x = this.expr(v, env);
+        if (x.type?.kind === 'tuple') this.tupleTypes(x, v, ids.length, 'variable');
+        this.single(x, v);
+        if (declType) { this.assign(x, declType, 'variable declaration'); return declType; }
+        if (x.mode === 'nil') throw this.error('型を書かずに nil を入れることはできません（var x *T = nil のように型を書きます）', v, 'use of untyped nil in variable declaration');
+        this.convertUntyped(x, defaultType(x.type), 'variable declaration');
+        return x.type;
+      });
+    }
+    ids.forEach((id, i) => this.declareVar(env, id, types[i], global));
+  }
+
+  shortVarDecl(d, env) {
+    const ids = d.declarations.map(x => x.id);
+    let types;
+    if (d.tupleInit) {
+      const x = this.expr(d.tupleInit, env);
+      types = this.tupleTypes(x, d.tupleInit, ids.length, 'variable');
+    } else {
+      if (d.values.length !== ids.length) {
+        ids.forEach(id => { if (!env.names.has(id.name) && id.name !== '_') this.declareVar(env, id, T.invalid); });
+        throw this.countMismatch(ids.length, d.values.length, d.values[0] ?? d, 'variable');
+      }
+      types = d.values.map(v => {
+        const x = this.expr(v, env);
+        if (x.type?.kind === 'tuple') this.tupleTypes(x, v, ids.length, 'variable');
+        this.single(x, v);
+        if (x.mode === 'nil') throw this.error('型を書かずに nil を入れることはできません（var x *T = nil のように型を書きます）', v, 'use of untyped nil in assignment');
+        return x;
+      });
+    }
+    // 新しい変数が 1 つもなければエラー（すでにある変数には代入する）
+    const fresh = ids.filter(id => id.name !== '_' && !env.names.has(id.name));
+    if (fresh.length === 0) {
+      throw this.error(':= の左には、新しい変数を少なくとも 1 つ書きます（すでにある変数に入れるなら = を使います）', { loc: d.opLoc ?? ids[ids.length - 1].loc }, 'no new variables on left side of :=');
+    }
+    d.redeclared = [];
+    ids.forEach((id, i) => {
+      const t = types[i];
+      if (id.name !== '_' && env.names.has(id.name)) {
+        // すでにある変数：代入
+        const v = env.names.get(id.name);
+        id.ref = v;
+        id.gtype = v.type;
+        d.redeclared.push(id.name);
+        if (t instanceof GoType) this.assignTypes(t, v.type, d.tupleInit, 'assignment');
+        else this.assign(t, v.type, 'assignment');
+        return;
+      }
+      let type;
+      if (t instanceof GoType) type = t;
+      else { this.convertUntyped(t, defaultType(t.type), 'assignment'); type = t.type; }
+      this.declareVar(env, id, type);
+    });
+  }
+
+  /** 複数の値を返す呼び出しの型の列（数が合わなければエラー） */
+  tupleTypes(x, node, n, what) {
+    const call = node.type === 'CallExpression' ? exprString(node.callee) : null;
+    if (x.mode === 'novalue') throw this.error(`${exprString(node)} は値を返しません`, node, `${exprString(node)} (no value) used as value`);
+    const types = x.type?.kind === 'tuple' ? x.type.types : [x.type];
+    if (node.type === 'MemberExpression' && node.computed && isMap(node.object.gtype) && n === 2) {
+      // v, ok := m[k]
+      node.commaOk = true;
+      return [x.type, T.bool];
+    }
+    if (node.type === 'TypeAssertion' && n === 2) { node.commaOk = true; return [x.type, T.bool]; }
+    if (types.length !== n) {
+      throw this.error(`左の${what === 'variable' ? '変数' : '式'}は ${n} 個ですが、${call ?? exprString(node)} が返す値は ${types.length} 個です`, node,
+        `assignment mismatch: ${n} ${what}${n > 1 ? 's' : ''} but ${call ? `${call} returns` : `${exprString(node)} has`} ${types.length} value${types.length > 1 ? 's' : ''}`);
+    }
+    return types;
+  }
+
+  countMismatch(nl, nr, node, what) {
+    return this.error(`左の${what === 'variable' ? '変数' : '式'}は ${nl} 個ですが、右の値は ${nr} 個です（数をそろえます）`, node,
+      `assignment mismatch: ${nl} ${what}${nl > 1 ? 's' : ''} but ${nr} value${nr > 1 ? 's' : ''}`);
+  }
+
+  constDecl(d, env) {
+    for (const spec of d.specs) {
+      const declType = spec.typeExpr ? this.resolveType(spec.typeExpr, env) : null;
+      if (spec.values.length !== spec.names.length) {
+        const fewer = spec.values.length < spec.names.length;
+        throw this.error(fewer ? '定数の値が足りません' : '定数の値が多すぎます', spec.names[0],
+          fewer ? `missing init expr for ${spec.names[spec.values.length].name}` : 'extra init expr');
+      }
+      spec.names.forEach((id, i) => {
+        const v = spec.values[i];
+        this.iota = BigInt(spec.iota);
+        const x = this.expr(v, env);
+        this.iota = undefined;
+        if (x.mode !== 'const') throw this.error(`${exprString(v)} は定数ではありません（const には、コンパイルのときに決まる値を書きます）`, v, `${exprString(v)} (${this.desc(x)}) is not constant`);
+        if (declType) this.assign(x, declType, 'constant declaration');
+        id.gtype = x.type;
+        if (id.name === '_') return;
+        if (env.names.has(id.name)) throw this.redeclared(id);
+        env.names.set(id.name, { kind: 'const', name: id.name, type: x.type, val: x.val, decl: id });
+      });
+    }
+  }
+
+  // ── 関数 ──
+
+  funcBody(d, sig, outer) {
+    const prevFn = this.fnNode;
+    d.outerFn = prevFn ?? null;
+    Object.defineProperty(d, 'outerFn', { enumerable: false });
+    this.fnNode = d;
+    try { this.funcBody0(d, sig, outer); } finally { this.fnNode = prevFn; }
+  }
+
+  funcBody0(d, sig, outer) {
+    const env = new Env(outer, 'function');
+    env.fn = { sig, node: d, hasNamedResults: sig.results.some(r => r.name) };
+    const vars = [];
+    env.fnVars = vars;
+    const prevVars = this.currentFnVars;
+    this.currentFnVars = vars;
+    if (d.recv) {
+      d.recv.gtype = d.recvType;
+      if (d.recv.name !== '_' && !d.recv.unnamed) this.declareVar(env, d.recv, d.recvType).used = true;
+    }
+    sig.params.forEach((p, i) => {
+      const id = d.params[i];
+      if (id.name !== '_' && !id.unnamed) this.declareVar(env, id, p.type).used = true;
+      else id.gtype = p.type;
+    });
+    d.resultVars = sig.results.map((r, i) => {
+      const id = d.results[i];
+      if (!r.name) return null;
+      const node = { type: 'Identifier', name: r.name, loc: r.loc, end: null };
+      if (r.name !== '_') this.declareVar(env, node, r.type).used = true;
+      return { name: r.name, type: r.type };
+    });
+    // 本体のブロックは引数と同じスコープ
+    const body = d.body;
+    this.stmts(body.body, env);
+    if (sig.results.length && !this.terminates(body)) {
+      this.report(this.error(`関数 ${d.id?.name ?? ''} の最後に return がありません（値を返す関数は、どの道を通っても return で終わります）`.replace('関数  ', '関数 '), { loc: d.bodyEnd }, 'missing return'));
+    }
+    this.currentFnVars = prevVars;
+    for (const v of vars) {
+      if (!v.used && v.type !== T.invalid) {
+        this.report(this.error(`変数 ${v.name} を宣言しましたが、使っていません（Go では、使わない変数はエラーです）`, v.decl, `declared and not used: ${v.name}`));
+      }
+    }
+  }
+
+  /** 文が終わりの文か（return・panic・無限の for など。Go の仕様の Terminating statements） */
+  terminates(s) {
+    if (!s) return false;
+    switch (s.type) {
+      case 'ReturnStatement': return true;
+      case 'ExpressionStatement':
+        return s.expression.type === 'CallExpression' && s.expression.callee.type === 'Identifier' && s.expression.callee.ref?.kind === 'builtin' && s.expression.callee.name === 'panic'
+          || (s.expression.type === 'CallExpression' && s.expression.callKind === 'pkg' && s.expression.pkgFunc === 'os.Exit' && false);
+      case 'BlockStatement': return s.body.length > 0 && this.terminates(s.body[s.body.length - 1]);
+      case 'IfStatement': return !!s.alternate && this.terminates(s.consequent) && this.terminates(s.alternate);
+      case 'ForStatement': return !s.test && !s.hasBreak;
+      case 'SwitchStatement':
+        return !s.hasBreak && s.cases.some(c => c.default)
+          && s.cases.every(c => (c.consequent.length && (this.terminates(c.consequent[c.consequent.length - 1]) || c.consequent[c.consequent.length - 1].type === 'FallthroughStatement')));
+      case 'LabeledStatement': return this.terminates(s.body);
+    }
+    return false;
+  }
+
+  // ── 文 ──
+
+  stmts(list, env) {
+    for (const s of list) this.guard(() => this.stmt(s, env));
+  }
+
+  stmt(s, env) {
+    switch (s.type) {
+      case 'VariableDeclaration': return this.varDecl(s, env);
+      case 'ConstDeclaration': return this.constDecl(s, env);
+      case 'TypeDeclaration': {
+        if (env.names.has(s.id.name)) throw this.redeclared(s.id);
+        env.names.set(s.id.name, { kind: 'type', name: s.id.name, type: s.alias ? null : named(s.id.name), decl: s });
+        this.resolveTypeDecl(s, env);
+        return;
+      }
+      case 'ExpressionStatement': return this.exprStmt(s, env);
+      case 'BlockStatement': {
+        const b = new Env(env);
+        this.stmts(s.body, b);
+        return;
+      }
+      case 'IfStatement': {
+        const e = new Env(env);
+        if (s.init) this.guard(() => this.stmt(s.init, e));
+        this.guard(() => this.condition(s.test, e, 'if statement'));
+        this.guard(() => this.stmt(s.consequent, e));
+        if (s.alternate) this.guard(() => this.stmt(s.alternate, e));
+        return;
+      }
+      case 'ForStatement': {
+        const e = new Env(env);
+        if (s.init) this.guard(() => this.stmt(s.init, e));
+        if (s.test) this.guard(() => this.condition(s.test, e, 'for statement'));
+        if (s.update) {
+          if (s.update.type === 'VariableDeclaration') throw this.error('for の 3 つ目には := を書けません', s.update, 'cannot declare in post statement of for loop');
+          this.stmt(s.update, e);
+        }
+        this.loop(s, () => this.stmt(s.body, e), env);
+        return;
+      }
+      case 'ForOfStatement': return this.rangeStmt(s, env);
+      case 'SwitchStatement': return this.switchStmt(s, env);
+      case 'ReturnStatement': return this.returnStmt(s, env);
+      case 'BreakStatement': case 'ContinueStatement': {
+        const brk = s.type === 'BreakStatement';
+        const targets = this.breakables ?? [];
+        const target = s.label ? targets.find(t => t.label === s.label) : [...targets].reverse().find(t => brk || t.loop);
+        if (s.label && !target) {
+          throw this.error(`ラベル ${s.label} の付いた${brk ? '' : 'ループの'}文の中ではありません`, s, `invalid ${brk ? 'break' : 'continue'} label ${s.label}`);
+        }
+        if (!target) {
+          throw this.error(brk ? 'break は for・switch の中でだけ使えます' : 'continue は for の中でだけ使えます', s,
+            brk ? 'break is not in a loop, switch, or select' : 'continue is not in a loop');
+        }
+        if (s.label) target.used = true;
+        if (!brk && !target.loop) throw this.error(`ラベル ${s.label} はループに付いていません`, s, `invalid continue label ${s.label}`);
+        if (brk) target.node.hasBreak = true;
+        if (s.label) target.used = true;
+        return;
+      }
+      case 'LabeledStatement': {
+        const entry = { label: s.label, node: s.body, loop: ['ForStatement', 'ForOfStatement'].includes(s.body?.type), used: false, labeled: true };
+        this.pendingLabel = entry;
+        this.stmt(s.body, env);
+        if (!entry.used) throw this.error(`ラベル ${s.label} を使っていません`, s, `label ${s.label} defined and not used`);
+        return;
+      }
+      case 'DeferStatement': {
+        const call = s.call;
+        const x = this.expr(call, env, { stmt: true });
+        if (call.callKind === 'conversion') throw this.error('defer の後には関数の呼び出しを書きます（型の変換は書けません）', call, `defer requires function call, not conversion`);
+        if (call.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(call.callee.name)) {
+          throw this.error(`defer の後に ${call.callee.name} は書けません`, call, `defer discards result of ${exprString(call)}`);
+        }
+        return x;
+      }
+      case 'FallthroughStatement': {
+        if (!this.fallthroughOk?.has(s)) throw this.error('fallthrough は switch の case の最後の文にだけ書けます', s, 'fallthrough statement out of place');
+        return;
+      }
+      case 'EmptyStatement': return;
+    }
+    throw new GoUnsupportedError(`文（${s.type}）`, s.loc, `statement (${s.type})`);
+  }
+
+  /** for・switch の中（break・continue の行き先） */
+  loop(node, fn, env, isLoop = true) {
+    const entry = this.pendingLabel?.node === node ? this.pendingLabel : { label: null, node, loop: isLoop };
+    this.pendingLabel = null;
+    entry.loop = isLoop;
+    entry.node = node;
+    this.breakables = [...(this.breakables ?? []), entry];
+    try { fn(); } finally { this.breakables = this.breakables.slice(0, -1); }
+  }
+
+  condition(test, env, where) {
+    const x = this.expr(test, env);
+    this.single(x, test);
+    if (!isBoolean(x.type)) throw this.error(`${where.split(' ')[0]} の条件には、真か偽になる式（bool）を書きます`, test, `non-boolean condition in ${where}`);
+    this.convertUntyped(x, T.bool, where);
+  }
+
+  exprStmt(s, env) {
+    const e = s.expression;
+    if (e.type === 'AssignmentExpression') return this.assignStmt(e, env);
+    if (e.type === 'UpdateExpression') {
+      // x++ は x を使ったことになる（本物と同じ。x = 2 だけは使ったことにならない）
+      const x = this.expr(e.argument, env);
+      if (!isNumeric(x.type)) throw this.error(`${e.operator} は数の変数にだけ使えます`, e, `invalid operation: ${exprString(e.argument)}${e.operator} (non-numeric type ${typeString(x.type)})`);
+      this.assignable(x, e.argument);
+      e.gtype = x.type;
+      return;
+    }
+    const x = this.expr(e, env, { stmt: true });
+    if (e.type === 'CallExpression' && e.callKind !== 'conversion' && !(e.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(e.callee.name))) return;
+    throw this.error(`${exprString(e)} の値を使っていません（式だけの文は書けません）`, e, `${exprString(e)} (${this.desc(x)}) is not used`);
+  }
+
+  /** 代入の左に書けるか（変数・ポインタの先・配列の要素・フィールド・map の要素） */
+  assignable(x, node) {
+    if (x.mode === 'var' || x.mode === 'mapindex' || x.mode === 'blank') return;
+    if (node.type === 'MemberExpression' && !node.computed && node.object.type === 'MemberExpression' && node.object.computed && isMap(node.object.object.gtype)) {
+      throw this.error(`map の要素の構造体のフィールドには、直接は代入できません（いったん変数に取り出してから入れ直します）`, node, `cannot assign to struct field ${exprString(node)} in map`);
+    }
+    throw this.error(`${exprString(node)} には代入できません`, node, `cannot assign to ${exprString(node)} (neither addressable nor a map index expression)`);
+  }
+
+  assignStmt(e, env) {
+    const ops = e.operator;
+    if (e.targets) {
+      // a, b = b, a ／ a, b = f()
+      if (ops !== '=') throw this.error(`${ops} の左には 1 つだけ書きます`, e, `assignment operation ${ops} requires single-valued expressions`);
+      const lhs = e.targets.map(t => this.lhs(t, env));
+      if (e.values.length === 1 && e.targets.length > 1) {
+        const x = this.expr(e.values[0], env);
+        const types = this.tupleTypes(x, e.values[0], lhs.length, 'variable');
+        e.tuple = true;
+        lhs.forEach((l, i) => { if (l.mode !== 'blank') this.assignTypes(types[i], l.type, e.values[0], 'multiple assignment', i); });
+        return;
+      }
+      if (e.values.length !== lhs.length) throw this.countMismatch(lhs.length, e.values.length, e.values[0], 'variable');
+      e.values.forEach((v, i) => {
+        const x = this.expr(v, env);
+        this.single(x, v);
+        if (lhs[i].mode === 'blank') this.convertUntyped(x, defaultType(x.type), 'assignment');
+        else this.assign(x, lhs[i].type, 'assignment');
+      });
+      return;
+    }
+    const l = this.lhs(e.left, env, ops !== '=');
+    const x = this.expr(e.right, env);
+    if (x.type?.kind === 'tuple' && ops === '=') this.tupleTypes(x, e.right, 1, 'variable');
+    this.single(x, e.right);
+    if (ops === '=') {
+      if (l.mode === 'blank') {
+        if (x.mode === 'nil') throw this.error('_ に nil は入れられません', e.right, 'use of untyped nil in assignment');
+        this.convertUntyped(x, defaultType(x.type), 'assignment');
+      } else this.assign(x, l.type, 'assignment');
+      e.gtype = l.type;
+      return;
+    }
+    // x += y
+    const op = ops.slice(0, -1);
+    const r = this.binaryTypes(op, { ...l, mode: 'value' }, x, e, e.left, e.right);
+    e.opType = r.type;
+    e.gtype = l.type;
+  }
+
+  /** 代入の左の式 */
+  lhs(node, env, compound = false) {
+    if (node.type === 'Identifier' && node.name === '_') {
+      if (compound) throw this.error('_ は値として使えません', node, 'cannot use _ as value');
+      node.gtype = null;
+      return { mode: 'blank', type: null };
+    }
+    const x = this.expr(node, env, { lhs: !compound });
+    this.assignable(x, node);
+    return x;
+  }
+
+  rangeStmt(s, env) {
+    const e = new Env(env);
+    try {
+      this.rangeHead(s, env, e);
+    } catch (err) {
+      // 本物は、range の誤りのあとも本体を検査する（本体で使う import を「使っていない」と言わない）
+      this.report(err);
+      for (const v of [s.key, s.value]) if (v?.type === 'Identifier' && s.define && v.name !== '_' && !e.names.has(v.name)) this.declareVar(e, v, T.invalid);
+    }
+    this.loop(s, () => this.stmt(s.body, e), env);
+  }
+
+  rangeHead(s, env, e) {
+    const x = this.expr(s.right, env);
+    this.single(x, s.right);
+    let t = x.type;
+    let keyT, valT;
+    const u = under(t);
+    if (isPointer(t) && isArray(u.elem)) { keyT = T.int; valT = under(u.elem).elem; s.rangeKind = 'array'; }
+    else if (isInteger(t)) {
+      const what = `${exprString(s.right)} (${this.desc(x)})`;
+      if (s.value) throw this.error('整数の range では、変数は 1 つだけ書けます', s.value, `range over ${what} permits only one iteration variable`);
+      if (isUntyped(t)) { this.convertUntyped(x, T.int, 'range'); t = T.int; }
+      if (!isInteger(t)) throw this.error(`${exprString(s.right)} は range で回せません`, s.right, `cannot range over ${exprString(s.right)} (${this.desc(x)})`);
+      keyT = x.type; valT = null; s.rangeKind = 'int';
+    } else if (isString(t)) {
+      keyT = T.int; valT = T.rune; s.rangeKind = 'string';
+    } else {
+      switch (u?.kind) {
+        case 'array': keyT = T.int; valT = u.elem; s.rangeKind = 'array'; break;
+        case 'slice': keyT = T.int; valT = u.elem; s.rangeKind = 'slice'; break;
+        case 'map': keyT = u.key; valT = u.elem; s.rangeKind = 'map'; break;
+        case 'basic':
+          if (u.cls === 'string') { keyT = T.int; valT = T.rune; s.rangeKind = 'string'; break; }
+        // fallthrough
+        default:
+          throw this.error(`${exprString(s.right)} は range で回せません`, s.right, `cannot range over ${exprString(s.right)} (${this.desc(x)})`);
+      }
+    }
+    if (x.mode === 'const' && isString(x.type)) this.convertUntyped(x, T.string, 'range');
+    const vars = [s.key, s.value];
+    const types = [keyT, valT];
+    if (s.define) {
+      vars.forEach((v, i) => { if (v) { if (v.type !== 'Identifier') throw this.error(':= の左には変数の名前を書きます', v, `non-name ${exprString(v)} on left side of :=`); this.declareVar(e, v, types[i]); } });
+    } else {
+      vars.forEach((v, i) => {
+        if (!v) return;
+        const l = this.lhs(v, env);
+        if (l.mode !== 'blank') this.assignTypes(types[i], l.type, v, 'range');
+      });
+    }
+  }
+
+  switchStmt(s, env) {
+    const e = new Env(env);
+    if (s.init) this.stmt(s.init, e);
+    let tagT = T.bool;
+    let tag = null;
+    if (s.discriminant) {
+      tag = this.expr(s.discriminant, e);
+      this.single(tag, s.discriminant);
+      if (tag.mode === 'nil') throw this.error('switch に nil は書けません', s.discriminant, 'use of untyped nil in switch expression');
+      this.convertUntyped(tag, defaultType(tag.type), 'switch');
+      tagT = tag.type;
+    }
+    if (s.cases.filter(c => c.default).length > 1) {
+      const [d1, d2] = s.cases.filter(c => c.default);
+      throw this.error('default が 2 つあります', d2, `multiple defaults (first at ./main.go:${d1.loc.line}:${d1.loc.column})`);
+    }
+    this.loop(s, () => {
+      s.cases.forEach((c, ci) => {
+        for (const t of c.tests) {
+          this.guard(() => {
+            const x = this.expr(t, e);
+            this.single(x, t);
+            if (!s.discriminant) {
+              if (!isBoolean(x.type)) throw this.error('条件を書かない switch の case には、真か偽になる式を書きます', t, `invalid case ${exprString(t)} in switch (mismatched types ${typeString(x.type)} and bool)`);
+              this.convertUntyped(x, T.bool, 'switch');
+              return;
+            }
+            // case の値と switch の値の型を合わせる
+            if (isUntyped(x.type)) {
+              this.convertUntypedOr(x, tagT, () => this.error(`case の値 ${exprString(t)} の型が、switch の値の型 ${typeString(tagT)} と合いません`, t,
+                x.mode === 'nil' ? `cannot convert nil to type ${typeString(tagT)}` : `cannot convert ${exprString(t)} (${this.desc(x)}) to type ${typeString(tagT)}`));
+            } else if (!identical(x.type, tagT) && !(isIface(tagT) || isIface(x.type))) {
+              throw this.error(`case の値 ${exprString(t)} の型が、switch の値の型 ${typeString(tagT)} と合いません`, t,
+                `invalid case ${exprString(t)} in switch on ${exprString(s.discriminant)} (mismatched types ${typeString(x.type)} and ${typeString(tagT)})`);
+            }
+          });
+        }
+        const ce = new Env(e);
+        const last = c.consequent[c.consequent.length - 1];
+        this.fallthroughOk = new Set(this.fallthroughOk ?? []);
+        if (last?.type === 'FallthroughStatement') {
+          if (ci === s.cases.length - 1) throw this.error('最後の case では fallthrough できません', last, 'cannot fallthrough final case in switch');
+          this.fallthroughOk.add(last);
+        }
+        this.stmts(c.consequent, ce);
+      });
+    }, env, false);
+  }
+
+  returnStmt(s, env) {
+    const fn = env.fn;
+    const want = fn.sig.results.map(r => r.type);
+    const args = s.arguments;
+    if (args.length === 0) {
+      if (want.length && !fn.hasNamedResults) {
+        throw this.error(`return の後に、返す値を ${want.length} 個書きます`, s, `not enough return values\n\thave ()\n\twant (${want.map(t => typeString(t)).join(', ')})`);
+      }
+      s.namedReturn = want.length > 0;
+      return;
+    }
+    if (args.length === 1 && want.length > 1) {
+      const x = this.expr(args[0], env);
+      if (x.type?.kind === 'tuple') {
+        if (x.type.types.length !== want.length) throw this.error('返す値の数が合いません', args[0], `${x.type.types.length < want.length ? 'not enough' : 'too many'} return values`);
+        x.type.types.forEach((t, i) => this.assignTypes(t, want[i], args[0], 'return statement'));
+        s.tuple = true;
+        return;
+      }
+      throw this.error(`return の後に、返す値を ${want.length} 個書きます`, args[0], `not enough return values\n\thave (${this.haveTypes([x])})\n\twant (${want.map(t => typeString(t)).join(', ')})`);
+    }
+    const xs = args.map(a => { const x = this.expr(a, env); this.single(x, a); return x; });
+    if (xs.length !== want.length) {
+      const more = xs.length > want.length;
+      throw this.error(want.length === 0 ? 'この関数は値を返しません（return の後に値は書けません）' : `return の後には、返す値を ${want.length} 個書きます`, more ? args[want.length] : args[0],
+        `${more ? 'too many' : 'not enough'} return values\n\thave (${this.haveTypes(xs)})\n\twant (${want.map(t => typeString(t)).join(', ')})`);
+    }
+    xs.forEach((x, i) => this.assign(x, want[i], 'return statement'));
+  }
+
+  /** have (number, string) の書き方（型の決まっていない定数は number などと書く） */
+  haveTypes(xs) {
+    return xs.map(x => (isUntyped(x.type) ? (x.type.cls === 'int' || x.type.cls === 'float' ? 'number' : x.type.cls === 'nil' ? 'nil' : x.type.cls) : typeString(x.type))).join(', ');
+  }
+
+  // ── 代入できるか ──
+
+  /** 値 x を型 t の場所に入れられるか（入れられれば、型の決まっていない定数の型を決め、インターフェースに入れる印を付ける） */
+  assign(x, t, context) {
+    if (x.mode === 'invalid' || !t || t === T.invalid || x.type === T.invalid) return;
+    const node = x.node;
+    if (x.mode === 'nil') {
+      if (!isNillable(t)) throw this.error(`${typeString(t)} の場所に nil は入れられません`, node, `cannot use nil as ${typeString(t)} value in ${context}`);
+      node.gtype = t;
+      node.constValue = null;
+      return;
+    }
+    if (isUntyped(x.type)) {
+      if (isIface(t)) {
+        if (under(t).methods.length) throw this.notImplement(x, t, context, { name: under(t).methods[0].name });
+        this.convertUntyped(x, defaultType(x.type), context);
+        node.box = true;
+        return;
+      }
+      this.convertUntypedOr(x, t, (why) => this.error(`${exprString(node)} は ${typeString(t)} の場所に入れられません${why === 'overflows' ? `（${typeString(t)} の範囲に入りません）` : why === 'truncated' ? '（小数を整数の場所に入れることはできません）' : ''}`, node,
+        `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}${why ? ` (${why})` : ''}`));
+      return;
+    }
+    if (this.assignableTo(x.type, t)) {
+      if (isIface(t) && !isIface(x.type)) node.box = true;
+      return;
+    }
+    if (isIface(t) && !isIface(x.type)) throw this.notImplement(x, t, context, missingMethod(x.type, t));
+    throw this.error(`${exprString(node)}（${typeString(x.type)}）は ${typeString(t)} の場所に入れられません（型が違います）`, node,
+      `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}`);
+  }
+
+  notImplement(x, t, context, miss) {
+    const node = x.node;
+    const detail = miss?.ptrRecv ? `method ${miss.name} has pointer receiver` : `missing method ${miss?.name}`;
+    return this.error(`${typeString(x.type)} は ${typeString(t)} のメソッド ${miss?.name} を持っていません${miss?.ptrRecv ? `（${miss.name} はポインタのレシーバのメソッドなので、&${exprString(node)} を渡します）` : ''}`, node,
+      `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}: ${typeString(x.type)} does not implement ${typeString(t)} (${detail})`);
+  }
+
+  /** 型 from の値を型 to の場所に入れられるか（型だけで） */
+  assignableTo(from, to) {
+    if (identical(from, to)) return true;
+    if ((from.kind !== 'named' || to.kind !== 'named') && identical(under(from), under(to)) && !isIface(to) && !(from.kind === 'basic' || to.kind === 'basic')) return true;
+    if (isIface(to)) return isIface(from) ? !missingMethod(from, to) : !missingMethod(from, to);
+    return false;
+  }
+
+  /** 複数の戻り値の 1 つ（型だけ）を入れる。index があれば、本物と同じく「2nd function result」と書く */
+  assignTypes(from, to, node, context, index = null) {
+    if (!to || from === T.invalid) return;
+    if (!this.assignableTo(from, to)) {
+      const what = index === null || node.type !== 'CallExpression' ? exprString(node) : `${ordinal(index + 1)} function result`;
+      throw this.error(`${typeString(from)} の値は ${typeString(to)} の場所に入れられません`, node, `cannot use ${what} (value of type ${typeString(from)}) as ${typeString(to)} value in ${context}`);
+    }
+    if (isIface(to) && !isIface(from)) (node.boxResults ??= new Set()).add(to);
+  }
+
+  // ── 定数の型 ──
+
+  /** 型の決まっていない値 x の型を t に決める（入らなければエラー） */
+  convertUntyped(x, t, context) {
+    this.convertUntypedOr(x, t, (why) => this.error(`${exprString(x.node)} は ${typeString(t)} にできません`, x.node,
+      `cannot use ${exprString(x.node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}${why ? ` (${why})` : ''}`));
+  }
+
+  convertUntypedOr(x, t, fail) {
+    if (!isUntyped(x.type)) return;
+    const node = x.node;
+    if (isIface(t) && x.mode !== 'nil') {
+      // インターフェースへ：既定の型にしてから入れる（x == 42 の 42 は int）
+      this.convertUntypedOr(x, defaultType(x.type), fail);
+      node.box = true;
+      return;
+    }
+    if (x.mode === 'nil') {
+      if (!isNillable(t)) throw fail(null);
+      node.gtype = t; node.constValue = null; x.type = t;
+      return;
+    }
+    if (x.mode !== 'const') {
+      // 比べた結果（型の決まっていない bool）
+      if (!isBoolean(t)) throw fail(null);
+      setUntypedBool(node, t);
+      x.type = t;
+      return;
+    }
+    const r = representable(x.val, x.type, t);
+    if (!r.ok) throw fail(r.why);
+    x.type = t;
+    x.val = r.val;
+    node.gtype = t;
+    node.constValue = runtimeValue(r.val, t);
+  }
+
+  // ── 式 ──
+
+  /** 値が 1 つの式か（複数の値・値のない呼び出しはエラー） */
+  single(x, node) {
+    if (x.mode === 'novalue') throw this.error(`${exprString(node)} は値を返しません`, node, `${exprString(node)} (no value) used as value`);
+    if (x.type?.kind === 'tuple') throw this.error(`${exprString(node)} は値を ${x.type.types.length} 個返します（ここには 1 つだけ書けます）`, node, `multiple-value ${exprString(node)} (value of type ${typeString(x.type)}) in single-value context`);
+    if (x.mode === 'type') throw this.error(`${exprString(node)} は型です（値ではありません）`, node, `${exprString(node)} (type) is not an expression`);
+    if (x.mode === 'builtin') throw this.error(`${exprString(node)} は呼び出して使います`, node, `${exprString(node)} (built-in) must be called`);
+    if (x.mode === 'pkg') throw this.error(`パッケージ ${exprString(node)} は値として使えません`, node, `use of package ${exprString(node)} without selector`);
+  }
+
+  /** 値の説明（本物のエラーの文面の (variable of type int)・(untyped int constant)） */
+  desc(x) {
+    switch (x.mode) {
+      case 'const':
+        if (isUntyped(x.type)) {
+          const lit = x.node.type === 'Literal' || (x.node.type === 'Identifier' && ['true', 'false'].includes(x.node.name)) ? '' : ` ${constString(x.val, x.type)}`;
+          return `${x.type.name} constant${lit}`;
+        }
+        return `constant ${constString(x.val, x.type)} of ${typeDesc(x.type)}`;
+      case 'var': case 'mapindex':
+        return x.node.type === 'Identifier' ? `variable of ${typeDesc(x.type)}` : `variable of ${typeDesc(x.type)}`;
+      case 'nil': return 'untyped nil';
+      case 'novalue': return 'no value';
+    }
+    if (isUntyped(x.type)) return `${x.type.name} value`;
+    return `value of ${typeDesc(x.type)}`;
+  }
+
+  /**
+   * 式を検査して、値の情報を返す。
+   * @returns {{ mode: 'value'|'var'|'mapindex'|'const'|'type'|'builtin'|'pkg'|'nil'|'novalue'|'invalid', type, val?, node }}
+   */
+  expr(n, env, opts = {}) {
+    const x = this.expr0(n, env, opts);
+    x.node = n;
+    if (x.type && x.mode !== 'type') n.gtype = x.type;
+    if (x.mode === 'const' && !isUntyped(x.type)) n.constValue = runtimeValue(x.val, x.type);
+    // 型の決まっていない bool・文字列の定数は、評価器での値の形が型によらないので、すぐに値を置く
+    // （7 == 4 && f() の 7 == 4 は、定数でない && の中で型が決まらないまま残る）
+    if (x.mode === 'const' && (x.type === U.bool || x.type === U.string)) n.constValue = x.val;
+    return x;
+  }
+
+  expr0(n, env, opts) {
+    switch (n.type) {
+      case 'Literal': {
+        switch (n.kind) {
+          case 'int': return { mode: 'const', type: U.int, val: n.value };
+          case 'float': return { mode: 'const', type: U.float, val: Rat.parse(n.raw) };
+          case 'rune': return { mode: 'const', type: U.rune, val: n.value };
+          case 'string': return { mode: 'const', type: U.string, val: n.value };
+        }
+        break;
+      }
+      case 'Identifier': return this.ident(n, env, opts);
+      case 'BinaryExpression': case 'LogicalExpression': return this.binary(n, env);
+      case 'UnaryExpression': return this.unary(n, env);
+      case 'CallExpression': return this.call(n, env, opts);
+      case 'MemberExpression': return n.computed ? this.index(n, env, opts) : this.selector(n, env, opts);
+      case 'SliceExpression': return this.sliceExpr(n, env);
+      case 'CompositeLiteral': return this.composite(n, env, opts.elemType ?? null);
+      case 'FunctionExpression': {
+        const sig = this.signature(n.params, n.results, env);
+        n.sig = sig;
+        this.funcBody(n, sig, env);
+        return { mode: 'value', type: sig.type };
+      }
+      case 'TypeAssertion': {
+        const x = this.expr(n.expression, env);
+        this.single(x, n.expression);
+        if (!isIface(x.type)) throw this.error(`${exprString(n.expression)} はインターフェースではありません（型アサーションはインターフェースの値にだけ使えます）`, n.expression, `invalid operation: ${exprString(n.expression)} (${this.desc(x)}) is not an interface`);
+        const t = this.resolveType(n.typeExpr, env);
+        n.assertType = t;
+        if (!isIface(t)) {
+          const miss = missingMethod(t, x.type);
+          if (miss) throw this.error(`${typeString(t)} は ${typeString(x.type)} のメソッド ${miss.name} を持っていません`, n.typeExpr, `impossible type assertion: ${exprString(n)}\n\t${typeString(t)} does not implement ${typeString(x.type)} (missing method ${miss.name})`);
+        }
+        return { mode: 'value', type: t };
+      }
+      case 'TypeExpr': return { mode: 'type', type: this.resolveType(n, env) };
+    }
+    throw new GoUnsupportedError(`式（${n.type}）`, n.loc, `expression (${n.type})`);
+  }
+
+  ident(n, env, opts) {
+    if (n.name === '_') throw this.error('_ は値として使えません', n, 'cannot use _ as value or type');
+    const e = env.lookup(n.name) ?? (this.imports.get(n.name) ?? null);
+    if (!e) throw this.error(`${n.name} が見つかりません（宣言していない名前です）`, n, `undefined: ${n.name}`);
+    n.ref = e;
+    switch (e.kind) {
+      case 'var':
+        if (!opts.lhs) e.used = true;
+        // クロージャが取り込んだ変数（外の関数の変数）
+        if (e.fnNode && this.fnNode && e.fnNode !== this.fnNode) {
+          for (let f = this.fnNode; f && f !== e.fnNode; f = f.outerFn) (f.captures ??= new Set()).add(n.name);
+        }
+        return { mode: 'var', type: e.type };
+      case 'const': return { mode: 'const', type: e.type, val: e.val };
+      case 'iota':
+        if (this.iota === undefined) throw this.error('iota は const の宣言の中でだけ使えます', n, 'cannot use iota outside constant declaration');
+        return { mode: 'const', type: U.int, val: this.iota };
+      case 'type':
+        if (e.unsupported) throw new GoUnsupportedError(`型 ${n.name}`, n.loc, `type ${n.name}`);
+        if (!e.type) this.resolveTypeDecl(e.decl, env);
+        return { mode: 'type', type: e.type };
+      case 'func': return { mode: 'value', type: e.type };
+      case 'builtin': return { mode: 'builtin', type: null };
+      case 'nil': return { mode: 'nil', type: U.nil };
+      case 'pkg': e.used = true; return { mode: 'pkg', type: null };
+    }
+    throw this.error(`${n.name} は使えません`, n, `undefined: ${n.name}`);
+  }
+
+  // ── 演算子 ──
+
+  binary(n, env) {
+    const op = n.operator;
+    const a = this.expr(n.left, env);
+    const b = this.expr(n.right, env);
+    this.single(a, n.left);
+    this.single(b, n.right);
+    return this.binaryTypes(op, a, b, n, n.left, n.right);
+  }
+
+  /** 2 項演算の型と定数の畳み込み（x op= y の検査でも使う） */
+  binaryTypes(op, a, b, n, ln, rn) {
+    const shift = op === '<<' || op === '>>';
+    const cmp = ['==', '!=', '<', '>', '<=', '>='].includes(op);
+    if (shift) return this.shiftTypes(op, a, b, n);
+    // 片方が型の決まっていない値なら、もう片方の型に合わせる
+    if (a.mode === 'nil' || b.mode === 'nil') {
+      if (!cmp || (op !== '==' && op !== '!=')) throw this.error('nil は == か != でだけ比べられます', n, `invalid operation: operator ${op} not defined on nil`);
+      const other = a.mode === 'nil' ? b : a;
+      if (other.mode === 'nil') throw this.error('nil どうしは比べられません', n, `invalid operation: ${exprString(n)} (operator ${op} not defined on nil)`);
+      if (!isNillable(other.type)) {
+        throw this.error(`${typeString(other.type)} の値は nil と比べられません`, n, `invalid operation: ${exprString(n)} (mismatched types ${a.mode === 'nil' ? 'untyped nil' : typeString(a.type)} and ${b.mode === 'nil' ? 'untyped nil' : typeString(b.type)})`);
+      }
+      const nil = a.mode === 'nil' ? a : b;
+      nil.node.gtype = other.type;
+      nil.node.constValue = null;
+      n.cmpType = other.type;
+      n.nilCompare = true;
+      return { mode: 'value', type: U.bool };
+    }
+    const mismatch = () => this.error(`${op} の両側の型が違います（${typeString(a.type)} と ${typeString(b.type)}）`, n,
+      `invalid operation: ${exprString(n)} (mismatched types ${typeString(a.type)} and ${typeString(b.type)})`);
+    if (isUntyped(a.type) && !isUntyped(b.type)) this.convertUntypedOr(a, b.type, (why) => (why === 'overflows' || why === 'truncated' ? this.constConvError(a, b.type, why) : mismatch()));
+    else if (!isUntyped(a.type) && isUntyped(b.type)) this.convertUntypedOr(b, a.type, (why) => (why === 'overflows' || why === 'truncated' ? this.constConvError(b, a.type, why) : mismatch()));
+    let t;
+    if (isUntyped(a.type) && isUntyped(b.type)) {
+      // どちらも型の決まっていない定数（か比べた結果）
+      if (a.type.cls !== b.type.cls && !(isNumeric(a.type) && isNumeric(b.type))) throw mismatch();
+      const rank = { int: 0, rune: 1, float: 2 };
+      t = isNumeric(a.type) ? ([a.type, b.type].sort((p, q) => rank[p.name.split(' ')[1]] - rank[q.name.split(' ')[1]])[1]) : a.type;
+    } else {
+      if (!identical(a.type, b.type)) {
+        if (cmp && (isIface(a.type) || isIface(b.type)) && (this.assignableTo(a.type, b.type) || this.assignableTo(b.type, a.type))) {
+          // インターフェースと具体的な型の比較
+          const it = isIface(a.type) ? a.type : b.type;
+          const other = isIface(a.type) ? b : a;
+          if (!isIface(other.type)) other.node.box = true;
+          n.cmpType = it;
+          return { mode: 'value', type: U.bool };
+        }
+        throw mismatch();
+      }
+      t = a.type;
+    }
+    // 演算子が使える型か
+    const ok = op === '&&' || op === '||' ? isBoolean(t) : cmp
+      ? (op === '==' || op === '!=' ? comparable(t) : (isNumeric(t) || isString(t)))
+      : op === '+' ? (isNumeric(t) || isString(t))
+        : ['-', '*', '/'].includes(op) ? isNumeric(t)
+          : isInteger(t);   // % & | ^ &^
+    if (!ok) {
+      if (cmp && (op === '==' || op === '!=') && !comparable(t)) {
+        const what = isSlice(t) ? 'slice' : isMap(t) ? 'map' : isFunc(t) ? 'func' : null;
+        throw this.error(`${typeString(t)} の値は == で比べられません${what ? `（${what === 'slice' ? 'スライス' : what === 'map' ? 'map' : '関数'}は nil とだけ比べられます）` : ''}`, n,
+          what ? `invalid operation: ${exprString(n)} (${what} can only be compared to nil)` : `invalid operation: ${exprString(n)} (${typeString(t)} cannot be compared)`);
+      }
+      throw this.error(`${op} は ${typeString(t)} の値には使えません`, n, `invalid operation: operator ${op} not defined on ${exprString(a.node)} (${this.desc(a)})`);
+    }
+    // 定数の畳み込み
+    if (a.mode === 'const' && b.mode === 'const') {
+      if ((op === '/' || op === '%') && Number(b.val) === 0 && isNumeric(t) && (isInteger(t) || isUntyped(t) && t.cls === 'int' || op === '%' || !isFloat(b.type))) {
+        throw this.error('0 で割っています', n, 'invalid operation: division by zero');
+      }
+      if (op === '/' && isFloat(t) && Number(b.val) === 0) throw this.error('0 で割っています', n, 'invalid operation: division by zero');
+      const v = foldBinary(op, a.val, b.val, t);
+      if (cmp) return { mode: 'const', type: U.bool, val: v };
+      if (!isUntyped(t)) {
+        const r = representable(v, isInteger(t) ? U.int : U.float, t);
+        if (!r.ok) throw this.error(`定数 ${exprString(n)} の値 ${constString(v, t)} は ${typeString(t)} の範囲に入りません`, n, `${exprString(n)} (constant ${constString(v, U.int)} of type ${typeString(t)}) overflows ${typeString(t)}`);
+        return { mode: 'const', type: t, val: r.val };
+      }
+      return { mode: 'const', type: t, val: v };
+    }
+    if ((op === '/' || op === '%') && b.mode === 'const' && isInteger(t) && Number(b.val) === 0) {
+      throw this.error('0 で割っています', n, 'invalid operation: division by zero');
+    }
+    // 型の決まっていない値が残っていれば、既定の型にする（1.5 + x の x が untyped のときはない）
+    if ((op === '&&' || op === '||') && isUntyped(t)) return { mode: 'value', type: U.bool };
+    if (isUntyped(t) && !cmp) {
+      const dt = defaultType(t);
+      this.convertUntyped(a, dt, 'expression');
+      this.convertUntyped(b, dt, 'expression');
+      t = dt;
+    }
+    if (cmp) {
+      if (isUntyped(a.type)) this.convertUntyped(a, defaultType(a.type), 'comparison');
+      if (isUntyped(b.type)) this.convertUntyped(b, defaultType(b.type), 'comparison');
+      n.cmpType = a.type;
+      return { mode: 'value', type: U.bool };
+    }
+    return { mode: 'value', type: t };
+  }
+
+  constConvError(x, t, why) {
+    if (why === 'truncated') return this.error(`${exprString(x.node)} は小数部があるので ${typeString(t)} にできません`, x.node, `${exprString(x.node)} (${this.desc(x)}) truncated to ${typeString(t)}`);
+    return this.error(`${exprString(x.node)} は ${typeString(t)} の範囲に入りません`, x.node, `${exprString(x.node)} (${this.desc(x)}) overflows ${typeString(t)}`);
+  }
+
+  shiftTypes(op, a, b, n) {
+    if (!isInteger(b.type) && !(isUntyped(b.type) && b.mode === 'const' && Number.isInteger(Number(b.val)))) {
+      throw this.error('シフトの幅には整数を書きます', n.right ?? n, `invalid operation: shift count ${exprString(b.node)} (${this.desc(b)}) must be integer`);
+    }
+    if (b.mode === 'const') {
+      if (Number(b.val) < 0) throw this.error('シフトの幅が負の数です', b.node, `invalid shift count ${exprString(b.node)} (${this.desc(b)})`);
+      if (isUntyped(b.type)) this.convertUntyped(b, T.uint, 'shift');
+    } else if (isUntyped(b.type)) this.convertUntyped(b, T.int, 'shift');
+    if (a.mode === 'const' && b.mode === 'const') {
+      if (!isInteger(a.type) && !(isUntyped(a.type) && Number.isInteger(Number(a.val)))) throw this.error('シフトは整数にだけ使えます', n, `invalid operation: shifted operand ${exprString(a.node)} (${this.desc(a)}) must be integer`);
+      const v = op === '<<' ? toBig(a.val) << toBig(b.val) : toBig(a.val) >> toBig(b.val);
+      const t = isUntyped(a.type) ? U.int : a.type;
+      if (!isUntyped(t)) {
+        const r = representable(v, U.int, t);
+        if (!r.ok) throw this.error(`定数 ${exprString(n)} は ${typeString(t)} の範囲に入りません`, n, `${exprString(n)} (constant ${v} of type ${typeString(t)}) overflows ${typeString(t)}`);
+      }
+      return { mode: 'const', type: t, val: v };
+    }
+    if (isUntyped(a.type)) this.convertUntyped(a, T.int, 'shift');
+    if (!isInteger(a.type)) throw this.error('シフトは整数にだけ使えます', n, `invalid operation: shifted operand ${exprString(a.node)} (${this.desc(a)}) must be integer`);
+    return { mode: 'value', type: a.type };
+  }
+
+  unary(n, env) {
+    const op = n.operator;
+    if (op === '&') {
+      const arg = n.argument;
+      if (arg.type === 'CompositeLiteral') {
+        const x = this.expr(arg, env);
+        n.heapLiteral = true;
+        return { mode: 'value', type: pointerTo(x.type) };
+      }
+      const x = this.expr(arg, env);
+      this.single(x, arg);
+      if (x.mode !== 'var') throw this.error(`${exprString(arg)} のアドレスは取れません（& は変数・配列の要素・フィールドに使います）`, n, `invalid operation: cannot take address of ${exprString(arg)} (${this.desc(x)})`);
+      this.markAddressTaken(arg);
+      return { mode: 'value', type: pointerTo(x.type) };
+    }
+    const x = this.expr(n.argument, env);
+    this.single(x, n.argument);
+    if (op === '*') {
+      if (x.mode === 'type') return { mode: 'type', type: pointerTo(x.type) };
+      if (x.mode === 'nil') throw this.error('nil の指す先は読めません', n, 'invalid operation: cannot indirect nil');
+      if (!isPointer(x.type)) throw this.error(`${exprString(n.argument)} はポインタではありません（* はポインタの指す先を読みます）`, n, `invalid operation: cannot indirect ${exprString(n.argument)} (${this.desc(x)})`);
+      return { mode: 'var', type: under(x.type).elem };
+    }
+    const ok = op === '!' ? isBoolean(x.type) : op === '^' ? isInteger(x.type) : isNumeric(x.type);
+    if (!ok) throw this.error(`${op} は ${typeString(x.type)} の値には使えません`, n, `invalid operation: operator ${op} not defined on ${exprString(n.argument)} (${this.desc(x)})`);
+    if (x.mode === 'const') {
+      let v;
+      if (op === '!') v = !x.val;
+      else if (op === '-') v = isRat(x.val) ? x.val.neg() : -x.val;
+      else if (op === '+') v = x.val;
+      else v = isUntyped(x.type) || under(x.type).signed ? ~toBig(x.val) : BigInt.asUintN(under(x.type).bits, ~toBig(x.val));
+      if (!isUntyped(x.type) && op === '-') {
+        const r = representable(v, isInteger(x.type) ? U.int : U.float, x.type);
+        if (!r.ok) throw this.error(`定数 ${exprString(n)} は ${typeString(x.type)} の範囲に入りません`, n, `${exprString(n)} (constant ${v} of type ${typeString(x.type)}) overflows ${typeString(x.type)}`);
+      }
+      return { mode: 'const', type: x.type, val: v };
+    }
+    if (op === '!' && isUntyped(x.type)) return { mode: 'value', type: U.bool };
+    return { mode: 'value', type: x.type };
+  }
+
+  /** &x を取った変数（評価器が、変数を指すポインタを作る） */
+  markAddressTaken(node) {
+    if (node.type === 'Identifier' && node.ref?.kind === 'var') node.ref.addressTaken = true;
+  }
+
+  // ── セレクタ・添字 ──
+
+  selector(n, env, opts) {
+    const name = n.property.name;
+    // パッケージの関数・定数（fmt.Println）
+    if (n.object.type === 'Identifier') {
+      const e = env.lookup(n.object.name) ?? this.imports.get(n.object.name);
+      if (e?.kind === 'pkg') {
+        e.used = true;
+        n.object.ref = e;
+        const m = PACKAGES[e.path][name];
+        if (!m) throw this.error(`パッケージ ${e.name} に ${name} はありません（まだ対応していない関数かもしれません）`, n.property, `undefined: ${e.name}.${name}`);
+        n.pkgMember = `${e.path}.${name}`;
+        if (m.const) {
+          if (m.kind === 'float') return { mode: 'const', type: U.float, val: Rat.parse(m.value) };
+          return { mode: 'const', type: U.int, val: m.value };
+        }
+        return { mode: 'value', type: m.type, pkgFunc: n.pkgMember };
+      }
+      if (e?.kind === 'type') {
+        // メソッドの式（T.Method）は Phase 0 では扱わない
+        throw new GoUnsupportedError('メソッドの式（型.メソッド）', n.loc, 'method expressions');
+      }
+    }
+    const x = this.expr(n.object, env);
+    this.single(x, n.object);
+    const t = x.type;
+    const m = lookupMember(t, name);
+    if (!m || m.kind === 'ambiguous') {
+      if (isPointer(t) && isPointer(under(t).elem)) {
+        throw this.error(`${exprString(n)} は使えません（ポインタのポインタ）`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
+      }
+      throw this.error(`${typeString(t)} には ${name} というフィールドもメソッドもありません`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
+    }
+    if (m.kind === 'field') {
+      n.fieldPath = m.path;
+      // 変数（の中）のフィールド・ポインタの先のフィールドは、代入できる
+      const mode = x.mode === 'var' || isPointer(t) ? 'var' : 'value';
+      if (x.mode === 'var' && n.object.type === 'Identifier' && opts.lhs && n.object.ref?.kind === 'var') n.object.ref.used = true;
+      return { mode, type: m.type };
+    }
+    // メソッド（呼び出しの中でだけ使える。メソッドの値は Phase 0 では扱わない）
+    if (!opts.callee) throw new GoUnsupportedError('メソッドの値（呼ばずに使うメソッド）', n.loc, 'method values');
+    n.method = m;
+    if (m.kind === 'method' && m.ptrRecv) {
+      // ポインタのレシーバのメソッド：レシーバが値なら & を取る（取れる値でなければエラー）
+      const recvIsPtr = isPointer(this.typeAt(t, m.path));
+      if (!recvIsPtr && x.mode !== 'var') {
+        throw this.error(`${exprString(n.object)} のアドレスが取れないので、ポインタのレシーバのメソッド ${name} は呼べません`, n, `cannot call pointer method ${name} on ${typeString(t)}`);
+      }
+      n.needAddr = !recvIsPtr;
+      if (n.needAddr) this.markAddressTaken(n.object);
+    }
+    return { mode: 'value', type: m.method.type, method: true };
+  }
+
+  /** 型 t から埋め込みのフィールドの列 path をたどった型 */
+  typeAt(t, path) {
+    let cur = t;
+    for (const name of path) {
+      if (isPointer(cur)) cur = under(cur).elem;
+      cur = under(cur).fields.find(f => f.name === name).type;
+    }
+    return cur;
+  }
+
+  index(n, env, opts) {
+    const x = this.expr(n.object, env);
+    this.single(x, n.object);
+    let t = x.type;
+    if (isPointer(t) && isArray(under(t).elem)) { t = under(t).elem; n.derefArray = true; }
+    const u = under(t);
+    if (u?.kind === 'map') {
+      const k = this.expr(n.property, env);
+      this.single(k, n.property);
+      this.assign(k, u.key, 'map index');
+      n.indexKind = 'map';
+      return { mode: 'mapindex', type: u.elem };
+    }
+    const i = this.expr(n.property, env);
+    this.single(i, n.property);
+    if (!isInteger(i.type) && !(isUntyped(i.type) && i.mode === 'const' && Number.isInteger(Number(i.val)))) {
+      if (isUntyped(i.type) && i.mode === 'const') throw this.error('添字には整数を書きます', n.property, `cannot convert ${exprString(n.property)} (${this.desc(i)}) to type int`);
+      throw this.error(`添字には整数を書きます`, n.property, `invalid argument: index ${exprString(n.property)} (${this.desc(i)}) must be integer`);
+    }
+    if (isUntyped(i.type)) this.convertUntyped(i, T.int, 'index');
+    if (i.mode === 'const' && Number(i.val) < 0) {
+      throw this.error(`添字 ${exprString(n.property)} が負の数です`, n.property, `invalid argument: index ${exprString(n.property)} (constant of type int) must not be negative`);
+    }
+    switch (u?.kind) {
+      case 'array':
+        if (i.mode === 'const' && Number(i.val) >= u.len) {
+          throw this.error(`添字 ${i.val} は配列の範囲（0〜${u.len - 1}）の外です`, n.property, `invalid argument: index ${i.val} out of bounds [0:${u.len}]`);
+        }
+        n.indexKind = 'array';
+        return { mode: x.mode === 'var' || n.derefArray ? 'var' : 'value', type: u.elem };
+      case 'slice':
+        n.indexKind = 'slice';
+        return { mode: 'var', type: u.elem };
+      case 'basic':
+        if (u.cls === 'string') {
+          n.indexKind = 'string';
+          if (x.mode === 'const' && i.mode === 'const') {
+            const s = x.val;
+            if (Number(i.val) >= s.length) throw this.error(`添字 ${i.val} は文字列の範囲の外です`, n.property, `invalid argument: index ${i.val} out of bounds [0:${s.length}]`);
+            return { mode: 'const', type: T.byte, val: BigInt(s.charCodeAt(Number(i.val))) };
+          }
+          if (x.mode === 'const') this.convertUntyped(x, T.string, 'index');
+          return { mode: 'value', type: T.byte };
+        }
+    }
+    throw this.error(`${exprString(n.object)}（${typeString(x.type)}）には添字は使えません`, n, `cannot index ${exprString(n.object)} (${this.desc(x)})`);
+  }
+
+  sliceExpr(n, env) {
+    const x = this.expr(n.object, env);
+    this.single(x, n.object);
+    let t = x.type;
+    if (isPointer(t) && isArray(under(t).elem)) { t = under(t).elem; n.derefArray = true; }
+    const u = under(t);
+    for (const k of ['low', 'high', 'max']) {
+      if (!n[k]) continue;
+      const i = this.expr(n[k], env);
+      this.single(i, n[k]);
+      if (!isInteger(i.type) && !(isUntyped(i.type) && i.mode === 'const')) throw this.error('スライスの範囲には整数を書きます', n[k], `invalid argument: index ${exprString(n[k])} (${this.desc(i)}) must be integer`);
+      if (isUntyped(i.type)) this.convertUntyped(i, T.int, 'slice index');
+      if (i.mode === 'const' && Number(i.val) < 0) throw this.error('スライスの範囲に負の数は書けません', n[k], `invalid argument: index ${exprString(n[k])} (constant of type int) must not be negative`);
+    }
+    if (n.low?.constValue !== undefined && n.high?.constValue !== undefined && Number(n.low.constValue) > Number(n.high.constValue)) {
+      throw this.error('スライスの範囲が逆です（[low:high] は low ≦ high）', n, `invalid slice indices: ${n.high.constValue} < ${n.low.constValue}`);
+    }
+    if (u?.kind === 'array') {
+      if (x.mode !== 'var' && !n.derefArray) throw this.error(`${exprString(n.object)} は変数ではないので、スライスにできません`, n, `invalid operation: ${exprString(n.object)} (slice of unaddressable value)`);
+      this.markAddressTaken(n.object);
+      n.sliceKind = 'array';
+      return { mode: 'value', type: sliceOf(u.elem) };
+    }
+    if (u?.kind === 'slice') { n.sliceKind = 'slice'; return { mode: 'value', type: t }; }
+    if (isString(t)) {
+      if (n.full) throw this.error('文字列には 3 つの添字のスライスは使えません', n, `invalid operation: 3-index slice of string`);
+      if (x.mode === 'const') this.convertUntyped(x, T.string, 'slice');
+      n.sliceKind = 'string';
+      return { mode: 'value', type: isUntyped(t) ? T.string : t };
+    }
+    throw this.error(`${exprString(n.object)} はスライスにできません`, n, `cannot slice ${exprString(n.object)} (${this.desc(x)})`);
+  }
+
+  // ── 複合リテラル ──
+
+  composite(n, env, elemType) {
+    let t;
+    if (n.typeExpr) {
+      if (n.typeExpr.kind === 'array' && !n.typeExpr.len) {
+        // [...]T{…}
+        const elem = this.resolveType(n.typeExpr.elem, env);
+        let max = 0, idx = 0;
+        for (const el of n.elements) {
+          if (el.key) { const k = this.expr(el.key, env); idx = Number(k.val); }
+          idx++;
+          max = Math.max(max, idx);
+        }
+        t = arrayOf(elem, max);
+      } else t = this.resolveType(n.typeExpr, env);
+    } else {
+      if (!elemType) throw this.error('{ … } の前に型を書きます', n, 'invalid composite literal type: missing type');
+      t = elemType;
+      if (isPointer(t)) { n.elidedPtr = true; t = under(t).elem; }
+    }
+    n.litType = t;
+    const u = under(t);
+    const resultType = n.elidedPtr ? elemType : t;
+    switch (u?.kind) {
+      case 'struct': {
+        const keyed = n.elements.some(e => e.key);
+        if (keyed && n.elements.some(e => !e.key)) throw this.error('フィールドの名前を書く要素と書かない要素を混ぜることはできません', n, 'mixture of field:value and value elements in struct literal');
+        if (!keyed && n.elements.length && n.elements.length !== u.fields.length) {
+          throw this.error(n.elements.length < u.fields.length ? `${typeString(t)} の値が足りません（フィールドは ${u.fields.length} 個です）` : `${typeString(t)} の値が多すぎます`, n.elements[Math.min(n.elements.length, u.fields.length) - 1]?.value ?? n,
+            n.elements.length < u.fields.length ? `too few values in struct literal of type ${typeString(t)}` : `too many values in struct literal of type ${typeString(t)}`);
+        }
+        n.elements.forEach((el, i) => {
+          let f;
+          if (el.key) {
+            if (el.key.type !== 'Identifier') throw this.error('フィールドの名前を書きます', el.key, `invalid field name ${exprString(el.key)} in struct literal`);
+            f = u.fields.find(x => x.name === el.key.name);
+            if (!f) throw this.error(`${typeString(t)} に ${el.key.name} というフィールドはありません`, el.key, `unknown field ${el.key.name} in struct literal of type ${typeString(t)}`);
+            el.field = f.name;
+          } else {
+            f = u.fields[i];
+            el.field = f.name;
+          }
+          const x = this.expr(el.value, env, { elemType: f.type });
+          this.single(x, el.value);
+          this.assign(x, f.type, 'struct literal');
+        });
+        return { mode: 'value', type: resultType };
+      }
+      case 'array': case 'slice': {
+        let idx = 0;
+        for (const el of n.elements) {
+          if (el.key) {
+            const k = this.expr(el.key, env);
+            if (k.mode !== 'const' || !Number.isInteger(Number(k.val))) throw this.error('添字には定数の整数を書きます', el.key, `index ${exprString(el.key)} must be integer constant`);
+            if (isUntyped(k.type)) this.convertUntyped(k, T.int, 'index');
+            idx = Number(k.val);
+          }
+          if (u.kind === 'array' && idx >= u.len) throw this.error(`添字 ${idx} は配列の範囲（0〜${u.len - 1}）の外です`, el.value, `index ${idx} out of bounds [0:${u.len}]`);
+          el.index = idx++;
+          const x = this.expr(el.value, env, { elemType: u.elem });
+          this.single(x, el.value);
+          this.assign(x, u.elem, `${u.kind} literal`);
+        }
+        n.litLen = n.elements.reduce((m, el) => Math.max(m, el.index + 1), 0);
+        return { mode: 'value', type: resultType };
+      }
+      case 'map': {
+        for (const el of n.elements) {
+          if (!el.key) throw this.error('map のリテラルには、キー: 値 の形で書きます', el.value, 'missing key in map literal');
+          const k = this.expr(el.key, env, { elemType: u.key });
+          this.single(k, el.key);
+          this.assign(k, u.key, 'map literal');
+          const x = this.expr(el.value, env, { elemType: u.elem });
+          this.single(x, el.value);
+          this.assign(x, u.elem, 'map literal');
+        }
+        return { mode: 'value', type: resultType };
+      }
+    }
+    throw this.error(`${typeString(t)} の値は { … } では作れません`, n, `invalid composite literal type ${typeString(t)}`);
+  }
+
+  // ── 呼び出し ──
+
+  call(n, env, opts) {
+    const c = n.callee;
+    // 型の変換（float64(x)・[]byte(s)・Celsius(t)）
+    let f;
+    if (c.type === 'TypeExpr') f = { mode: 'type', type: this.resolveType(c, env) };
+    else f = this.expr(c, env, { callee: true });
+    if (f.mode === 'type') return this.conversion(n, f.type, env);
+    if (f.mode === 'builtin') return this.builtinCall(n, c.name, env, opts);
+    if (f.mode === 'nil') throw this.error('nil は呼び出せません', n, 'invalid operation: cannot call non-function nil');
+    if (!isFunc(f.type)) throw this.error(`${exprString(c)} は関数ではないので呼び出せません`, n, `invalid operation: cannot call ${exprString(c)} (${this.desc(f)}): ${typeString(f.type)} is not a function`);
+    const ft = under(f.type);
+    n.callKind = f.pkgFunc ? 'pkg' : f.method ? 'method' : c.type === 'Identifier' && c.ref?.kind === 'func' ? 'func' : 'value';
+    if (f.pkgFunc) n.pkgFunc = f.pkgFunc;
+    this.args(n, ft, env, exprString(c));
+    if (ft.results.length === 0) return { mode: 'novalue', type: null };
+    if (ft.results.length === 1) return { mode: 'value', type: ft.results[0] };
+    return { mode: 'value', type: tupleOf(ft.results) };
+  }
+
+  /** 引数を検査する（数・型・可変長・f(g()) の形） */
+  args(n, ft, env, name) {
+    const args = n.arguments;
+    const ps = ft.params;
+    const fixed = ft.variadic ? ps.length - 1 : ps.length;
+    // f(g())：複数の値を返す呼び出しをそのまま渡す
+    let xs = null;
+    if (args.length === 1 && args[0].type === 'CallExpression') {
+      const x = this.expr(args[0], env);
+      if (x.type?.kind === 'tuple') {
+        const types = x.type.types;
+        if (types.length < fixed || (!ft.variadic && types.length !== ps.length)) {
+          throw this.error(`${name} の引数の数が合いません`, n, `${types.length < fixed ? 'not enough' : 'too many'} arguments in call to ${name}\n\thave ${typeString(x.type)}\n\twant (${ps.map(p => typeString(p)).join(', ')})`);
+        }
+        types.forEach((t, i) => this.assignTypes(t, i < fixed ? ps[i] : under(ps[ps.length - 1]).elem, args[0], `argument to ${name}`));
+        n.tupleArg = true;
+        return;
+      }
+      this.single(x, args[0]);
+      xs = [x];
+    }
+    if (n.spread) {
+      if (!ft.variadic) throw this.error(`${name} は可変長の引数の関数ではないので、... は使えません`, n, `have (...) but function is not variadic: ${name}`);
+      if (args.length !== ps.length) throw this.error(`${name} の引数の数が合いません`, n, `${args.length < ps.length ? 'not enough' : 'too many'} arguments in call to ${name}`);
+    }
+    xs ??= args.map(a => { const x = this.expr(a, env); this.single(x, a); return x; });
+    const tooFew = ft.variadic ? xs.length < fixed : xs.length < ps.length;
+    const tooMany = !ft.variadic && xs.length > ps.length;
+    if (tooFew || tooMany) {
+      const want = ps.map((p, i) => (ft.variadic && i === ps.length - 1 ? `...${typeString(under(p).elem)}` : typeString(p))).join(', ');
+      throw this.error(`${name} の引数は ${ft.variadic ? `${fixed} 個以上` : `${ps.length} 個`}です（${xs.length} 個書いています）`, tooMany ? args[ps.length] : n,
+        `${tooFew ? 'not enough' : 'too many'} arguments in call to ${name}\n\thave (${this.haveTypes(xs)})\n\twant (${want})`);
+    }
+    xs.forEach((x, i) => {
+      if (i < fixed) this.assign(x, ps[i], `argument to ${name}`);
+      else if (n.spread) this.assign(x, ps[ps.length - 1], `argument to ${name}`);
+      else this.assign(x, under(ps[ps.length - 1]).elem, `argument to ${name}`);
+    });
+  }
+
+  conversion(n, t, env) {
+    n.callKind = 'conversion';
+    n.convType = t;
+    if (n.arguments.length !== 1) {
+      throw this.error(`型の変換 ${typeString(t)}(…) には、値を 1 つだけ書きます`, n, n.arguments.length ? `too many arguments in conversion to ${typeString(t)}` : `missing argument in conversion to ${typeString(t)}`);
+    }
+    const a = n.arguments[0];
+    const x = this.expr(a, env);
+    this.single(x, a);
+    const bad = () => this.error(`${exprString(a)}（${typeString(x.type)}）は ${typeString(t)} に変換できません`, a, `cannot convert ${exprString(a)} (${this.desc(x)}) to type ${typeString(t)}`);
+    if (x.mode === 'nil') {
+      if (!isNillable(t)) throw bad();
+      a.gtype = t; a.constValue = null;
+      return { mode: 'value', type: t };
+    }
+    // 定数の変換は定数（float64(3)・string(rune(65)) は Phase 0 では定数にしない）
+    if (x.mode === 'const' && (isNumeric(t) || isString(t) && isString(x.type) || isBoolean(t))) {
+      if (isNumeric(t) && !isNumeric(x.type)) throw bad();
+      if (isBoolean(t) && !isBoolean(x.type)) throw bad();
+      const from = isUntyped(x.type) ? x.type : isInteger(x.type) ? U.int : isFloat(x.type) ? U.float : x.type;
+      let v = x.val;
+      if (isInteger(t) && isFloat(from) && !isUntyped(x.type)) {
+        // 型の付いた小数の定数を整数に：小数部があればエラー（本物は truncated）
+        if (!Number.isInteger(Number(v))) throw this.error(`${exprString(a)} は小数部があるので ${typeString(t)} に変換できません`, a, `cannot convert ${exprString(a)} (${this.desc(x)}) to type ${typeString(t)}`);
+      }
+      const r = representable(v, from, t);
+      if (!r.ok) {
+        throw this.error(r.why === 'truncated' ? `${exprString(a)} は小数部があるので ${typeString(t)} に変換できません` : `${exprString(a)} は ${typeString(t)} の範囲に入りません`, a,
+          `cannot convert ${exprString(a)} (${this.desc(x)}) to type ${typeString(t)}`);
+      }
+      if (isUntyped(x.type)) { a.gtype = isInteger(t) && isFloat(x.type) ? T.float64 : defaultType(x.type); a.constValue = runtimeValue(x.val, a.gtype); }
+      return { mode: 'const', type: t, val: r.val };
+    }
+    if (isUntyped(x.type)) {
+      // string(65) など
+      const dt = isString(t) && isInteger(x.type) ? T.rune : defaultType(x.type);
+      this.convertUntyped(x, dt, 'conversion');
+    }
+    const from = x.type;
+    const ok = this.assignableTo(from, t) || identical(under(from), under(t))
+      || (isNumeric(from) && isNumeric(t))
+      || (isString(t) && (isInteger(from) || (isSlice(from) && [T.byte, T.rune].includes(under(under(from).elem)))))
+      || (isString(from) && isSlice(t) && [T.byte, T.rune].includes(under(under(t).elem)))
+      || (isPointer(from) && isPointer(t) && identical(under(under(from).elem), under(under(t).elem)));
+    if (!ok) throw bad();
+    if (isIface(t) && !isIface(from)) a.box = true;
+    if (isString(t) && isInteger(from)) n.convKind = 'rune';
+    return { mode: 'value', type: t };
+  }
+
+  builtinCall(n, name, env, opts) {
+    n.callKind = 'builtin';
+    n.builtin = name;
+    const args = n.arguments;
+    const val = (i) => { const x = this.expr(args[i], env); this.single(x, args[i]); return x; };
+    const need = (k, exact = true) => {
+      if (exact ? args.length !== k : args.length < k) {
+        throw this.error(`${name} の引数の数が合いません`, n, `invalid operation: ${args.length < k ? 'not enough' : 'too many'} arguments for ${exprString(n)} (expected ${k}, found ${args.length})`);
+      }
+    };
+    switch (name) {
+      case 'len': case 'cap': {
+        need(1);
+        const x = val(0);
+        let t = x.type;
+        if (isPointer(t) && isArray(under(t).elem)) t = under(t).elem;
+        const u = under(t);
+        const ok = name === 'len' ? (isString(t) || ['array', 'slice', 'map'].includes(u?.kind)) : ['array', 'slice'].includes(u?.kind);
+        if (!ok) throw this.error(`${name} は ${typeString(x.type)} の値には使えません`, args[0], `invalid argument: ${exprString(args[0])} (${this.desc(x)}) for built-in ${name}`);
+        if (x.mode === 'const' && isString(x.type)) return { mode: 'const', type: T.int, val: BigInt(x.val.length) };
+        if (u?.kind === 'array' && !hasCall(args[0])) { n.constValue = u.len; return { mode: 'const', type: T.int, val: BigInt(u.len) }; }
+        if (isUntyped(x.type)) this.convertUntyped(x, T.string, name);
+        return { mode: 'value', type: T.int };
+      }
+      case 'append': {
+        if (!args.length) throw this.error('append には、足す先のスライスを書きます', n, 'not enough arguments for append() (expected 1, found 0)');
+        const s = val(0);
+        if (s.mode === 'nil') throw this.error('append の最初には、型の分かるスライスを書きます', args[0], 'first argument to append must be a typed slice; have untyped nil');
+        if (!isSlice(s.type)) throw this.error(`append の最初の引数はスライスにします（${typeString(s.type)} です）`, args[0], `invalid append: argument must be a slice; have ${exprString(args[0])} (${this.desc(s)})`);
+        const elem = under(s.type).elem;
+        if (n.spread) {
+          if (args.length !== 2) throw this.error('... を付けるときは、append の引数は 2 つにします', n, `can only use ... with final argument in list`);
+          const x = val(1);
+          if (isString(x.type) && elem === T.byte) { if (isUntyped(x.type)) this.convertUntyped(x, T.string, 'append'); n.appendString = true; }
+          else this.assign(x, sliceOf(elem), 'argument to append');
+        } else {
+          for (let i = 1; i < args.length; i++) this.assign(val(i), elem, 'argument to append');
+        }
+        if (opts.stmt) throw this.error('append の結果を使っていません（s = append(s, x) のように、結果を入れ直します）', n, `${exprString(n)} (value of type ${typeString(s.type)}) is not used`);
+        return { mode: 'value', type: s.type };
+      }
+      case 'make': {
+        if (!args.length) throw this.error('make には型を書きます', n, 'not enough arguments for make() (expected 1, found 0)');
+        const t = this.typeArg(args[0], env);
+        n.makeType = t;
+        const u = under(t);
+        if (!['slice', 'map'].includes(u?.kind)) {
+          if (u?.kind === 'array') throw this.error('配列は make で作りません（var a [3]int と書きます）', args[0], `invalid argument: cannot make ${exprString(args[0])}: type must be slice, map, or channel`);
+          throw this.error(`make で作れるのはスライスと map です`, args[0], `invalid argument: cannot make ${exprString(args[0])}: type must be slice, map, or channel`);
+        }
+        if (u.kind === 'slice' && args.length < 2) throw this.error('スライスの make には長さを書きます（make([]int, 3)）', n, `invalid operation: ${exprString(n)} expects 2 or 3 arguments; found 1`);
+        if (args.length > 3) throw this.error('make の引数が多すぎます', n, `invalid operation: ${exprString(n)} expects 2 or 3 arguments; found ${args.length}`);
+        for (let i = 1; i < args.length; i++) {
+          const x = val(i);
+          if (!isInteger(x.type) && !(isUntyped(x.type) && x.mode === 'const' && Number.isInteger(Number(x.val)))) throw this.error('長さ・容量には整数を書きます', args[i], `cannot convert ${exprString(args[i])} (${this.desc(x)}) to type int`);
+          if (isUntyped(x.type)) this.convertUntyped(x, T.int, 'make');
+          if (x.mode === 'const' && Number(x.val) < 0) throw this.error('長さ・容量に負の数は書けません', args[i], `invalid argument: index ${exprString(args[i])} (constant of type int) must not be negative`);
+        }
+        if (args.length === 3 && args[1].constValue !== undefined && args[2].constValue !== undefined && Number(args[1].constValue) > Number(args[2].constValue)) {
+          throw this.error('長さが容量より大きいです', n, `invalid argument: length and capacity swapped`);
+        }
+        return { mode: 'value', type: t };
+      }
+      case 'new': {
+        need(1);
+        const t = this.typeArg(args[0], env);
+        n.newType = t;
+        return { mode: 'value', type: pointerTo(t) };
+      }
+      case 'delete': {
+        need(2);
+        const m = val(0);
+        if (!isMap(m.type)) throw this.error('delete の最初の引数は map にします', args[0], `invalid argument: ${exprString(args[0])} (${this.desc(m)}) is not a map`);
+        this.assign(val(1), under(m.type).key, 'argument to delete');
+        return { mode: 'novalue', type: null };
+      }
+      case 'copy': {
+        need(2);
+        const d = val(0), s = val(1);
+        if (!isSlice(d.type)) throw this.error('copy の最初の引数はスライスにします', args[0], `invalid argument: copy expects slice arguments; found ${exprString(args[0])} (${this.desc(d)}) and ${exprString(args[1])} (${this.desc(s)})`);
+        if (isString(s.type) && under(d.type).elem === T.byte) { if (isUntyped(s.type)) this.convertUntyped(s, T.string, 'copy'); }
+        else if (!isSlice(s.type) || !identical(under(d.type).elem, under(s.type).elem)) {
+          throw this.error('copy の 2 つの引数は、同じ要素の型のスライスにします', n, `invalid copy: arguments ${exprString(args[0])} (${this.desc(d)}) and ${exprString(args[1])} (${this.desc(s)}) have different element types ${typeString(under(d.type).elem)} and ${isSlice(s.type) ? typeString(under(s.type).elem) : typeString(s.type)}`);
+        }
+        return { mode: 'value', type: T.int };
+      }
+      case 'panic': {
+        need(1);
+        const x = val(0);
+        this.assign(x, ANY, 'argument to panic');
+        return { mode: 'novalue', type: null };
+      }
+      case 'recover': need(0); return { mode: 'value', type: ANY };
+      case 'print': case 'println': {
+        for (let i = 0; i < args.length; i++) { const x = val(i); if (isUntyped(x.type)) this.convertUntyped(x, defaultType(x.type), name); }
+        return { mode: 'novalue', type: null };
+      }
+      case 'min': case 'max': {
+        need(1, false);
+        const xs = args.map((_, i) => val(i));
+        let t = xs.find(x => !isUntyped(x.type))?.type ?? null;
+        if (!t) {
+          // すべて定数
+          const allFloat = xs.some(x => x.type === U.float);
+          const cmp = (a, b) => (typeof a.val === 'string' ? (a.val < b.val ? -1 : a.val > b.val ? 1 : 0) : Rat.from(a.val).cmp(Rat.from(b.val)));
+          const pick = xs.reduce((best, x) => ((name === 'min' ? cmp(x, best) < 0 : cmp(x, best) > 0) ? x : best));
+          return { mode: 'const', type: allFloat ? U.float : pick.type, val: pick.val };
+        }
+        if (!isNumeric(t) && !isString(t)) throw this.error(`${name} は数か文字列にだけ使えます`, n, `invalid argument: ${exprString(args[0])} cannot be ordered`);
+        xs.forEach(x => { if (isUntyped(x.type)) this.convertUntyped(x, t, name); else if (!identical(x.type, t)) throw this.error(`${name} の引数の型がそろっていません`, x.node, `invalid argument: mismatched types ${typeString(t)} (previous argument) and ${typeString(x.type)} (type of ${exprString(x.node)})`); });
+        return { mode: 'value', type: t };
+      }
+      case 'clear': {
+        need(1);
+        const x = val(0);
+        if (!isMap(x.type) && !isSlice(x.type)) throw this.error('clear は map とスライスにだけ使えます', args[0], `invalid argument: ${exprString(args[0])} (${this.desc(x)}) must be a map or slice`);
+        return { mode: 'novalue', type: null };
+      }
+    }
+    throw new GoUnsupportedError(`組み込みの関数 ${name}`, n.loc, `built-in ${name}`);
+  }
+
+  /** make・new の型の引数（int・[]int・Point） */
+  typeArg(a, env) {
+    if (a.type === 'TypeExpr') return this.resolveType(a, env);
+    if (a.type === 'Identifier') {
+      const e = env.lookup(a.name);
+      if (e?.kind === 'type') { if (!e.type) this.resolveTypeDecl(e.decl, env); return e.type; }
+    }
+    if (a.type === 'UnaryExpression' && a.operator === '*') return pointerTo(this.typeArg(a.argument, env));
+    // new(式)（値で初期化した箱。Go 1.26 から）。式の中の変数は使ったことにする（使っていない変数のエラーを先に出さない）
+    this.guard(() => this.expr(a, env));
+    throw new GoUnsupportedError('new(式)（値で初期化した new。Go 1.26 から）', a.loc, 'new(expression)');
+  }
+}
+
+/** 英語の序数（1st・2nd・3rd・4th） */
+function ordinal(n) {
+  const suf = n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th';
+  return `${n}${suf}`;
+}
+
+/** 式の中に呼び出しがあるか（len(配列) が定数になるかどうか） */
+function hasCall(n) {
+  if (!n || typeof n !== 'object') return false;
+  if (n.type === 'CallExpression') return true;
+  return ['object', 'property', 'argument', 'left', 'right'].some(k => hasCall(n[k]));
+}
+
+/** 比べた結果（型の決まっていない bool）の型を、式の木の中まで t にする */
+function setUntypedBool(node, t) {
+  node.gtype = t;
+  if (node.type === 'LogicalExpression') { setUntypedBool(node.left, t); setUntypedBool(node.right, t); }
+  if (node.type === 'UnaryExpression' && node.operator === '!') setUntypedBool(node.argument, t);
+}
+
+// ── 定数 ───────────────────────────────────────────────────────────────────────
+
+/** 定数の 2 項演算（a・b は検査の中の形：整数は BigInt、小数は Rat。t は演算の型） */
+function foldBinary(op, a, b, t) {
+  const intLike = isInteger(t) || (isUntyped(t) && (t.cls === 'int'));
+  if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
+    let c;
+    if (isRat(a) || isRat(b)) c = Rat.from(a).cmp(Rat.from(b));
+    else if (typeof a === 'boolean') c = a === b ? 0 : 1;
+    else c = a < b ? -1 : a > b ? 1 : 0;
+    switch (op) {
+      case '==': return c === 0;
+      case '!=': return c !== 0;
+      case '<': return c < 0;
+      case '>': return c > 0;
+      case '<=': return c <= 0;
+      case '>=': return c >= 0;
+    }
+  }
+  if (typeof a === 'string') return a + b;
+  if (intLike) {
+    const x = toBig(a), y = toBig(b);
+    switch (op) {
+      case '+': return x + y;
+      case '-': return x - y;
+      case '*': return x * y;
+      case '/': return x / y;
+      case '%': return x % y;
+      case '&': return x & y;
+      case '|': return x | y;
+      case '^': return x ^ y;
+      case '&^': return x & ~y;
+    }
+  }
+  const x = Rat.from(a), y = Rat.from(b);
+  switch (op) {
+    case '+': return x.add(y);
+    case '-': return x.sub(y);
+    case '*': return x.mul(y);
+    case '/': return x.div(y);
+  }
+  return x;
+}
+
+/** 整数の定数（BigInt か、整数の Rat）→ BigInt */
+const toBig = (v) => (isRat(v) ? v.trunc() : typeof v === 'number' ? BigInt(Math.trunc(v)) : v);
+
+/**
+ * 定数の値 v（型 from）を型 t で表せるか
+ * @returns {{ ok: boolean, val?, why?: 'overflows'|'truncated'|null }}
+ */
+function representable(v, from, t) {
+  const u = under(t);
+  if (u.kind === 'iface') return { ok: true, val: v };
+  if (isInteger(t)) {
+    if (typeof v !== 'bigint' && typeof v !== 'number' && !isRat(v)) return { ok: false, why: null };
+    let b;
+    if (isRat(v)) {
+      if (!v.isInt()) return { ok: false, why: 'truncated' };
+      b = v.trunc();
+    } else if (typeof v === 'number') {
+      if (!Number.isInteger(v)) return { ok: false, why: 'truncated' };
+      b = BigInt(v);
+    } else b = v;
+    const [lo, hi] = intRange(t);
+    if (b < lo || b > hi) return { ok: false, why: 'overflows' };
+    return { ok: true, val: b };
+  }
+  if (isFloat(t)) {
+    if (typeof v !== 'bigint' && typeof v !== 'number' && !isRat(v)) return { ok: false, why: null };
+    // 型の付いた小数の定数は、その型の精度に丸めた値（の正確な値）を持つ
+    const x = u.bits === 32 ? Math.fround(Number(v)) : Number(v);
+    if (!Number.isFinite(x)) return { ok: false, why: 'overflows' };
+    return { ok: true, val: Rat.fromNumber(x) };
+  }
+  if (isString(t)) return typeof v === 'string' ? { ok: true, val: v } : { ok: false, why: null };
+  if (isBoolean(t)) return typeof v === 'boolean' ? { ok: true, val: v } : { ok: false, why: null };
+  return { ok: false, why: null };
+}
+
+/** 検査の中の定数の値 → 評価器の値（values.js の形） */
+function runtimeValue(v, t) {
+  if (isInteger(t)) return norm(toBig(v));
+  // 定数は正確な値なので、負のゼロはない（-0.0 は 0）
+  if (isFloat(t)) return (under(t).bits === 32 ? Math.fround(Number(v)) : Number(v)) + 0;
+  if (isIface(t)) return v;
+  return v;
+}
+
+/**
+ * AST を検査して型を付ける
+ * @throws {GoCompileError|GoUnsupportedError}
+ */
+export function check(ast) {
+  new Checker(ast).run();
+  return ast;
+}
+
+export { representable, runtimeValue, encodeString };

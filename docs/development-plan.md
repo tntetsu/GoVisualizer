@@ -1,6 +1,6 @@
 # GoVisualizer 開発計画書（初版 2026-12-01）
 
-<!-- 反映済み: ADR-000 -->
+<!-- 反映済み: ADR-005 -->
 
 Go のプログラムの実行過程を可視化する。出発点は [PyVisualizer の docs/multilang-plan.md](../../PyVisualizer/docs/multilang-plan.md) の 4.4 節（範囲・値の表現・正解の取り方）。始め方は [start-plan.md](start-plan.md)（2026-12-01 に決めた。段階 S・L とループの設計）。
 
@@ -24,7 +24,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 | ビルド | `scripts/build.mjs`（`web/`） |
 | 本物との比較 | `go run`（出力・終了のしかた）と Delve（変数の状態の変化） |
 
-## 3. Phase 0 で決めること（ADR にする）
+## 3. Phase 0 で決めること（ADR にする。→ 決めた：ADR-001〜004）
 
 | 論点 | 考えること |
 |---|---|
@@ -38,11 +38,11 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 | Phase | 内容 | 誰が回すか | 完了条件 | 状況 |
 |---|---|---|---|---|
 | **S. 立ち上げ** | S1 リポジトリを作る（private）。S2 Go と Delve を入れる。S3 CppVisualizer のハーネスとコンテキストの仕組みを写す（5 節）。S4 この計画書 | 人とのセッション | `npm test`・`doctor` が通り、6 つの hook が効くことを `tests/harness.test.js` で確かめた。CI（`actions/setup-go`）が通る | **済み（2026-12-01）**。1 セッション（CppVisualizer のセッションから）。GitHub は private（`tntetsu/GoVisualizer`）、CI は成功（run 46573254044、約 1 分）。わざと壊す確認の初回の見逃しから HAR-001（台帳 XR-014） |
-| **0. スパイク** | `@lezer/go` の評価、小さな評価器、全ビューに載せる。3 節を決める。画面の道具（5 節の「Phase 0 で写す」）を写す | 人とのセッション | ADR-001〜004、報告書 `docs/phase0-report.md`、Go / No-Go | まだ |
-| **1. 土台の調整** | 画面の作業ブランチに、スライス（元の配列・`len`・`cap`・共有）の見せ方を足す。ポインタ・構造体は Cpp の画面を使う | 人とのセッション（共有の土台なので） | JS・Python・Java・C/C++ の画面が変わらない（`check-siblings --all`）。タグ `multilang-*` | まだ |
+| **0. スパイク** | `@lezer/go` の評価、小さな評価器、全ビューに載せる。3 節を決める。画面の道具（5 節の「Phase 0 で写す」）を写す | 人とのセッション | ADR-001〜004、報告書 `docs/phase0-report.md`、Go / No-Go | **済み（2026-12-01）。Go**。1 セッション。`@lezer/go` は式の骨組み（後置を二項演算子より弱く読む）・セミコロンを回避して採用（ADR-001）。本物の Go との出力 47 本・エラー 118 種・乱数の式 1,500 個・Delve の変数の変化 35 本がすべて一致（テスト 266 件、行のカバレッジ 98.8%）。画面は無改造で全ビューに載り、足りないのはスライスの見せ方（Phase 1）。報告書は [phase0-report.md](phase0-report.md) |
+| **1. 土台の調整** | 画面の作業ブランチに、スライス（元の配列・`len`・`cap`・共有）の見せ方を足す（Phase 0 で、メモリのビューがスライスを要素の写しの箱に描き、共有が見えないと分かった）。ポインタ・構造体は Cpp の画面を使う（Phase 0 でそのまま使えた） | 人とのセッション（共有の土台なので） | JS・Python・Java・C/C++ の画面が変わらない（`check-siblings --all`）。タグ `multilang-*` | まだ |
 | **L. ループを作る** | [start-plan.md](start-plan.md) の 3 節のループの仕様書（`docs/loops/`）・進捗ファイル（`docs/progress.md`）・起動スクリプト（`scripts/loop.mjs`）を作り、1 回だけ回して確かめる | 人とのセッション | start-plan.md の 4 節のテストが通る。わざと壊す確認にループの部品を足す | まだ |
 | **2〜4. エンジン・言語プロファイル・アプリ** | 1 節の入門の範囲を埋める。サンプル・マニュアル・公開 | **ループ**。人は返ってきた判断と、push・公開の許可 | 進捗ファイルの項目がすべて済み、確認がすべて通る | まだ |
-| **5. ゴルーチンとチャネル** | 決まった順序（ラウンドロビン）で動かし、ゴルーチンごとのスタックとチャネルを見せる。デッドロックを検出して説明する | 設計（ADR・画面）は人、埋める作業はループ | 同上 | まだ |
+| **5. ゴルーチンとチャネル** | 決まった順序（ラウンドロビン）で動かし、ゴルーチンごとのスタックとチャネルを見せる。デッドロックを検出して説明する。評価器の形は ADR-005（ジェネレーター＋トランポリン。試作で比べて 12-01 に採用。Phase 1 の前か並行して書き換える） | 設計（ADR・画面）は人、埋める作業はループ | 同上 | まだ |
 
 ## 5. ハーネスの写し（段階 S）
 
@@ -59,7 +59,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 | `.github/workflows/ci.yml` | 同じ名前 | `actions/setup-go`・Delve。公開のジョブは Phase 4 の後 |
 | `docs/handoff.md`・`docs/sources-of-truth.md`・`docs/harness/README.md`・CLAUDE.md | 同じ名前 | Go の内容で書いた |
 
-| Phase 0 で写すもの | 写す元（CppVisualizer） |
+| Phase 0 で写すもの（→ 済み。兄弟の画面の比較は Phase 1） | 写す元（CppVisualizer） |
 |---|---|
 | ビルドと配信・エンジンだけで動かす | `scripts/build.mjs`・`scripts/run.mjs` |
 | 画面の回帰（Cpp-HAR-004・012・013・015・017・023〜025） | `scripts/capture-dom.mjs`・`scripts/lib/`（`dom-capture.mjs`・`dom-cache.mjs`・`page-ready.mjs`・`page-snapshot.mjs`・`serve-free.mjs`・`site-dom-compare.mjs`） |

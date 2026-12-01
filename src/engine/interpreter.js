@@ -1,0 +1,1244 @@
+/**
+ * interpreter.js — Go の評価器
+ *
+ * 共通コア（js-interpreter/core）の Recorder で、各ノードの評価を enter/exit のイベントとして記録する
+ * （オムニシェント・デバッグ）。式の型は型の検査（check.js）が付けた node.gtype を使う。値の持ち方は values.js（ADR-002）。
+ *
+ * - パニック（index out of range・nil の参照・0 での割り算・panic(v)）は GoPanic を投げる。defer は関数の終わり（パニックの
+ *   ときも）に逆の順で呼び、recover() はパニックを止める
+ * - for の := の変数は回ごとに新しい（Go 1.22 から）。回ごとに新しいスコープを作り、前の回の値を写す
+ */
+import { Recorder, Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
+import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
+import {
+  T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
+  isMap, typeString, arrayOf, identical,
+} from './types.js';
+import {
+  resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, makeSlice, makeMap, mapGet, mapSet, mapDelete,
+  ptrTo, ptrToVar, ptrLoad, ptrStore, box, valuesEqual, wrapInt, intArith, intShift, intNot, norm, decodeRune,
+  runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, sliceElems,
+} from './values.js';
+import { growCap, sizeof, roundupsize } from './sizes.js';
+import { callPackage } from './builtins.js';
+
+const MAX_CALL_DEPTH = 1500;
+
+/** break・continue（ラベル付きも） */
+class GoBreak extends BreakSignal { constructor(label = null) { super(); this.label = label; } }
+class GoContinue extends ContinueSignal { constructor(label = null) { super(); this.label = label; } }
+/** fallthrough（switch の次の case の本体へ） */
+class Fallthrough {}
+
+/** スナップショット用のクローン：配列の箱の情報（__g）を保つ */
+function goCloneHook(val, clone, seen) {
+  if (Array.isArray(val) && val.__g) {
+    const c = [];
+    seen.set(val, c);
+    for (const x of val) c.push(clone(x));
+    c.__g = { ...val.__g };
+    return c;
+  }
+  return undefined;
+}
+export const cloneValue = createCloner(goCloneHook);
+
+export function createRecorder(maxSteps = 0) {
+  return new Recorder(maxSteps, { clone: cloneValue });
+}
+
+/** 複数の戻り値（画面では (1, <nil>) と見せる） */
+export const tuple = (values) => ({ __type__: 'GoTuple', values });
+const isTuple = (v) => v?.__type__ === 'GoTuple';
+
+/** Go のスコープ。frame：関数のフレーム（varTypes を持つ）、fn：関数の情報（defer の列） */
+export class GoScope extends Scope {
+  constructor(parent = null, kind = 'block') {
+    super(parent, kind);
+    this.frame = parent?.frame ?? null;
+    this.fn = parent?.fn ?? null;
+  }
+}
+
+export function createRuntime(recorder, ast, { stdin = '' } = {}) {
+  resetIds();
+  const decoder = new TextDecoder('utf-8');
+  const rt = {
+    recorder, ast,
+    global: new GoScope(null, 'global'),
+    functions: new Map(),
+    fnValues: new Map(),
+    callCount: 0,
+    globalTypes: {},
+    stdout: [],
+    stderr: '',
+    stdin: { text: stdin, pos: 0 },
+    exitCode: 0,
+    /** Go の文字列（バイトの列）を出力する */
+    write(s) {
+      const bytes = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+      for (const b of bytes) rt.stdout.push(b);
+      const text = decoder.decode(bytes, { stream: true });
+      if (text) recorder.write(text);
+    },
+  };
+  return rt;
+}
+
+// ── パニック ───────────────────────────────────────────────────────────────────
+
+/**
+ * 本物のランタイムのエラー（runtime.Error）。recover で取り出せる値になる。動的な型は本物と同じく、添字の範囲の外は
+ * runtime.boundsError、ほかは runtime.errorString（%T・Delve での見え方をそろえる）
+ * @param {object} [raw] runtime.boundsError の中身 { x, y }
+ */
+function runtimePanic(kind, ja, en, loc, raw = null) {
+  // nil の map への書き込みは、本物は runtime error: を付けない（plainError）
+  const text = kind === 'nil-map' ? en : `runtime error: ${en}`;
+  const p = new GoPanic(kind, ja, loc, `panic: ${text}${kind === 'nil' ? '\n[signal SIGSEGV: segmentation violation]' : ''}`);
+  p.value = raw
+    ? box({ __type__: 'GoError', msg: text, raw: { x: raw.x, y: raw.y, signed: true, code: 0 } }, BOUNDS_ERROR)
+    : box({ __type__: 'GoError', msg: text, raw: en }, RUNTIME_ERROR);
+  return p;
+}
+const RUNTIME_ERROR = named('runtime.errorString', T.string);
+RUNTIME_ERROR.builtinError = true;
+const BOUNDS_ERROR = named('runtime.boundsError', structOf([{ name: 'x', type: T.int64 }, { name: 'y', type: T.int }, { name: 'signed', type: T.bool }, { name: 'code', type: T.uint8 }]));
+BOUNDS_ERROR.builtinError = true;
+
+const indexPanic = (i, len, loc) => runtimePanic('index', `添字 ${i} は範囲の外です（長さは ${len} なので、使える添字は 0〜${len - 1} です）`,
+  `index out of range [${i}] with length ${len}`, loc, { x: i, y: len });
+const nilPanic = (loc, what = 'nil のポインタの指す先を読もうとしました') => runtimePanic('nil', `${what}（ポインタが nil です）`,
+  'invalid memory address or nil pointer dereference', loc);
+
+// ── 変数 ───────────────────────────────────────────────────────────────────────
+
+function scopeOf(name, env) {
+  for (let e = env; e; e = e.parent) if (e.bindings.has(name)) return e;
+  return null;
+}
+
+/** 変数を作る（型を記録する。画面のコールスタックが int x と見せる） */
+function declareVar(env, name, type, value, rt) {
+  if (name === '_') return;
+  env.define(name, value);
+  const tn = typeString(type);
+  if (env.frame) env.frame.varTypes[name] = tn;
+  else rt.globalTypes[name] = tn;
+}
+
+/** 値を型 to の場所に入れる形にする（インターフェースへは動的な型と組にする。配列・構造体は写す） */
+function conv(v, from, to) {
+  if (to && isIface(to) && from && !isIface(from) && !isUntyped(from)) return box(v, from);
+  return copyValue(v);
+}
+
+// ── 評価 ───────────────────────────────────────────────────────────────────────
+
+/**
+ * ノードを評価して記録する。os.Exit は ExitSignal を投げるが、各ノードの記録は閉じてから投げ直す
+ * （トレースの enter/exit の対がそろうように）
+ */
+export function evaluate(node, env, rt, depth = 0, callDepth = 0) {
+  if (!node) return undefined;
+  let exit = null;
+  const v = rt.recorder.record(node, env, depth, callDepth, () => {
+    try {
+      return _eval(node, env, rt, depth, callDepth);
+    } catch (e) {
+      if (e instanceof ExitSignal) { exit = e; return undefined; }
+      throw e;
+    }
+  });
+  if (exit) throw exit;
+  return v;
+}
+
+const isSignal = (r) => r instanceof ReturnSignal || r instanceof BreakSignal || r instanceof ContinueSignal || r instanceof Fallthrough;
+
+/** 式の値（インターフェースに入れる印があれば入れる） */
+function value(node, env, rt, d, cd) {
+  const v = evaluate(node, env, rt, d, cd);
+  if (node.box && !isGoIface(v)) return box(v, node.gtype);
+  return v;
+}
+
+function _eval(node, env, rt, depth, callDepth) {
+  const d = depth + 1;
+  const ev = (n, e = env) => evaluate(n, e, rt, d, callDepth);
+  const val = (n, e = env) => value(n, e, rt, d, callDepth);
+
+  // 定数（検査で値が決まった式）
+  if (node.constValue !== undefined && node.type !== 'CallExpression' || (node.type === 'CallExpression' && node.constValue !== undefined && node.callKind !== 'value')) {
+    if (node.constValue !== undefined) return node.constValue;
+  }
+
+  switch (node.type) {
+    case 'Program': return runProgram(node, env, rt, d, callDepth);
+
+    case 'BlockStatement': {
+      const benv = node.functionBody ? env : new GoScope(env, 'block');
+      for (const s of node.body) {
+        const r = ev(s, benv);
+        if (isSignal(r)) return r;
+      }
+      return undefined;
+    }
+    case 'EmptyStatement': case 'ConstDeclaration': case 'TypeDeclaration': case 'FunctionDeclaration': return undefined;
+    case 'ExpressionStatement': return ev(node.expression);
+
+    case 'VariableDeclaration': return varDecl(node, env, rt, d, callDepth);
+
+    case 'IfStatement': {
+      const ienv = node.init ? new GoScope(env, 'block') : env;
+      if (node.init) ev(node.init, ienv);
+      if (val(node.test, ienv)) return ev(node.consequent, ienv);
+      return node.alternate ? ev(node.alternate, ienv) : undefined;
+    }
+
+    case 'ForStatement': return forStmt(node, env, rt, d, callDepth);
+    case 'ForOfStatement': return rangeStmt(node, env, rt, d, callDepth);
+    case 'SwitchStatement': return switchStmt(node, env, rt, d, callDepth);
+    case 'LabeledStatement':
+      if (node.body) node.body.labelName = node.label;
+      return ev(node.body);
+
+    case 'BreakStatement': return new GoBreak(node.label);
+    case 'ContinueStatement': return new GoContinue(node.label);
+    case 'FallthroughStatement': return new Fallthrough();
+
+    case 'ReturnStatement': {
+      const fn = env.fn;
+      const rtypes = fn.sig.results.map(r => r.type);
+      if (node.namedReturn) return new ReturnSignal(resultOf(fn, rtypes, scopeResults(env, fn)));
+      if (!node.arguments.length) return new ReturnSignal(undefined);
+      let vals;
+      if (node.tuple) {
+        const t = val(node.arguments[0]);
+        vals = t.values.map((v, i) => conv(v, node.arguments[0].gtype.types[i], rtypes[i]));
+      } else {
+        vals = node.arguments.map((a, i) => conv(val(a), a.gtype, rtypes[i]));
+      }
+      // 名前の付いた戻り値には、返す値を入れる（defer が書き換えられる）
+      if (fn.resultVars?.some(Boolean)) {
+        fn.resultVars.forEach((r, i) => { if (r && r.name !== '_') { const s = scopeOf(r.name, env); if (s) setVar(s, r.name, vals[i]); } });
+      }
+      return new ReturnSignal(vals.length === 1 ? vals[0] : tuple(vals));
+    }
+
+    case 'DeferStatement': {
+      const call = node.call;
+      const prepared = prepareCall(call, env, rt, d, callDepth);
+      env.fn.defers.push({ prepared, node: call });
+      return undefined;
+    }
+
+    // ── 式 ──
+    case 'Literal': return node.constValue;
+    case 'Identifier': {
+      const ref = node.ref;
+      if (ref?.kind === 'func') return fnValue(ref.decl, rt);
+      if (ref?.kind === 'nil') return null;
+      if (node.constValue !== undefined) return node.constValue;
+      const s = scopeOf(node.name, env);
+      if (!s) throw new GoCompileError(`${node.name} が見つかりません`, node.loc, `undefined: ${node.name}`);
+      return s.bindings.get(node.name);
+    }
+
+    case 'BinaryExpression': return binary(node, val(node.left), val(node.right), node.loc);
+    case 'LogicalExpression': {
+      const a = val(node.left);
+      if (node.operator === '&&' ? !a : a) return a;
+      return val(node.right);
+    }
+    case 'UnaryExpression': return unary(node, env, rt, d, callDepth);
+
+    case 'AssignmentExpression': return assign(node, env, rt, d, callDepth);
+    case 'UpdateExpression': {
+      const p = place(node.argument, env, rt, d, callDepth);
+      const t = node.argument.gtype;
+      const old = p.get();
+      const nv = isFloat(t) ? floatResult(old + (node.operator === '++' ? 1 : -1), t) : intArith(node.operator === '++' ? '+' : '-', old, 1, t);
+      p.set(nv);
+      return nv;
+    }
+
+    case 'MemberExpression': {
+      if (node.pkgMember) return node.constValue;
+      const p = place(node, env, rt, d, callDepth);
+      if (node.commaOk) return tuple([p.get(), p.has()]);   // v, ok := m[k]
+      return p.get();
+    }
+
+    case 'SliceExpression': return sliceExpr(node, env, rt, d, callDepth);
+    case 'CompositeLiteral': return composite(node, node.litType, env, rt, d, callDepth);
+    case 'FunctionExpression': return closure(node, env, rt);
+    case 'TypeAssertion': {
+      const v = val(node.expression);
+      return typeAssert(v, node, node.commaOk);
+    }
+
+    case 'CallExpression': return call(node, env, rt, d, callDepth);
+  }
+  throw new GoCompileError(`まだ対応していない構文です（${node.type}）`, node.loc, `unsupported ${node.type}`);
+}
+
+// ── 宣言・代入 ─────────────────────────────────────────────────────────────────
+
+function varDecl(node, env, rt, d, cd) {
+  const ids = node.declarations.map(x => x.id);
+  let vals;
+  if (node.tupleInit) {
+    const r = value(node.tupleInit, env, rt, d, cd);
+    const types = node.tupleInit.gtype?.kind === 'tuple' ? node.tupleInit.gtype.types : [node.tupleInit.gtype, T.bool];
+    vals = r.values.map((v, i) => conv(v, types[i], ids[i].gtype));
+  } else if (node.values.length) {
+    vals = node.values.map((v, i) => conv(value(v, env, rt, d, cd), v.gtype, ids[i].gtype));
+  } else {
+    vals = ids.map(id => zeroValue(id.gtype));
+  }
+  // 値を全部計算してから変数を作る（x := x + 1 の右の x は外の x）
+  ids.forEach((id, i) => {
+    if (id.name === '_') return;
+    if (node.redeclared?.includes(id.name)) { setVar(scopeOf(id.name, env), id.name, vals[i]); return; }
+    declareVar(env, id.name, id.gtype, vals[i], rt);
+  });
+  return undefined;
+}
+
+function setVar(scope, name, v) {
+  const cur = scope.bindings.get(name);
+  if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v);
+  else scope.bindings.set(name, v);
+}
+
+/**
+ * 値を入れる場所（読む・書く）。中の式（添字・ポインタ）は評価して記録する
+ * @returns {{ get(): any, set(v): void, ptr?(): object }}
+ */
+function place(node, env, rt, d, cd) {
+  const val = (n) => value(n, env, rt, d, cd);
+  switch (node.type) {
+    case 'Identifier': {
+      if (node.name === '_') return { get: () => undefined, set: () => {} };
+      const s = scopeOf(node.name, env);
+      if (!s) throw new GoCompileError(`${node.name} が見つかりません`, node.loc, `undefined: ${node.name}`);
+      return {
+        get: () => s.bindings.get(node.name),
+        set: (v) => setVar(s, node.name, v),
+        ptr: () => { const cur = s.bindings.get(node.name); return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrToVar(s, node.name); },
+      };
+    }
+    case 'UnaryExpression': {
+      // *p
+      const p = val(node.argument);
+      if (p === null) throw nilPanic(node.loc);
+      return { get: () => ptrLoad(p), set: (v) => ptrStore(p, v), ptr: () => p };
+    }
+    case 'MemberExpression': {
+      if (node.computed) return indexPlace(node, env, rt, d, cd);
+      // フィールド（埋め込みの中・ポインタの先も）
+      const path = node.fieldPath;
+      let holder;
+      if (isPointer(node.object.gtype)) {
+        holder = val(node.object);
+      } else if (isAggregate(node.object.gtype) && ['Identifier', 'MemberExpression', 'UnaryExpression'].includes(node.object.type) && !(node.object.type === 'MemberExpression' && node.object.computed && node.object.indexKind === 'map')) {
+        holder = place(node.object, env, rt, d, cd).get();
+      } else {
+        holder = val(node.object);
+      }
+      for (let i = 0; i < path.length - 1; i++) {
+        if (isGoPtr(holder)) holder = ptrLoad(holder);
+        else if (holder === null) throw nilPanic(node.loc);
+        holder = holder.fields[path[i]];
+      }
+      if (holder === null) throw nilPanic(node.loc);
+      if (isGoPtr(holder)) holder = ptrLoad(holder);
+      const box0 = holder;
+      const key = path[path.length - 1];
+      return {
+        get: () => box0.fields[key],
+        set: (v) => { const cur = box0.fields[key]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else box0.fields[key] = v; },
+        ptr: () => { const cur = box0.fields[key]; return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrTo(box0, key); },
+      };
+    }
+  }
+  // 値（関数の戻り値など）：読むだけ
+  const v = val(node);
+  return { get: () => v, set: () => {}, ptr: () => ptrTo(v) };
+}
+
+function indexPlace(node, env, rt, d, cd) {
+  const val = (n) => value(n, env, rt, d, cd);
+  const kind = node.indexKind;
+  if (kind === 'map') {
+    const m = val(node.object);
+    const k = val(node.property);
+    const et = under(node.object.gtype).elem;
+    return {
+      get: () => { const v = mapGet(m, k); return v === undefined ? zeroValue(et) : v; },
+      set: (v) => {
+        if (m === null) throw runtimePanic('nil-map', 'nil の map（make で作っていない map）に書き込もうとしました', 'assignment to entry in nil map', node.loc);
+        mapSet(m, k, v);
+      },
+      has: () => mapGet(m, k) !== undefined,
+    };
+  }
+  if (kind === 'string') {
+    const s = val(node.object);
+    const i = Number(val(node.property));
+    if (i < 0 || i >= s.length) throw indexPanic(i, s.length, node.loc);
+    return { get: () => s.charCodeAt(i), set: () => {} };
+  }
+  let arr, offset = 0, len;
+  if (kind === 'array') {
+    if (node.derefArray) {
+      const p = val(node.object);
+      if (p === null) throw nilPanic(node.loc);
+      arr = ptrLoad(p);
+    } else if (['Identifier', 'MemberExpression', 'UnaryExpression'].includes(node.object.type)) {
+      arr = place(node.object, env, rt, d, cd).get();
+    } else arr = val(node.object);
+    len = arr.length;
+  } else {
+    const s = val(node.object);
+    if (s === null) { arr = []; len = 0; }
+    else { arr = s.array; offset = s.offset; len = s.len; }
+  }
+  const i = val(node.property);
+  if (i < 0 || i >= len) throw indexPanic(i, len, node.loc);
+  const k = offset + Number(i);
+  return {
+    get: () => arr[k],
+    set: (v) => { const cur = arr[k]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else arr[k] = v; },
+    ptr: () => { const cur = arr[k]; return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrTo(arr, k); },
+  };
+}
+
+function assign(node, env, rt, d, cd) {
+  if (node.targets) {
+    // a, b = b, a：左の場所を先に決め、右を全部計算してから、左から順に入れる
+    const places = node.targets.map(t => (t.type === 'Identifier' && t.name === '_' ? null : place(t, env, rt, d, cd)));
+    let vals;
+    if (node.tuple) {
+      const r = value(node.values[0], env, rt, d, cd);
+      const types = node.values[0].gtype?.kind === 'tuple' ? node.values[0].gtype.types : [node.values[0].gtype, T.bool];
+      vals = r.values.map((v, i) => conv(v, types[i], node.targets[i].gtype));
+    } else {
+      vals = node.values.map((v, i) => conv(value(v, env, rt, d, cd), v.gtype, node.targets[i].gtype));
+    }
+    places.forEach((p, i) => p?.set(vals[i]));
+    return undefined;
+  }
+  const lt = node.left.gtype;
+  if (node.left.type === 'Identifier' && node.left.name === '_') {
+    value(node.right, env, rt, d, cd);
+    return undefined;
+  }
+  const p = place(node.left, env, rt, d, cd);
+  if (node.operator === '=') {
+    const v = conv(value(node.right, env, rt, d, cd), node.right.gtype, lt);
+    p.set(v);
+    return v;
+  }
+  const old = p.get();
+  const r = value(node.right, env, rt, d, cd);
+  const v = binaryOp(node.operator.slice(0, -1), old, r, node.opType ?? lt, node.loc);
+  p.set(v);
+  return v;
+}
+
+// ── 演算子 ─────────────────────────────────────────────────────────────────────
+
+function floatResult(x, t) {
+  return under(t).bits === 32 ? Math.fround(x) : x;
+}
+
+function binary(node, a, b, loc) {
+  const op = node.operator;
+  if (['==', '!=', '<', '>', '<=', '>='].includes(op)) return compare(op, a, b, node.cmpType ?? node.left.gtype);
+  return binaryOp(op, a, b, node.gtype, loc);
+}
+
+function compare(op, a, b, t) {
+  if (op === '==') return valuesEqual(a, b);
+  if (op === '!=') return !valuesEqual(a, b);
+  switch (op) {
+    case '<': return a < b;
+    case '>': return a > b;
+    case '<=': return a <= b;
+    case '>=': return a >= b;
+  }
+  return false;
+}
+
+/** 2 項演算（比べる演算子以外） */
+function binaryOp(op, a, b, t, loc) {
+  if (isString(t)) return a + b;
+  if (isFloat(t)) {
+    switch (op) {
+      case '+': return floatResult(a + b, t);
+      case '-': return floatResult(a - b, t);
+      case '*': return floatResult(a * b, t);
+      case '/': return floatResult(a / b, t);
+    }
+  }
+  if (op === '<<' || op === '>>') {
+    if (b < 0) throw runtimePanic('other', 'シフトの幅が負の数です', 'negative shift amount', loc);
+    return intShift(op, a, b, t);
+  }
+  if ((op === '/' || op === '%') && (b === 0 || b === 0n)) {
+    throw runtimePanic('div-zero', '整数を 0 で割りました', 'integer divide by zero', loc);
+  }
+  return intArith(op, a, b, t);
+}
+
+function unary(node, env, rt, d, cd) {
+  const op = node.operator;
+  if (op === '&') {
+    if (node.heapLiteral) {
+      // &T{…}：ヒープに作る箱（メモリのビューでヒープの側に描く）
+      const v = evaluate(node.argument, env, rt, d, cd);
+      if (v?.__g) v.__g.heap = true;
+      return ptrTo(v);
+    }
+    return place(node.argument, env, rt, d, cd).ptr();
+  }
+  if (op === '*') return place(node, env, rt, d, cd).get();
+  const v = value(node.argument, env, rt, d, cd);
+  const t = node.gtype;
+  switch (op) {
+    case '!': return !v;
+    case '+': return v;
+    case '-': return isFloat(t) ? floatResult(-v, t) : wrapInt(typeof v === 'bigint' ? -v : -v, t);
+    case '^': return intNot(v, t);
+  }
+  throw new GoCompileError(`まだ対応していない演算子です（${op}）`, node.loc, `unsupported operator ${op}`);
+}
+
+// ── スライス・複合リテラル ──────────────────────────────────────────────────────
+
+/** スライスの元の配列（箱）。画面のメモリのビューで、スライスが共有する配列として見せる */
+function backingArray(elemType, cap, elems = null) {
+  const a = makeArray(arrayOf(elemType, cap), elems);
+  a.__g.backing = true;
+  return a;
+}
+
+function sliceExpr(node, env, rt, d, cd) {
+  const val = (n) => (n ? Number(value(n, env, rt, d, cd)) : null);
+  const kind = node.sliceKind;
+  if (kind === 'string') {
+    const s = value(node.object, env, rt, d, cd);
+    const lo = val(node.low) ?? 0, hi = val(node.high) ?? s.length;
+    if (hi > s.length || hi < 0) throw sliceBoundsPanic(`[:${hi}] with length ${s.length}`, node.loc);
+    if (lo > hi) throw sliceBoundsPanic(`[${lo}:${hi}]`, node.loc);
+    return s.slice(lo, hi);
+  }
+  let arr, off, len, cap;
+  if (kind === 'array') {
+    if (node.derefArray) {
+      const p = value(node.object, env, rt, d, cd);
+      if (p === null) throw nilPanic(node.loc);
+      arr = ptrLoad(p);
+    } else arr = place(node.object, env, rt, d, cd).get();
+    off = 0; len = arr.length; cap = arr.length;
+  } else {
+    const s = value(node.object, env, rt, d, cd);
+    if (s === null) { arr = null; off = 0; len = 0; cap = 0; } else ({ array: arr, offset: off, len, cap } = s);
+  }
+  const lo = val(node.low) ?? 0;
+  const hi = val(node.high) ?? len;
+  const max = val(node.max) ?? cap;
+  if (max < 0 || max > cap) throw sliceBoundsPanic(`[::${max}] with capacity ${cap}`, node.loc);
+  if (hi < 0 || hi > max) throw sliceBoundsPanic(node.max ? `[:${hi}:${max}]` : `[:${hi}] with capacity ${cap}`, node.loc);
+  if (lo < 0 || lo > hi) throw sliceBoundsPanic(`[${lo}:${hi}]`, node.loc);
+  if (arr === null) return null;
+  return makeSlice(node.gtype, arr, off + lo, hi - lo, max - lo);
+}
+
+function sliceBoundsPanic(detail, loc) {
+  return runtimePanic('slice', `スライスの範囲が正しくありません（${detail}）`, `slice bounds out of range ${detail}`, loc);
+}
+
+function composite(node, t, env, rt, d, cd) {
+  const u = under(t);
+  const val = (n, et) => conv(n.type === 'CompositeLiteral' && !n.typeExpr ? elided(n, et, env, rt, d, cd) : value(n, env, rt, d, cd), n.gtype, et);
+  switch (u.kind) {
+    case 'struct': {
+      const fields = {};
+      for (const el of node.elements) {
+        const f = u.fields.find(x => x.name === el.field);
+        fields[el.field] = val(el.value, f.type);
+      }
+      return makeStruct(t, fields);
+    }
+    case 'array': {
+      const a = makeArray(t);
+      for (const el of node.elements) a[el.index] = val(el.value, u.elem);
+      return a;
+    }
+    case 'slice': {
+      const n = node.litLen;
+      const arr = backingArray(u.elem, n);
+      for (const el of node.elements) arr[el.index] = val(el.value, u.elem);
+      return makeSlice(t, arr, 0, n, n);
+    }
+    case 'map': {
+      const m = makeMap(t);
+      for (const el of node.elements) {
+        const k = val(el.key, u.key);
+        mapSet(m, k, val(el.value, u.elem));
+      }
+      return m;
+    }
+  }
+  return null;
+}
+
+/** 型を省いた入れ子の複合リテラル（[]Point{{1, 2}} の {1, 2}・[]*Point{{1, 2}} は &Point{1, 2}） */
+function elided(n, et, env, rt, d, cd) {
+  return rt.recorder.record(n, env, d, cd, () => {
+    const v = composite(n, n.litType, env, rt, d + 1, cd);
+    if (n.elidedPtr) { v.__g.heap = true; return ptrTo(v); }
+    return v;
+  });
+}
+
+// ── 型アサーション ─────────────────────────────────────────────────────────────
+
+function typeAssert(v, node, commaOk) {
+  const t = node.assertType;
+  const ok = v !== null && (isIface(t) ? implementsAt(v.t, t) : identical(v.t, t) || typeString(v.t, true) === typeString(t, true));
+  if (commaOk) return tuple([ok ? (isIface(t) ? v : v.v) : zeroValue(t), ok]);
+  if (!ok) {
+    const it = typeString(node.expression.gtype, true);
+    const has = v === null ? 'nil' : typeString(v.t, true);
+    const p = new GoPanic('conversion', `インターフェースの値の型は ${has} で、${typeString(t, true)} ではありません`, node.loc,
+      `panic: interface conversion: ${it} is ${has}, not ${typeString(t, true)}`);
+    p.value = box({ __type__: 'GoError', msg: `interface conversion: ${it} is ${has}, not ${typeString(t, true)}` }, RUNTIME_ERROR);
+    throw p;
+  }
+  return isIface(t) ? v : copyValue(v.v);
+}
+
+function implementsAt(dyn, it) {
+  return under(it).methods.every(m => !!findMethod(dyn, m.name));
+}
+
+// ── 関数 ───────────────────────────────────────────────────────────────────────
+
+/** 関数の値（画面がユーザー定義の関数の呼び出しと見なす形。JavaVisualizer の ADR-003） */
+function fnValue(decl, rt) {
+  let v = rt.fnValues.get(decl);
+  if (!v) {
+    v = { __type__: 'JSFunction', name: decl.displayName ?? decl.id?.name, params: decl.params.map(p => p.name) };
+    Object.defineProperty(v, 'decl', { value: decl, enumerable: false });
+    rt.fnValues.set(decl, v);
+  }
+  return v;
+}
+
+/** 関数リテラル（クロージャ）：作った所のスコープを覚える */
+function closure(node, env, rt) {
+  const v = { __type__: 'JSFunction', name: node.displayName, params: node.params.map(p => p.name) };
+  Object.defineProperty(v, 'decl', { value: node, enumerable: false });
+  Object.defineProperty(v, 'env', { value: env, enumerable: false });
+  return v;
+}
+
+/** 動的な型 t のメソッド（t か、t の指す型の）。{ decl, ptrRecv } */
+function findMethod(t, name) {
+  if (!t) return null;
+  if (t === ERROR_STRING || t.builtinError) return name === 'Error' ? { builtin: 'Error' } : null;
+  if (t.kind === 'named' && t.methods.has(name)) {
+    const m = t.methods.get(name);
+    return m.ptrRecv ? null : m;
+  }
+  if (t.kind === 'pointer' && t.elem.kind === 'named' && t.elem.methods.has(name)) return t.elem.methods.get(name);
+  // 埋め込んだフィールドのメソッドは Phase 0 では探さない
+  return null;
+}
+
+/**
+ * 呼び出しの準備：呼ぶ先と引数を評価する（defer は準備だけして、関数の終わりに呼ぶ）
+ * @returns {{ kind, fn?, recv?, args, name, builtin?, pkg? }}
+ */
+function prepareCall(node, env, rt, d, cd) {
+  const callee = node.callee;
+  const val = (n) => value(n, env, rt, d, cd);
+  switch (node.callKind) {
+    case 'builtin': return { kind: 'builtin', name: node.builtin, node, args: builtinArgs(node, env, rt, d, cd) };
+    case 'pkg': {
+      rt.recorder.record(callee, env, d, cd, () => ({ __type__: 'JSFunction', name: node.pkgFunc, params: [], builtin: true }));
+      return { kind: 'pkg', name: node.pkgFunc, args: argValues(node, env, rt, d, cd), node };
+    }
+    case 'method': {
+      const m = callee.method;
+      // レシーバ
+      let recv;
+      rt.recorder.record(callee, env, d, cd, () => {
+        if (m.kind === 'imethod') {
+          recv = val(callee.object);
+          return { __type__: 'JSFunction', name: callee.property.name, params: [] };
+        }
+        if (callee.needAddr) recv = embeddedRecv(place(callee.object, env, rt, d + 1, cd).ptr(), m.path, true);
+        else recv = embeddedRecv(val(callee.object), m.path, m.ptrRecv);
+        return fnValue(m.method.decl, rt);
+      });
+      const args = argValues(node, env, rt, d, cd);
+      if (m.kind === 'imethod') {
+        if (recv === null) throw nilPanic(node.loc, `nil のインターフェースのメソッド ${callee.property.name} を呼ぼうとしました`);
+        const found = findMethod(recv.t, callee.property.name);
+        if (found?.builtin) return { kind: 'errorMethod', recv: recv.v, args };
+        if (!found) throw new GoPanic('other', `${typeString(recv.t)} にはメソッド ${callee.property.name} がありません`, node.loc, `panic: method ${callee.property.name} not found`);
+        const r = found.ptrRecv ? recv.v : (isGoPtr(recv.v) ? copyValue(ptrLoad(recv.v)) : copyValue(recv.v));
+        if (!found.ptrRecv && isGoPtr(recv.v) && recv.v === null) throw nilPanic(node.loc);
+        return { kind: 'user', fn: found.decl, recv: r, args, node };
+      }
+      if (!m.ptrRecv) {
+        if (isGoPtr(recv)) recv = ptrLoad(recv);
+        else if (recv === null && isPointer(callee.object.gtype)) throw nilPanic(node.loc);
+        recv = copyValue(recv);
+      }
+      return { kind: 'user', fn: m.method.decl, recv, args, node };
+    }
+    default: {
+      let f;
+      rt.recorder.record(callee, env, d, cd, () => { f = callee.type === 'Identifier' && callee.ref?.kind === 'func' ? fnValue(callee.ref.decl, rt) : val(callee); return f; });
+      const args = argValues(node, env, rt, d, cd);
+      if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
+      return { kind: 'user', fn: f.decl, closureEnv: f.env, args, node };
+    }
+  }
+}
+
+/** 埋め込んだフィールドの中のレシーバをたどる */
+function embeddedRecv(v, path, wantPtr) {
+  let cur = v;
+  for (const name of path) {
+    if (isGoPtr(cur)) cur = ptrLoad(cur);
+    const f = cur.fields[name];
+    cur = isGoArray(f) || isGoStruct(f) ? (wantPtr ? ptrTo(f) : f) : f;
+  }
+  return cur;
+}
+
+/** 引数の値（可変長の引数はスライスにまとめる。f(g()) は g の戻り値を引数に） */
+function argValues(node, env, rt, d, cd) {
+  const ft = under(node.callee.gtype);
+  const ps = ft.params;
+  let raw, types;
+  if (node.tupleArg) {
+    const r = value(node.arguments[0], env, rt, d, cd);
+    raw = r.values;
+    types = node.arguments[0].gtype.types;
+  } else {
+    raw = node.arguments.map(a => value(a, env, rt, d, cd));
+    types = node.arguments.map(a => a.gtype);
+  }
+  if (!ft.variadic || node.spread) return raw.map((v, i) => conv(v, types[i], ps[i]));
+  const fixed = ps.length - 1;
+  const st = ps[fixed];
+  const et = under(st).elem;
+  const rest = raw.slice(fixed).map((v, i) => conv(v, types[fixed + i], et));
+  const out = raw.slice(0, fixed).map((v, i) => conv(v, types[i], ps[i]));
+  out.push(rest.length ? makeSlice(st, backingArray(et, rest.length, rest), 0, rest.length, rest.length) : null);
+  return out;
+}
+
+function call(node, env, rt, d, cd) {
+  if (node.callKind === 'conversion') return conversion(value(node.arguments[0], env, rt, d, cd), node.arguments[0].gtype, node.convType, node);
+  const prepared = prepareCall(node, env, rt, d, cd);
+  return invoke(prepared, env, rt, d, cd);
+}
+
+/** 準備した呼び出しを行う */
+function invoke(p, env, rt, d, cd) {
+  switch (p.kind) {
+    case 'builtin': return builtin(p, env, rt, d, cd);
+    case 'pkg': return callPackage(p.name, p.args, pkgCtx(p.node, rt, d, cd));
+    case 'errorMethod': return p.recv.msg;
+    case 'user': return callFunction(p.fn, p.args, rt, d, cd, p.node?.loc, { recv: p.recv, closureEnv: p.closureEnv, callNode: p.node });
+  }
+  return undefined;
+}
+
+/** パッケージの関数に渡す道具（fmt が String()・Error() を呼ぶ・os.Exit・入力） */
+function pkgCtx(node, rt, d, cd) {
+  return {
+    rt, node, loc: node?.loc,
+    write: (s) => rt.write(s),
+    callMethod: (v, t, name) => callMethodOf(v, t, name, rt, d, cd, node?.loc),
+    panic: (kind, ja, en) => runtimePanic(kind, ja, en, node?.loc),
+  };
+}
+
+/** 値 v（型 t）のメソッド name を呼ぶ（fmt の String()・Error()）。なければ undefined */
+export function callMethodOf(v, t, name, rt, d, cd, loc) {
+  const m = findMethod(t, name);
+  if (!m || m.builtin) return m?.builtin ? v.msg : undefined;
+  if (m.type.params.length || m.type.results.length !== 1 || !isString(m.type.results[0])) return undefined;
+  let recv = v;
+  if (!m.ptrRecv && isGoPtr(v)) { if (v === null) return '<nil>'; recv = copyValue(ptrLoad(v)); }
+  return callFunction(m.decl, [], rt, d, cd, loc, { recv });
+}
+
+/** ユーザーの関数を呼ぶ（引数は準備した値） */
+export function callFunction(fn, args, rt, depth, callDepth, loc, { recv, closureEnv, callNode, deferState } = {}) {
+  if (callDepth + 1 > MAX_CALL_DEPTH) {
+    const p = new GoPanic('stack-overflow', '関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）', loc,
+      'runtime: goroutine stack exceeds 1000000000-byte limit');
+    p.fatal = true;
+    throw p;
+  }
+  const frame = { name: fn.displayName ?? fn.id?.name, loc: loc || { line: 0, column: 0 }, args: null, callId: 0, varTypes: {}, globalTypes: rt.globalTypes };
+  // 1 行で書いた関数（本体が func の行にある）。本物との比較（tests/tools/state-changes.js）で使う
+  if (fn.body.body.length && fn.body.body[0].loc.line === fn.loc.line) frame.oneLine = true;
+  const fenv = new GoScope(closureEnv ?? rt.global, 'function');
+  fenv.frame = frame;
+  const fnInfo = { sig: fn.sig, decl: fn, defers: [], resultVars: fn.resultVars, deferState };
+  fenv.fn = fnInfo;
+  if (fn.recv && fn.recv.name !== '_' && !fn.recv.unnamed) declareVar(fenv, fn.recv.name, fn.recvType, recv, rt);
+  fn.params.forEach((p, i) => { if (p.name !== '_' && !p.unnamed) declareVar(fenv, p.name, fn.sig.params[i].type, args[i], rt); });
+  (fn.resultVars ?? []).forEach((r) => { if (r && r.name !== '_') declareVar(fenv, r.name, r.type, zeroValue(r.type), rt); });
+  rt.callCount += 1;
+  frame.args = [...(fn.recv ? [recv] : []), ...args].map(a => cloneValue(a));
+  frame.callId = rt.callCount;
+  const recorder = rt.recorder;
+  recorder.pushFrame(frame, fenv);
+  let result, panic = null;
+  try {
+    try {
+      result = evaluate(fn.body, fenv, rt, depth, callDepth + 1);
+    } catch (e) {
+      if (!(e instanceof GoPanic) || e.fatal) throw e;
+      panic = e;
+      // パニックの途中：このフレームには戻らない（本物は defer を呼んだ後、recover しても呼び出し元へ戻る）
+      frame.panicking = true;
+    }
+    // defer を逆の順に呼ぶ（パニックの途中でも）
+    const state = { panic, recovered: false };
+    while (fnInfo.defers.length) {
+      const dfr = fnInfo.defers.pop();
+      try {
+        recorder.record({ type: 'DeferredCall', loc: dfr.node.loc, end: dfr.node.end }, fenv, depth + 1, callDepth + 1, () => {
+          const p = { ...dfr.prepared };
+          if (p.kind === 'user') return callFunction(p.fn, p.args, rt, depth + 2, callDepth + 1, dfr.node.loc, { recv: p.recv, closureEnv: p.closureEnv, deferState: state });
+          if (p.kind === 'builtin' && p.name === 'recover') return doRecover(state);
+          return invoke(p, fenv, rt, depth + 2, callDepth + 1);
+        });
+      } catch (e) {
+        if (!(e instanceof GoPanic) || e.fatal) throw e;
+        state.panic = e;
+        state.recovered = false;
+      }
+    }
+    if (state.panic && !state.recovered) throw state.panic;
+    if (state.recovered) {
+      // recover した：名前の付いた戻り値（なければゼロ値）を返す
+      return resultOf(fnInfo, fn.sig.results.map(r => r.type), scopeResults(fenv, fnInfo));
+    }
+  } finally {
+    recorder.popFrame();
+  }
+  if (result instanceof ReturnSignal) {
+    // 名前の付いた戻り値は、defer が書き換えたかもしれない
+    if (fnInfo.resultVars?.some(Boolean) && fn.sig.results.length) return resultOf(fnInfo, fn.sig.results.map(r => r.type), scopeResults(fenv, fnInfo));
+    return result.value;
+  }
+  return undefined;
+}
+
+/** 名前の付いた戻り値の今の値 */
+function scopeResults(env, fn) {
+  return (fn.resultVars ?? []).map(r => (r && r.name !== '_' ? scopeOf(r.name, env)?.bindings.get(r.name) : undefined));
+}
+
+function resultOf(fn, types, vals) {
+  const out = types.map((t, i) => (vals[i] === undefined ? zeroValue(t) : vals[i]));
+  if (out.length === 0) return undefined;
+  return out.length === 1 ? out[0] : tuple(out);
+}
+
+function doRecover(state) {
+  if (!state?.panic || state.recovered) return null;
+  state.recovered = true;
+  return state.panic.value;
+}
+
+// ── 型の変換 ───────────────────────────────────────────────────────────────────
+
+function conversion(v, from, to, node) {
+  if (isIface(to)) return isIface(from) ? v : box(v, from);
+  if (isInteger(to)) {
+    if (isFloat(from)) {
+      if (!Number.isFinite(v)) return wrapInt(-(2n ** 63n), to);
+      const t = Math.trunc(v);
+      return wrapInt(Number.isSafeInteger(t) ? t : BigInt(t), to);
+    }
+    if (isInteger(from)) return wrapInt(v, to);
+  }
+  if (isFloat(to) && (isInteger(from) || isFloat(from))) return floatResult(Number(v), to);
+  if (isString(to)) {
+    if (isInteger(from)) return runeToString(v);
+    if (isSlice(from)) {
+      const elems = sliceElems(v);
+      return under(under(from).elem).bits === 8 ? elems.map(b => String.fromCharCode(b)).join('') : elems.map(r => runeToString(r)).join('');
+    }
+    return v;
+  }
+  if (isSlice(to) && isString(from)) {
+    const et = under(to).elem;
+    const elems = under(et).bits === 8 ? [...v].map(c => c.charCodeAt(0)) : stringRunes(v);
+    // 容量は、本物がヒープに置くときと同じく、割り当ての大きさの区分に切り上げる（runtime.rawbyteslice・rawruneslice）。
+    // 関数の外へ出ないスライスは、本物は 32 要素のスタックの領域を使う（エスケープ解析。ADR-002 の「本物と違う所」）
+    // 定数の文字列の変換（[]byte("abc")）は、本物は長さちょうどの配列を作る
+    const size = sizeof(et);
+    const cap = elems.length && node.arguments[0].constValue === undefined ? Math.floor(roundupsize(elems.length * size, true) / size) : elems.length;
+    const arr = backingArray(et, cap);
+    elems.forEach((x, i) => { arr[i] = x; });
+    return makeSlice(to, arr, 0, elems.length, cap);
+  }
+  if (isSlice(to) && v !== null && isGoSlice(v)) return { ...v, __g: { type: to } };
+  return copyValue(v);
+}
+
+// ── 組み込みの関数 ─────────────────────────────────────────────────────────────
+
+function builtinArgs(node, env, rt, d, cd) {
+  const name = node.builtin;
+  if (name === 'make' || name === 'new') return node.arguments.slice(1).map(a => value(a, env, rt, d, cd));
+  return node.arguments.map(a => value(a, env, rt, d, cd));
+}
+
+function builtin(p, env, rt, d, cd) {
+  const { name, node, args } = p;
+  switch (name) {
+    case 'len': {
+      const [v] = args;
+      const t = node.arguments[0].gtype;
+      if (isString(t)) return v.length;
+      if (v === null) return 0;
+      if (isPointer(t)) return ptrLoad(v).length;
+      if (isGoSlice(v)) return v.len;
+      if (isGoArray(v)) return v.length;
+      return v.items.length;   // map
+    }
+    case 'cap': {
+      const [v] = args;
+      if (v === null) return 0;
+      if (isGoSlice(v)) return v.cap;
+      if (isGoPtr(v)) return ptrLoad(v).length;
+      return v.length;
+    }
+    case 'append': return append(node, args);
+    case 'make': {
+      const t = node.makeType;
+      if (isMap(t)) return makeMap(t);
+      const len = Number(args[0]);
+      const cap = args.length > 1 ? Number(args[1]) : len;
+      if (len < 0) throw runtimePanic('other', 'make の長さが負の数です', 'makeslice: len out of range', node.loc);
+      if (cap < len) throw runtimePanic('other', 'make の容量が長さより小さいです', 'makeslice: cap out of range', node.loc);
+      return makeSlice(t, backingArray(under(t).elem, cap), 0, len, cap);
+    }
+    case 'new': {
+      const t = node.newType;
+      if (isAggregate(t)) { const b = zeroValue(t); b.__g.heap = true; return ptrTo(b); }
+      // 配列・構造体でない値の箱（new(int)）
+      const cell = makeArray(arrayOf(t, 1));
+      cell.__g.cell = true;
+      return ptrTo(cell, 0);
+    }
+    case 'delete': mapDelete(args[0], args[1]); return undefined;
+    case 'copy': {
+      const [dst, src] = args;
+      if (dst === null) return 0;
+      if (typeof src === 'string') {
+        const n = Math.min(dst.len, src.length);
+        for (let i = 0; i < n; i++) dst.array[dst.offset + i] = src.charCodeAt(i);
+        return n;
+      }
+      if (src === null) return 0;
+      const n = Math.min(dst.len, src.len);
+      const tmp = src.array.slice(src.offset, src.offset + n);
+      for (let i = 0; i < n; i++) dst.array[dst.offset + i] = copyValue(tmp[i]);
+      return n;
+    }
+    case 'panic': {
+      const v = args[0];
+      const text = panicText(v, rt, d, cd, node.loc);
+      const pn = new GoPanic('custom', `panic が呼ばれました：${decodeText(text)}`, node.loc, `panic: ${decodeText(text)}`);
+      pn.value = v;
+      throw pn;
+    }
+    case 'recover': return doRecover(env.fn?.deferState);
+    case 'print': case 'println': {
+      const parts = args.map((a, i) => printText(a, node.arguments[i].gtype));
+      rt.stderr += name === 'println' ? `${parts.join(' ')}\n` : parts.join('');
+      return undefined;
+    }
+    case 'min': case 'max': {
+      let r = args[0];
+      for (const a of args.slice(1)) {
+        if (typeof a === 'number' && Number.isNaN(a)) return a;
+        if (name === 'min' ? a < r : a > r) r = a;
+      }
+      return r;
+    }
+    case 'clear': {
+      const [v] = args;
+      if (v === null) return undefined;
+      if (isGoSlice(v)) { for (let i = 0; i < v.len; i++) v.array[v.offset + i] = zeroValue(under(v.__g.type).elem); }
+      else { v.items.length = 0; v.index = new Map(); }
+      return undefined;
+    }
+  }
+  throw new GoCompileError(`組み込みの関数 ${name} はまだ対応していません`, node.loc, `built-in ${name} is not supported yet`);
+}
+
+const decodeText = (s) => new TextDecoder().decode(Uint8Array.from(s, c => c.charCodeAt(0)));
+
+/** panic(v) の本物の書き方（文字列はそのまま・error は Error()・数はそのまま。Go 1.18 から） */
+function panicText(v, rt, d, cd, loc) {
+  if (v === null) return 'panic called with nil argument (use runtime.PanicNilError)';
+  if (!isGoIface(v)) return String(v);
+  const t = v.t;
+  if (v.v?.__type__ === 'GoError') return v.v.msg;
+  const err = callMethodOf(v.v, t, 'Error', rt, d, cd, loc);
+  if (err !== undefined) return err;
+  // String() を持つ値は、それを使う（本物の printpanicval と同じ順）
+  const str = callMethodOf(v.v, t, 'String', rt, d, cd, loc);
+  if (str !== undefined) return str;
+  const u = under(t);
+  if (u.kind === 'basic') {
+    let s = u.cls === 'string' ? v.v : u.cls === 'float' ? printText(v.v, t) : String(v.v);
+    if (u.cls === 'string' && t.kind === 'named') s = `${typeString(t, true)}("${s}")`;
+    else if (t.kind === 'named') s = `${typeString(t, true)}(${s})`;
+    return s;
+  }
+  return `(${typeString(t, true)}) 0xc000012345`;
+}
+
+/** print・println の書き方（小数は +1.500000e+000） */
+function printText(v, t) {
+  if (isFloat(t)) {
+    if (Number.isNaN(v)) return 'NaN';
+    if (!Number.isFinite(v)) return v > 0 ? '+Inf' : '-Inf';
+    const s = v.toExponential(6);
+    const [m, e] = s.split('e');
+    const ex = Number(e);
+    return `${v >= 0 ? '+' : ''}${m}e${ex < 0 ? '-' : '+'}${String(Math.abs(ex)).padStart(3, '0')}`;
+  }
+  if (v === null) return '0x0';
+  return String(v);
+}
+
+function append(node, args) {
+  const st = node.arguments[0].gtype;
+  const et = under(st).elem;
+  const s = args[0];
+  let extra;
+  if (node.spread) {
+    const x = args[1];
+    if (typeof x === 'string') extra = [...x].map(c => c.charCodeAt(0));
+    else extra = x === null ? [] : sliceElems(x);
+  } else {
+    extra = args.slice(1).map((v, i) => conv(v, node.arguments[i + 1].gtype, et));
+  }
+  extra = extra.map(copyValue);
+  const len = s?.len ?? 0, cap = s?.cap ?? 0;
+  const newLen = len + extra.length;
+  if (extra.length === 0) return s;
+  if (s && newLen <= cap) {
+    // 容量が足りる：同じ配列に書く（元のスライスと共有したまま）
+    for (let i = 0; i < extra.length; i++) s.array[s.offset + len + i] = extra[i];
+    return makeSlice(st, s.array, s.offset, newLen, cap);
+  }
+  // 容量が足りない：新しい配列を作って写す（ここで元の配列との共有が切れる）
+  const newCap = growCap(newLen, cap, et);
+  const arr = backingArray(et, newCap);
+  for (let i = 0; i < len; i++) arr[i] = s.array[s.offset + i];
+  for (let i = 0; i < extra.length; i++) arr[len + i] = extra[i];
+  return makeSlice(st, arr, 0, newLen, newCap);
+}
+
+// ── for・switch ────────────────────────────────────────────────────────────────
+
+/** ループの本体の結果を調べる：抜ける（'break'）・次へ（'next'）・外へ返す（シグナル） */
+function loopControl(r, label) {
+  if (r instanceof BreakSignal) return !r.label || r.label === label ? 'break' : r;
+  if (r instanceof ContinueSignal) return !r.label || r.label === label ? 'next' : r;
+  if (isSignal(r)) return r;
+  return 'next';
+}
+
+function forStmt(node, env, rt, d, cd) {
+  const ev = (n, e) => evaluate(n, e, rt, d, cd);
+  let fenv = new GoScope(env, 'block');
+  if (node.init) ev(node.init, fenv);
+  const perIter = node.init?.type === 'VariableDeclaration';
+  for (;;) {
+    if (node.test && !value(node.test, fenv, rt, d, cd)) break;
+    const r = loopControl(ev(node.body, fenv), node.labelName);
+    if (r === 'break') break;
+    if (r !== 'next') return r;
+    if (perIter) {
+      // 回ごとに新しい変数（Go 1.22）：前の回の値を写した新しいスコープで、更新の文から続ける
+      const next = new GoScope(env, 'block');
+      for (const [k, v] of fenv.bindings) next.define(k, v);
+      fenv = next;
+    }
+    if (node.update) ev(node.update, fenv);
+  }
+  return undefined;
+}
+
+/** for … range：回ごとに、変数への代入を LoopBinding として記録する（「人」のステップが各回で止まる） */
+function rangeStmt(node, env, rt, d, cd) {
+  const coll = value(node.right, env, rt, d, cd);
+  const items = [];
+  const kind = node.rangeKind;
+  let get;
+  switch (kind) {
+    case 'int': {
+      const n = Number(coll);
+      get = (i) => (i < n ? [i, undefined] : null);
+      break;
+    }
+    case 'slice': {
+      const s = coll;
+      const n = s?.len ?? 0;
+      get = (i) => (i < n ? [i, s.array[s.offset + i]] : null);
+      break;
+    }
+    case 'array': {
+      const a = isGoPtr(coll) ? ptrLoad(coll) : (node.value ? copyValue(coll) : coll);
+      get = (i) => (i < a.length ? [i, a[i]] : null);
+      break;
+    }
+    case 'string': {
+      const s = coll;
+      let pos = 0;
+      get = () => {
+        if (pos >= s.length) return null;
+        const [r, n] = decodeRune(s, pos);
+        const at = pos;
+        pos += n;
+        return [at, r];
+      };
+      break;
+    }
+    case 'map': {
+      const m = coll;
+      const keys = m ? m.items.map(it => it.k) : [];
+      let k = 0;
+      get = () => {
+        while (k < keys.length) {
+          const key = keys[k++];
+          const v = mapGet(m, key);
+          if (v !== undefined) return [key, v];
+        }
+        return null;
+      };
+      break;
+    }
+  }
+  void items;
+  const binding = { type: 'LoopBinding', loc: node.left?.loc ?? node.loc, end: node.left?.end ?? null, range: node.left?.range };
+  const etypes = [node.key?.gtype, node.value?.gtype];
+  for (let i = 0; ; i++) {
+    const it = get(i);
+    if (!it) break;
+    const ienv = new GoScope(env, 'block');
+    if (node.left) {
+      rt.recorder.record(binding, ienv, d, cd, () => {
+        const vars = [node.key, node.value];
+        vars.forEach((v, j) => {
+          if (!v || it[j] === undefined) return;
+          const x = copyValue(it[j]);
+          if (node.define) { if (v.name !== '_') declareVar(ienv, v.name, etypes[j], x, rt); }
+          else if (!(v.type === 'Identifier' && v.name === '_')) place(v, env, rt, d + 1, cd).set(x);
+        });
+        return it[1] !== undefined && node.value ? it[1] : it[0];
+      });
+    }
+    const r = loopControl(evaluate(node.body, ienv, rt, d, cd), node.labelName);
+    if (r === 'break') break;
+    if (r !== 'next') return r;
+  }
+  return undefined;
+}
+
+function switchStmt(node, env, rt, d, cd) {
+  const senv = new GoScope(env, 'block');
+  if (node.init) evaluate(node.init, senv, rt, d, cd);
+  const tag = node.discriminant ? value(node.discriminant, senv, rt, d, cd) : true;
+  let idx = -1;
+  for (let i = 0; i < node.cases.length && idx < 0; i++) {
+    const c = node.cases[i];
+    for (const t of c.tests) {
+      if (valuesEqual(value(t, senv, rt, d, cd), tag)) { idx = i; break; }
+    }
+  }
+  if (idx < 0) idx = node.cases.findIndex(c => c.default);
+  if (idx < 0) return undefined;
+  for (let k = idx; k < node.cases.length; k++) {
+    const c = node.cases[k];
+    const cenv = new GoScope(senv, 'block');
+    // 当てはまった case（ラベルの位置）で止まる（JavaVisualizer の CaseMatch と同じ）
+    rt.recorder.record({ type: 'CaseMatch', loc: c.head.loc, end: c.head.end }, cenv, d, cd, () => tag);
+    let fell = false;
+    for (const s of c.consequent) {
+      const r = evaluate(s, cenv, rt, d, cd);
+      if (r instanceof Fallthrough) { fell = true; break; }
+      if (r instanceof BreakSignal && (!r.label || r.label === node.labelName)) return undefined;
+      if (isSignal(r)) return r;
+    }
+    if (!fell) break;
+  }
+  return undefined;
+}
+
+// ── プログラム ─────────────────────────────────────────────────────────────────
+
+/** AST の子をたどるときに飛ばすプロパティ（型・参照・位置） */
+const SKIP = new Set(['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'litType', 'assertType', 'convType', 'makeType', 'newType', 'method',
+  'opType', 'cmpType', 'recvType', 'constValue', 'resultVars', 'head', 'closeLoc', 'bodyEnd']);
+
+/** n の中の関数リテラルに名前を付ける（本物と同じく、関数 F の中は F.func1・F.func2、その中は F.func1.1） */
+function nameClosures(n, prefix, counter, top, seen = new WeakSet()) {
+  if (!n || typeof n !== 'object' || seen.has(n)) return;
+  seen.add(n);   // 同じノードを 2 度数えない（VariableDeclaration の declarations[i].init と values[i] は同じノード）
+  if (Array.isArray(n)) { for (const x of n) nameClosures(x, prefix, counter, top, seen); return; }
+  if (n.type === 'FunctionExpression') {
+    n.displayName = top ? `${prefix}.func${++counter.k}` : `${prefix}.${++counter.k}`;
+    nameClosures(n.body, n.displayName, { k: 0 }, false, seen);
+    return;
+  }
+  for (const key of Object.keys(n)) if (!SKIP.has(key)) nameClosures(n[key], prefix, counter, top, seen);
+}
+
+/** 関数・クロージャの表示の名前（本物のスタックトレースと同じく main・(*Point).Move・main.func1） */
+export function nameFunctions(ast) {
+  for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
+    if (d.recv) d.displayName = d.ptrRecv ? `(*${d.recvType.elem.name}).${d.id.name}` : `${d.recvType.name}.${d.id.name}`;
+    else d.displayName = d.id.name;
+    nameClosures(d.body, d.displayName, { k: 0 }, true);
+  }
+  for (const d of ast.body.filter(x => x.type === 'VariableDeclaration')) nameClosures(d.values, 'glob', { k: 0 }, true);
+}
+
+function runProgram(node, env, rt, d, cd) {
+  nameFunctions(node);
+  for (const item of node.body) if (item.type === 'FunctionDeclaration' && !item.recv) rt.functions.set(item.id.name, item);
+  // パッケージの変数（main の前に、書いた順に初期化）
+  for (const item of node.body) if (item.type === 'VariableDeclaration') evaluate(item, rt.global, rt, d, cd);
+  const main = rt.functions.get('main');
+  callFunction(main, [], rt, d, cd, main.loc);
+  rt.exitCode = 0;
+  return undefined;
+}
+
+export { GoBreak, GoContinue, isTuple, mapGet, norm, ptrLoad };

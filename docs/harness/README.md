@@ -5,7 +5,7 @@ GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・
 
 **ハーネスの正は CppVisualizer**（[sources-of-truth.md](../sources-of-truth.md) の 1 節）。ここにあるものの多くはその写しで、段階 S（2026-12-01）に写した（対応は [development-plan.md](../development-plan.md) の 5 節）。写したファイルの中の `Cpp-HAR-NNN` は CppVisualizer の `docs/harness/` の記録を指す。先頭の `<!-- 反映済み: Cpp-HAR-NNN -->` は、CppVisualizer のどの HAR まで読んで、こちらに要るかを決めたか（`tests/docs.test.js` が、CppVisualizer が手元にあるときに向こうの最新と比べる）。
 
-Cpp-HAR-001〜030 のうち、画面の道具に付いたもの（Cpp-HAR-004 の画面の比較・012〜015・017・023〜025）は、道具を写す Phase 0・1 で一緒に写す。gcc・gdb に付いたもの（Cpp-HAR-002・018）は、Go の比較（`go run`・Delve）を作る Phase 0 で、同じ失敗が起きないかを考える。
+Cpp-HAR-001〜030 のうち、画面の道具に付いたもの（Cpp-HAR-004 の画面の比較・012〜015・017・023〜025）は、道具を写す Phase 0・1 で一緒に写す（Phase 0 で、ビルド・撮影・画面の回帰の道具と、Cpp-HAR-017・023・024・025 のテストを写した。兄弟の画面の比較（Cpp-HAR-004・013）は Phase 1）。gcc・gdb に付いたもの（Cpp-HAR-002・018）は、Go の比較（`go build`・Delve）を作る Phase 0 で考えた：本物の結果はキャッシュの鍵に Go の版と道具の中身を入れ（`tests/tools/go-oracle.js`・`dlv-states.js`）、Delve は Node から JSON-RPC で動かして、ほかの言語の道具に頼らない（ADR-004）。
 
 ## ルールと、それを強制している仕組み
 
@@ -21,8 +21,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
-| エンジン・言語プロファイル・サンプルを変えたら、コミットの前に `npm run test:dom` を流す | `commit-gate.py` が印 `test-dom` を求める（`test:dom` そのものは Phase 0 で写す） | `tests/harness.test.js` |
-| テスト・hook を変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（段階 S ではハーネスの壊し方だけ）が見逃しなしなら印を書き、`commit-gate.py` が照らし合わせる | `tests/harness.test.js` |
+| エンジン・言語プロファイル・サンプルを変えたら、コミットの前に `npm run test:dom` を流す | `commit-gate.py` が印 `test-dom` を求める。`test:dom`（[`scripts/capture-dom.mjs`](../../scripts/capture-dom.mjs)）は Phase 0 で写した。比べる相手に画面のビルドがない最初のコミットでは、全部を新しいサンプルとして印を書く | `tests/harness.test.js` |
+| テスト・hook を変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（ハーネスの壊し方と、Phase 0 で足したエンジン・本物との比べ方の壊し方）が見逃しなしなら印を書き、`commit-gate.py` が照らし合わせる | `tests/harness.test.js` |
 | 文書を変えたら、文書のテストを通す。文書が指すファイルは実在する。ADR の写しに反映済みの印 | テスト。文書を変えたコミットの前に、`commit-gate.py` がその場で流す（Cpp-HAR-021・022） | [`tests/docs.test.js`](../../tests/docs.test.js) |
 | 他のリポジトリに回した課題を、報告書に書くだけで終わらせない | 台帳 `../agentic-coding-notes/cross-repo/`。SessionStart の hook [`.claude/hooks/cross-repo-ledger.py`](../../.claude/hooks/cross-repo-ledger.py)（Cpp-HAR-016） | `tests/docs.test.js`・`tests/harness.test.js` |
 | セッションを終えても、次のセッションで続きができる | Stop の hook [`.claude/hooks/handoff-gate.py`](../../.claude/hooks/handoff-gate.py)（書かせる。Cpp-HAR-020）と SessionStart の hook [`.claude/hooks/handoff-show.py`](../../.claude/hooks/handoff-show.py)（見せる。Cpp-HAR-027） | `tests/harness.test.js` |
@@ -39,6 +39,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | HAR | 失敗・きっかけ | 仕組み | 状態 |
 |---|---|---|---|
 | [001](HAR-001-sibling-tests-skipped-in-mutation.md) | わざと壊す確認の一時的な作業ツリー（`/tmp`）からは兄弟のリポジトリが見えず、CppVisualizer の HAR・台帳を使うテストが飛ばされて、壊したことを見逃した（段階 S の初回） | `tests/docs.test.js` が兄弟を git の本体の作業ツリーの隣で探す。ほかの言語は台帳 XR-014 | 済み |
+| [002](HAR-002-mutation-hung-on-large-diff.md) | わざと壊す確認が、変数の変化の列（数千行）の差分の計算で 40 分以上止まった。テスト 1 つの打ち切り（SIGTERM）も `node --test` が受け止めて効かなかった | `tests/line-state.test.js` は最初に食い違った所の前後だけを比べる。`mutation-check.mjs` は SIGKILL で打ち切り、時間切れを別に表示する | 済み |
 
 ## エージェントが使う道具
 
@@ -49,3 +50,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | 環境の点検 | `npm run doctor`（go・dlv・兄弟の worktree のタグ・Chromium・hooks） |
 | わざと壊す確認（mutation） | `npm run mutation:check [名前の一部]`（全部を流して見逃しがなければ印を書く） |
 | 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation｜siblings` |
+| 画面の回帰テスト | `npm run test:dom`（変更の前と後の、全サンプル × 全タブの表示を比べる。通ると印を書く） |
+| 1 つの場面のスクリーンショット | `node scripts/shot.mjs <サンプル｜ファイル.go> [--human N] [--end] [--human-back N] [--tab memory] [-o 出力.png]`（ブラウザのエラーも表示） |
+| 全サンプル × 全タブの撮影 | `node scripts/capture-spike.mjs <出力先>`（ブラウザのエラーの一覧） |
+| エンジンだけで実行 | `node scripts/run.mjs main.go [入力のファイル]` |
+| 確認用（テストではない） | `scripts/dev/`：`dump-tree.mjs`（`@lezer/go` の木）・`cmp.mjs`（本物と並べた一覧）・`state-diff.mjs`（Delve との最初の違い） |

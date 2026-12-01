@@ -463,3 +463,121 @@ test('段階 S：6 つの hook がすべて、設定の決まった出来事（P
   assert.ok(s.permissions.additionalDirectories.includes('../agentic-coding-notes/cross-repo'));
   for (const p of ['Bash(git push:*)', 'Bash(gh workflow run:*)', 'Bash(gh repo create:*)', 'Bash(gh repo edit:*)']) assert.ok(s.permissions.ask.includes(p), p);
 });
+
+// ── 画面の道具（Phase 0 で CppVisualizer から写した。Cpp-HAR-017・023・024・025） ──
+
+// Cpp-HAR-017：配信のサーバーを止めずに抜けると、esbuild のプロセスが残ってポートとパイプを握る
+test('Cpp-HAR-017：esbuild.context を使うスクリプトは、どれも dispose で止める', async () => {
+  const { readdirSync } = await import('node:fs');
+  const files = ['scripts', 'scripts/lib'].flatMap(d => readdirSync(join(ROOT, d)).filter(f => f.endsWith('.mjs')).map(f => `${d}/${f}`));
+  // 配信のサーバーは serveFree（Cpp-HAR-023）か esbuild.context で立てる
+  const users = files.filter(f => /esbuild\.context\(|serveFree\(/.test(readFileSync(join(ROOT, f), 'utf8')) && f !== 'scripts/lib/serve-free.mjs');
+  assert.ok(users.includes('scripts/capture-dom.mjs'));
+  // build.mjs --serve は、手で Ctrl-C で止めるまで配信し続けるのが役目（抜けない）
+  for (const f of users.filter(x => x !== 'scripts/build.mjs')) assert.match(readFileSync(join(ROOT, f), 'utf8'), /\.dispose\(\)/, `${f} が配信のサーバーを止めていない`);
+});
+
+// Cpp-HAR-023：ポートを決め打ちにしていたので、ほかのリポジトリのセッションと同時に動かすと「address already in use」で止まった（XR-010）
+test('Cpp-HAR-023：配信のサーバーは、ポートがふさがっていたら次のポートで立てる。scripts/ は esbuild の serve を直接呼ばない', async () => {
+  const { serveFree } = await import('../scripts/lib/serve-free.mjs');
+  const { createServer } = await import('node:net');
+  const { readdirSync } = await import('node:fs');
+  // 空いているポートを 1 つふさぐ
+  const blocker = createServer();
+  await new Promise(r => blocker.listen(0, '127.0.0.1', r));
+  const busy = blocker.address().port;
+  const dir = mkdtemp2(join(tmp2(), 'gov-serve-'));
+  try {
+    const srv = await serveFree({ servedir: dir, host: '127.0.0.1', port: busy });
+    try {
+      assert.notEqual(srv.port, busy);
+      assert.ok(srv.port > busy && srv.port <= busy + 50, `${srv.port}`);
+    } finally { await srv.ctx.dispose(); }
+  } finally {
+    blocker.close();
+    rm2(dir, { recursive: true, force: true });
+  }
+  // 道具は serveFree を通す（決め打ちのポートで ctx.serve を呼ぶと、また同時に動かせなくなる）
+  const files = ['scripts', 'scripts/lib'].flatMap(d => readdirSync(join(ROOT, d)).filter(f => f.endsWith('.mjs')).map(f => `${d}/${f}`));
+  const direct = files.filter(f => f !== 'scripts/lib/serve-free.mjs' && /\.serve\(\{/.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(direct, []);
+});
+
+// Cpp-HAR-024：画面の回帰テストの比べる相手の記録を、リポジトリの外に置いて再利用する（利用者の提案）
+test('Cpp-HAR-024：比べる相手の記録のキャッシュの鍵は、HEAD・兄弟の worktree の作業中の変更・未追跡のファイルで変わる。古い鍵は 3 つまで', async (t) => {
+  const { cacheKey, openCache } = await import('../scripts/lib/dom-cache.mjs');
+  const { symlinkSync: link, utimesSync: touch } = await import('node:fs');
+  const dir = mkdtemp2(join(tmp2(), 'gov-domcache-'));
+  t.after(() => rm2(dir, { recursive: true, force: true }));
+  const g = (cwd, ...a) => { const r = spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const root = join(dir, 'root'), sib = join(dir, 'sib');
+  for (const d of [root, sib, join(root, 'scripts/lib'), join(root, 'node_modules')]) mkdir2(d, { recursive: true });
+  write2(join(root, 'scripts/lib/dom-capture.mjs'), '// capture\n');
+  write2(join(root, 'package-lock.json'), '{}\n');
+  write2(join(root, 'a.js'), '1\n');
+  write2(join(sib, 'view.js'), 'v1\n');
+  g(root, 'init', '-q'); g(root, 'add', '.'); g(root, 'commit', '-qm', 'x');
+  g(sib, 'init', '-q'); g(sib, 'add', '.'); g(sib, 'commit', '-qm', 'x');
+  link(sib, join(root, 'node_modules/js-visualizer'));
+  const k0 = cacheKey(root, 'HEAD');
+  assert.equal(cacheKey(root, 'HEAD'), k0, '同じなら同じ鍵');
+  write2(join(root, 'a.js'), '2\n');
+  assert.equal(cacheKey(root, 'HEAD'), k0, '比べる相手（HEAD）でない作業中の変更では変わらない');
+  write2(join(sib, 'view.js'), 'v2\n');
+  const k1 = cacheKey(root, 'HEAD');
+  assert.notEqual(k1, k0, '画面の作業中の変更で変わる');
+  write2(join(sib, 'view.js'), 'v1\n');
+  write2(join(sib, 'new.js'), 'n\n');
+  assert.notEqual(cacheKey(root, 'HEAD'), k0, '画面の未追跡のファイルで変わる');
+  rm2(join(sib, 'new.js'));
+  assert.equal(cacheKey(root, 'HEAD'), k0);
+  g(root, 'commit', '-qam', 'y');
+  assert.notEqual(cacheKey(root, 'HEAD'), k0, 'HEAD が変わると変わる');
+  write2(join(root, 'scripts/lib/dom-capture.mjs'), '// capture v2\n');
+  const kTool = cacheKey(root, 'HEAD');
+  write2(join(root, 'scripts/lib/dom-capture.mjs'), '// capture\n');
+  assert.notEqual(kTool, cacheKey(root, 'HEAD'), '撮る道具が変わると変わる');
+  // 置いて読む・使わないとき・古い鍵を消す
+  const top = join(dir, 'cache');
+  const prev = process.env.TEST_DOM_CACHE;
+  process.env.TEST_DOM_CACHE = top;
+  t.after(() => { if (prev === undefined) delete process.env.TEST_DOM_CACHE; else process.env.TEST_DOM_CACHE = prev; });
+  const c = openCache(root, 'HEAD');
+  c.put('30_slices', { a: 'x' });
+  c.putSites({ go: { path: '', ids: ['01'] } });
+  assert.deepEqual(c.get('30_slices'), { a: 'x' });
+  assert.deepEqual(c.getSites(), { go: { path: '', ids: ['01'] } });
+  assert.equal(openCache(root, 'HEAD', { disabled: true }).get('30_slices'), null);
+  for (const [i, k] of ['old1', 'old2', 'old3'].entries()) { mkdir2(join(top, k)); touch(join(top, k), 1000 + i, 1000 + i); }
+  c.finish();
+  assert.deepEqual(readdirSync(top).sort(), [c.key, 'old2', 'old3'].sort(), '新しいほうから 3 つ');
+});
+
+// Cpp-HAR-025：取り込みが ?code= のサンプルを読み終える前に実行しうる（台帳 XR-011。JavaVisualizer の HAR-002 で見つけた）
+test('Cpp-HAR-025：画面の取り込みは、?code= のサンプルを読み終えてから実行する（networkidle のあとに読み込みが終わる画面でも）。読めなければ止める', async (t) => {
+  const { createServer } = await import('node:http');
+  const { chromium } = await import('playwright');
+  const { captureScenes } = await import('../scripts/lib/dom-capture.mjs');
+  const { waitForCode } = await import('../scripts/lib/page-ready.mjs');
+  // 画面と同じ動き：読み込みが終わるまでは既定のコード。終わるとサンプルの選択欄を無効にする
+  const page = (delay) => `<!doctype html><select id="sample-select"><option>x</option></select>
+    <button id="btn-run" onclick="document.querySelector('#view-container').textContent = 'ran ' + window.code">run</button>
+    <button id="btn-human-forward" disabled></button><button id="btn-expr-forward" disabled></button><button id="btn-end" disabled></button>
+    <div id="view-tabs"><button data-view="state"></button></div><div id="view-container"></div><div id="step-counter"></div><div id="error-msg">コードが見つかりません</div>
+    <script>window.code = 'default';${delay === null ? '' : ` setTimeout(() => { window.code = 'sample'; document.querySelector('#sample-select').disabled = true; }, ${delay});`}</script>`;
+  const server = createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(page(req.url.includes('never') ? null : 600)); });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { record } = await captureScenes(browser, `${base}/?code=/samples/x.json`);
+  assert.equal(record['start|state'], 'ran sample');
+  // 読み込みに失敗したら（選択欄が無効にならない）、待ち続けずに、画面の表示を添えて止める
+  const p = await browser.newPage();
+  await p.goto(`${base}/never?code=/samples/x.json`);
+  await assert.rejects(waitForCode(p, `${base}/never?code=/samples/x.json`, { timeout: 500 }), /サンプルを読み終えませんでした.*コードが見つかりません/);
+  // ?code= のない URL では待たない
+  await waitForCode(p, `${base}/never`, { timeout: 1 });
+});
+

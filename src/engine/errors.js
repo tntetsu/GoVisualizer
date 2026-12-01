@@ -1,0 +1,70 @@
+/**
+ * errors.js — Go のエンジンのエラー
+ *
+ * どのエラーも、日本語の説明（初学者向け）と英語の文面（本物の `go build`・`go run` の文面）を対にして作る
+ * （CLAUDE.md「エラーメッセージ」）。英語は messages-en.js に登録し、言語プロファイルの localizeError が引く。
+ */
+import { registerEnglish } from './messages-en.js';
+
+/** 構文エラー（`@lezer/go` の木の誤り）。go は `syntax error: …` と書く */
+export class GoSyntaxError extends Error {
+  /**
+   * @param {string} message 日本語の説明
+   * @param {{line: number, column: number}} loc
+   * @param {string} go 本物の go build の文面（`syntax error: ` の後ろ）
+   */
+  constructor(message, loc, go, { raw = false } = {}) {
+    super(`構文エラー（${loc.line}行目）: ${message}`);
+    // raw：本物が syntax error: を付けない文面（invalid character U+0040 '@' など。字句の誤り）
+    const text = raw ? go : `syntax error: ${go}`;
+    registerEnglish(this.message, `Syntax error (line ${loc.line}): ${text}`);
+    this.name = 'SyntaxError';
+    this.loc = loc;
+    this.line = loc.line;
+    this.column = loc.column;
+    this.go = text;
+  }
+}
+
+/** まだ対応していない構文・機能 */
+export class GoUnsupportedError extends GoSyntaxError {
+  constructor(what, loc, whatEn) {
+    super(`${what} はまだ対応していません`, loc, `${whatEn} ${/s$/.test(whatEn) ? 'are' : 'is'} not supported yet`);
+    this.go = `${whatEn} not supported yet`;
+    this.unsupported = true;
+  }
+}
+
+/** コンパイルエラー（型の検査で見つけたもの）。go は `./main.go:行:桁: 文面` と書く */
+export class GoCompileError extends Error {
+  constructor(message, loc, go) {
+    super(`コンパイルエラー（${loc?.line ?? '?'}行目）: ${message}`);
+    registerEnglish(this.message, `Compile error (line ${loc?.line ?? '?'}): ${go}`);
+    this.name = 'CompileError';
+    this.loc = loc;
+    this.line = loc?.line;
+    this.go = go;
+  }
+}
+
+/**
+ * 実行時のパニック（本物も `panic: …` と書いて終了コード 2 で止まる）。
+ * kind は種類（テストで使う）：'index' | 'nil' | 'div-zero' | 'nil-map' | 'slice' | 'conversion' | 'custom' | 'stack-overflow' | 'other'
+ * go は本物が標準エラーに書く 1 行目（`panic: runtime error: index out of range [5] with length 3`）
+ */
+export class GoPanic extends Error {
+  constructor(kind, message, loc, go) {
+    super(`実行時エラー${loc ? `（${loc.line}行目）` : ''}: ${message}`);
+    registerEnglish(this.message, `Runtime error${loc ? ` (line ${loc.line})` : ''}: ${go}`);
+    this.name = 'RuntimeError';
+    this.kind = kind;
+    this.loc = loc;
+    this.go = go;
+    this.value = undefined;   // panic(v) の v（recover が返す）
+  }
+}
+
+/** os.Exit(n) の呼び出し（プログラムの終わり） */
+export class ExitSignal {
+  constructor(code) { this.code = code; }
+}

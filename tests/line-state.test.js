@@ -1,0 +1,56 @@
+/**
+ * line-state.test.js — 変数の状態の変化の列を本物の Go（go build + Delve）と比べる（ADR-004）
+ *
+ * 本物の側（tests/tools/dlv-states.js）は、main.main から 1 行ずつ進め、止まるたびに、いまのフレームの引数とローカル変数の
+ * 値を読み、前回から変わったものを「関数名:変数名=値」として順に記録する。GoDebugger 側（tests/tools/state-changes.js）は、
+ * トレースのうち同じ時点に当たるイベントで同じように記録する。
+ * 出力の比較（oracle.test.js）では見えない、途中の変数の値の誤りを見つけるためのテスト。
+ *
+ * 比べないもの：パニック・os.Exit で終わるプログラム（Delve の止まり方が違う）、入力を読むプログラム（.stdin があるもの）、
+ * map の繰り返しの順序に頼るプログラム（名前に _nostate を付ける）
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { cpus } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { runGo } from '../src/engine/go-debugger.js';
+import { stateChanges } from './tools/state-changes.js';
+import { dlvChanges } from './tools/dlv-states.js';
+import { runGoReal, hasGo } from './tools/go-oracle.js';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const hasDlv = spawnSync('dlv', ['version'], { encoding: 'utf8' }).status === 0;
+
+const files = ['samples/go', 'tests/cases']
+  .flatMap(d => readdirSync(join(ROOT, d)).map(f => join(d, f)))
+  .filter(f => f.endsWith('.go') && !existsSync(join(ROOT, f.replace(/\.go$/, '.stdin'))) && !/_nostate/.test(f))
+  .filter(f => hasGo() && runGoReal(readFileSync(join(ROOT, f), 'utf8')).exitCode === 0)
+  .sort();
+
+const results = new Map();
+if (hasGo() && hasDlv) {
+  const queue = [...files];
+  await Promise.all(Array.from({ length: Math.min(cpus().length, 6) }, async () => {
+    while (queue.length) {
+      const f = queue.shift();
+      results.set(f, await dlvChanges(readFileSync(join(ROOT, f), 'utf8')));
+    }
+  }));
+}
+
+for (const f of files) {
+  test(`変数の状態の変化：${f}`, { skip: !hasDlv && 'dlv がない' }, () => {
+    const expected = results.get(f);
+    assert.equal(expected.error, null);
+    const { trace } = runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 });
+    const mine = stateChanges(trace);
+    // 列は数千行になる。食い違ったとき assert.deepEqual に丸ごと渡すと、差分の計算に何十分もかかる（わざと壊す確認で
+    // 40 分以上止まった）。最初に食い違った所の前後だけを比べる
+    let i = 0;
+    while (i < mine.length && i < expected.changes.length && mine[i] === expected.changes[i]) i++;
+    assert.deepEqual(mine.slice(Math.max(0, i - 2), i + 3), expected.changes.slice(Math.max(0, i - 2), i + 3), `${i} 番目で食い違った`);
+    assert.equal(mine.length, expected.changes.length);
+  });
+}

@@ -67,6 +67,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 画面の道具のテスト（tests/harness.test.js の Cpp-HAR-025。ブラウザで開いて、?code= の読み込みを待つ）
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
       # npm test と同じテストを、カバレッジを測りながら流す
       - name: Run tests (with coverage check)
         run: npm run coverage:check

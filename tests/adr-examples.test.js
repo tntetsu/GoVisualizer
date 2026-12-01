@@ -1,0 +1,88 @@
+/**
+ * adr-examples.test.js — ADR の「利用者に見える例」（docs/adr/ADR-001〜003）
+ *
+ * 例は実装用語なしで ADR に書き、同じ例をここでテストにする（テスト名に ADR 番号）。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GoDebugger, runGo } from '../src/engine/go-debugger.js';
+import { goValueModel as vm } from '../src/lang/go.js';
+import { messageToEnglish } from '../src/engine/messages-en.js';
+
+const prog = (body, { imports = ['fmt'], pre = '' } = {}) =>
+  `package main\n\n${imports.length ? `import (\n${imports.map(i => `\t"${i}"\n`).join('')})\n` : ''}${pre}\nfunc main() {\n${body}\n}\n`;
+const stdout = (src) => Buffer.from(runGo(src).stdout).toString();
+const error = (src) => { try { runGo(src); } catch (e) { return e; } assert.fail('止まらなかった'); };
+
+test('ADR-001 例 1：fib(n-1) + fib(n-2) は 2 つの呼び出しの和、&a[0] は a[0] を指す', () => {
+  const src = prog('\ta := []int{5, 6}\n\tp := &a[0]\n\t*p = 9\n\tfmt.Println(fib(4)+fib(3), a)', { pre: '\nfunc fib(n int) int {\n\tif n <= 1 {\n\t\treturn n\n\t}\n\treturn fib(n-1) + fib(n-2)\n}\n' });
+  assert.equal(stdout(src), '5 [9 6]\n');
+});
+
+test('ADR-001 例 2：行の終わりの false の後の行もふつうに読める', () => {
+  assert.equal(stdout(prog('\tfound := false\n\tfmt.Println(found)')), 'false\n');
+});
+
+test('ADR-001 例 3：if の { を次の行に書くと、本物と同じ文面で説明する', () => {
+  const e = error(prog('\tx := 1\n\tif x > 0\n\t{\n\t}', { imports: [] }));
+  assert.equal(e.go, 'syntax error: unexpected newline, expected { after if clause');
+  assert.match(e.message, /構文エラー（6行目）: if の \{ は、if と同じ行に書きます/);
+});
+
+test('ADR-001 例 4：ゴルーチンは「まだ対応していません」と説明する', () => {
+  assert.match(error(prog('\tgo f()', { imports: [], pre: '\nfunc f() {}\n' })).message, /ゴルーチン（go 文） はまだ対応していません/);
+});
+
+test('ADR-002 例 1：int8 の 127 に 1 を足すと -128（折り返す）', () => {
+  assert.equal(stdout(prog('\tvar a int8 = 127\n\ta++\n\tfmt.Println(a)')), '-128\n');
+});
+
+test('ADR-002 例 2：定数の 0.1 + 0.2 は 0.3、変数どうしは 0.30000000000000004', () => {
+  assert.equal(stdout(prog('\tfmt.Println(0.1 + 0.2)\n\tx, y := 0.1, 0.2\n\tfmt.Println(x + y)')), '0.3\n0.30000000000000004\n');
+});
+
+test('ADR-002 例 3：len("あ") は 3（文字列はバイトの列）', () => {
+  assert.equal(stdout(prog('\tfmt.Println(len("あ"))')), '3\n');
+});
+
+test('ADR-002 例 4：append で伸びる容量は本物と同じ（1 2 4 4 8）', () => {
+  const src = prog('\ts := []int{}\n\tfor i := 0; i < 5; i++ {\n\t\ts = append(s, i)\n\t\tfmt.Print(cap(s), " ")\n\t}\n\tfmt.Println(s)');
+  assert.equal(stdout(src), '1 2 4 4 8 [0 1 2 3 4]\n');
+});
+
+test('ADR-002 例 5：宣言しただけのポインタは、変数のビューで nil', () => {
+  const dbg = new GoDebugger(prog('\tvar p *int\n\tn := 1\n\t_, _ = p, n', { imports: [] }));
+  const ev = dbg.trace.filter(e => e.callStack.length === 1 && e.frameEnvs.at(-1)?.n !== undefined).at(-1);
+  assert.equal(vm.literal(ev.frameEnvs.at(-1).p), 'nil');
+});
+
+test('ADR-002 例 6：範囲の外の添字は、本物と同じ文面のパニックで止まる（終了コード 2）', () => {
+  const e = error(prog('\ts := []int{1, 2, 3}\n\ti := 5\n\tfmt.Println(s[i])'));
+  assert.equal(e.exitCode, 2);
+  assert.equal(e.cause.go, 'panic: runtime error: index out of range [5] with length 3');
+  assert.match(e.message, /実行時エラー（10行目）: 添字 5 は範囲の外です/);
+});
+
+test('ADR-003 例 1：使わない変数は、日本語の説明と本物の文面（英語表示）', () => {
+  const e = error(prog('\tx := 3', { imports: [] }));
+  assert.equal(e.message, 'コンパイルエラー（5行目）: 変数 x を宣言しましたが、使っていません（Go では、使わない変数はエラーです）');
+  assert.equal(messageToEnglish(e.message), 'Compile error (line 5): declared and not used: x');
+});
+
+test('ADR-003 例 2：使わない import', () => {
+  const e = error(prog('', { imports: ['os'] }));
+  assert.match(e.message, /import した "os" を使っていません/);
+  assert.equal(e.go, '"os" imported and not used');
+});
+
+test('ADR-003 例 3：文字列と整数の +', () => {
+  const e = error(prog('\tn := 3\n\tfmt.Println("n = " + n)'));
+  assert.equal(e.go, 'invalid operation: "n = " + n (mismatched types untyped string and int)');
+  assert.match(e.message, /\+ の両側の型が違います（untyped string と int）/);
+});
+
+test('ADR-003 例 4：インターフェースのメソッドを持っていない', () => {
+  const e = error(prog('\tvar s Shape = Sq{}\n\t_ = s', { imports: [], pre: '\ntype Shape interface {\n\tArea() float64\n}\n\ntype Sq struct{}\n' }));
+  assert.match(e.message, /Sq は Shape のメソッド Area を持っていません/);
+  assert.match(e.go, /Sq does not implement Shape \(missing method Area\)$/);
+});

@@ -2,22 +2,29 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-01。段階 S）
+## 0. 最新（2026-12-01。Phase 0 のスパイクまで済み）
 
 ### 今の状態
 
-- 段階 S（[start-plan.md](start-plan.md) の 2 節）を、CppVisualizer のセッションから行った（計画書は agentic-coding-notes の `drafts/` からここへ移した）
-- S2：Go 1.27.4 を `~/.local/go`、Delve 1.27.2 を `go install`（`~/go/bin`）で入れ、どちらも `~/.local/bin` にリンクした（管理者の権限なし）。`go run` と `dlv exec … --init`（`locals`）が動くことを確かめた
-- S3：CppVisualizer のハーネスを写した（[development-plan.md](development-plan.md) の 5 節の表。hooks 6 つ・印・わざと壊す確認・文書のテスト・`doctor`・CI）。画面の道具は Phase 0 で写す
-- S4：[development-plan.md](development-plan.md)
-- 確かめたこと：`npm test`（31 件。6 つの hook の判定と登録を含む）・`npm run doctor`（20 項目）・`npm run coverage:check`（`src/` はまだ 0 行）・わざと壊す確認（mutation、25 通りすべて見つけた）。印は `.harness/` に書いた
-- 途中で直したこと：わざと壊す確認の初回で 2 通りを見逃した（一時的な作業ツリーから兄弟のリポジトリが見えず、テストが飛ばされた）。HAR-001 に記録し、Cpp・Java・Py の同じ書き方は台帳 XR-014 に載せた
-- GitHub：`tntetsu/GoVisualizer` を private で作り、2 コミットを push した（利用者の許可）。CI（`actions/setup-go`・Delve・`coverage:check`）は成功（run 46573254044）。段階 S を「済み」にしたコミットも、XR-014 のコミットと一緒に push 済み。この引継ぎの push の結果の書き足しは未コミット
-- 台帳 XR-014（CppVisualizer のセッションから）：CppVisualizer が Cpp-HAR-030 で直したので、写しの印を Cpp-HAR-030 に上げ、わざと壊す確認に「台帳にない番号を引継ぎに書く」を足した（26 通りすべて見つけた）。push 済み（CI 成功、run 46575500998）
+- 段階 S（CppVisualizer のセッションから）と **Phase 0（スパイク）が済み**（GoVisualizer で起動したセッション）。結論は Go。報告書は [phase0-report.md](phase0-report.md)、決定は ADR-001〜004
+- エンジン（`src/engine/`）：`@lezer/go` の木を AST にし、**式の骨組みは Go の優先順位で組み直す**（`@lezer/go` は後置を二項演算子より弱く読む）。行の終わりの `true`・`false`・生文字列の後のセミコロンを補う。型の検査（`check.js`）・評価器（`interpreter.js`）・`fmt`・標準パッケージの一部
+- 画面：言語プロファイル `src/lang/go.js`、ビルド `scripts/build.mjs`（`web/`、ポート 8129〜）。CppVisualizer の画面の道具（`shot.mjs`・`capture-spike.mjs`・`capture-dom.mjs`・`lib/`）と、そのハーネスのテスト（Cpp-HAR-017・023〜025）を写した。全サンプル × 全タブでブラウザのエラー 0 件
+- 本物との比較：`tests/tools/go-oracle.js`（`go build` して実行）・`tests/tools/dlv-states.js`（Delve を JSON-RPC で動かす）。出力 47 本・エラー 118 種・乱数の式 1,500 個・変数の変化 35 本がすべて一致
+- 確かめたこと：`npm test` 266 件、`coverage:check`（行 98.8%、残り 63 行は理由つき）、`test:dom`（比べる相手に画面のビルドがない最初のコミットなので、全 18 本が「新しいサンプル」）、わざと壊す確認（mutation。42 通り）
+- 途中で直したこと：カバレッジの抜けにテストを足すと、本物との食い違いが多く見つかった（`x++` は変数を使ったことになる、など。報告書 7 節）
+- CI に Playwright の Chromium を入れる手順を足した（Cpp と同じ。画面の道具のテストに要る）
+- **ADR-005（採用）**：田中さんの依頼で、評価器の形（同期の再帰・ジェネレーター・ジェネレーター＋トランポリン・明示的なスタック）を試作して比べた（`scripts/spike/evaluator-styles/`、`bench.mjs` で再現）。案はジェネレーター＋トランポリン（深さの上限がなくなり、ゴルーチン・入力待ちができ、書き換えは機械的）。田中さんの質問を受けて「ステップバックは今と同じくトレースをさかのぼる（実行し直すのは、過去から別の道で続けたいときだけ）」を決定の 5 に足した。田中さんが「案のとおり採用」と決めた
+- コミット：Phase 0・ADR-005（採用）・HAR-002 を 1 つのコミットにして、田中さんの許可を得て push した（CI の結果は次の行）。HAR-002：わざと壊す確認が、変数の変化の列の大きな差分の計算で 40 分以上止まった（田中さんが気づいた）。`line-state.test.js` の比べ方と `mutation-check.mjs` の打ち切り（SIGKILL）を直し、42 通りすべてを見つけた
+- 利用者の確認待ち：Phase 1 の作業ブランチの変更と台帳の登録
+- 田中さんの判断（12-01）：今のコミットと push まではこのセッションで行い、ADR-005 の評価器の書き換えは新しいセッションで始める
+- 確認用のスクリプト：`scripts/dev/`（`dump-tree.mjs`・`cmp.mjs`・`state-diff.mjs`）
 
 ### 次にやること
 
-1. **以後は GoVisualizer で起動したセッションで**（このリポジトリの hooks が効くのは、ここで起動したセッションだけ）：Phase 0（スパイク）→ Phase 1 → 段階 L → ループの最初の起動（3 項目）
+1. 評価器を ADR-005 のとおりに書き換える（「影響」の手順。Phase 1 の前か並行して）
+2. **Phase 1（土台の調整）**：メモリのビューで、スライスを「元の配列のどこからどこまで」として描く（今は要素を写した別の箱に見え、共有が見えない。報告書 3.3 節）。JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）を変えるので、始める前に田中さんに許可を取り、台帳に 1 件載せる。CppVisualizer の兄弟の画面の比較（`check-siblings.mjs`・Cpp-HAR-004・013）を写す
+3. 段階 L → ループの最初の起動（3 項目）
+4. 報告書 8 節の残った課題：再帰の深さは ADR-005 で直る見込み。大きなスライスのメモリは Phase 2 で
 
 ### 利用者とのやり取りで決まっていること
 

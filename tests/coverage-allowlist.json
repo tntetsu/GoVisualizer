@@ -1,1 +1,278 @@
-{}
+{
+  "src/engine/builtins.js": [
+    {
+      "code": "throw ctx.panic('other', `${name} はまだ対応していません`, `${name} is not supported yet`);",
+      "why": "検査（packages.js の表）が、表にないパッケージの関数を先にコンパイルエラーにする（守りの行）"
+    }
+  ],
+  "src/engine/check.js": [
+    {
+      "code": "return '?';",
+      "why": "式・型の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw new GoUnsupportedError('この型の書き方', te.loc, 'this type syntax');",
+      "why": "パーサーが作る型の式の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw new GoUnsupportedError(`文（${s.type}）`, s.loc, `statement (${s.type})`);",
+      "why": "パーサーが作る文の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "break;",
+      "why": "上の case で、種類をすべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw new GoUnsupportedError(`式（${n.type}）`, n.loc, `expression (${n.type})`);",
+      "why": "パーサーが作る式の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw this.error(`${n.name} は使えません`, n, `undefined: ${n.name}`);",
+      "why": "名前の表に入れるものの種類（var・const・type・func・builtin・nil・pkg・iota）は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "const dt = defaultType(t);",
+      "why": "型の決まっていない値で定数でないものは、比べた結果（bool）だけなので、算術の演算子の両側がどちらもそうなることはない（守りの行）"
+    },
+    {
+      "code": "this.convertUntyped(a, dt, 'expression');",
+      "why": "同上（型の決まっていない、定数でない算術はない）"
+    },
+    {
+      "code": "this.convertUntyped(b, dt, 'expression');",
+      "why": "同上（型の決まっていない、定数でない算術はない）"
+    },
+    {
+      "code": "t = dt;",
+      "why": "同上（型の決まっていない、定数でない算術はない）"
+    },
+    {
+      "code": "throw new GoUnsupportedError(`組み込みの関数 ${name}`, n.loc, `built-in ${name}`);",
+      "why": "組み込みの関数の名前は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return x;",
+      "why": "foldBinary の終わり。定数の演算子は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "if (!Number.isInteger(v)) return { ok: false, why: 'truncated' };",
+      "why": "小数の定数は Rat で持つので、number の定数は整数の値だけ（守りの行）"
+    },
+    {
+      "code": "b = BigInt(v);",
+      "why": "同上（number の定数は、整数の値だけ）"
+    },
+    {
+      "code": "return { ok: false, why: null };",
+      "why": "定数の型（数・文字列・bool）は、上でそれぞれ扱っている（守りの行）"
+    }
+  ],
+  "src/engine/floatfmt.js": [
+    {
+      "code": "throw new Error('expParts: 桁が決まりません');",
+      "why": "指数の見積もりは高々 1 ずれるだけなので、4 回のうちに必ず決まる（守りの行。CppVisualizer の format.js と同じ）"
+    }
+  ],
+  "src/engine/fmt.js": [
+    {
+      "code": "return String(x);",
+      "why": "floatBody を呼ぶのは f・e・E・g・G だけ（守りの行）"
+    },
+    {
+      "code": "return '0xc000010000';",
+      "why": "偽のアドレスを作るのは、ポインタ・関数の値（オブジェクト）だけ（守りの行）"
+    },
+    {
+      "code": "break;",
+      "why": "上の case で、種類をすべて扱っている（守りの行）"
+    },
+    {
+      "code": "return pad('?', f);",
+      "why": "型の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return 0;",
+      "why": "map のキーは重ならないので、並べるときに 2 つのキーが等しくなることはない（守りの行）"
+    },
+    {
+      "code": "return 0;",
+      "nth": 1,
+      "why": "map のキーは重ならないので、並べるときに 2 つのキーが等しくなることはない（守りの行）"
+    },
+    {
+      "code": "return 0;",
+      "nth": 2,
+      "why": "map のキーは重ならないので、並べるときに 2 つのキーが等しくなることはない（守りの行）"
+    }
+  ],
+  "src/engine/interpreter.js": [
+    {
+      "code": "return null;",
+      "why": "上で探す名前・種類は必ず見つかる（検査が先に確かめている。守りの行）"
+    },
+    {
+      "code": "throw new GoCompileError(`まだ対応していない構文です（${node.type}）`, node.loc, `unsupported ${node.type}`);",
+      "why": "パーサーが作るノードの種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "const v = val(node);",
+      "why": "代入の左・& の右に書ける式（変数・*p・フィールド・添字）は、上の case ですべて扱っている。ほかは検査がコンパイルエラーにする（守りの行）"
+    },
+    {
+      "code": "return { get: () => v, set: () => {}, ptr: () => ptrTo(v) };",
+      "why": "同上（代入できない式は、検査が先に止める）"
+    },
+    {
+      "code": "return false;",
+      "why": "比べる演算子（== != < > <= >=）は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw new GoCompileError(`まだ対応していない演算子です（${op}）`, node.loc, `unsupported operator ${op}`);",
+      "why": "前置の演算子は、上の case ですべて扱っている（<- はパーサーがまだ対応していないと止める。守りの行）"
+    },
+    {
+      "code": "return null;",
+      "nth": 1,
+      "why": "上で探す名前・種類は必ず見つかる（検査が先に確かめている。守りの行）"
+    },
+    {
+      "code": "return undefined;",
+      "why": "準備した呼び出しの種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "const p = new GoPanic('stack-overflow', '関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）', loc,",
+      "why": "JS のスタックが先にあふれる（Go の 1 段の呼び出しに JS の関数の呼び出しが数十段使われる）ので、go-debugger.js の RangeError の変換が先に働く。tests/engine.test.js で、深い再帰を説明して止まることを確かめている"
+    },
+    {
+      "code": "'runtime: goroutine stack exceeds 1000000000-byte limit');",
+      "why": "同上（JS のスタックが先にあふれる）"
+    },
+    {
+      "code": "p.fatal = true;",
+      "why": "同上（JS のスタックが先にあふれる）"
+    },
+    {
+      "code": "throw p;",
+      "why": "同上（JS のスタックが先にあふれる）"
+    },
+    {
+      "code": "throw new GoCompileError(`組み込みの関数 ${name} はまだ対応していません`, node.loc, `built-in ${name} is not supported yet`);",
+      "why": "組み込みの関数の名前は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return `(${typeString(t, true)}) 0xc000012345`;",
+      "why": "構造体などを panic に渡したとき。本物はアドレスを書くので、出力を比べられない（tests/oracle.test.js に入れられない）"
+    }
+  ],
+  "src/engine/parse.js": [
+    {
+      "code": "throw new GoSyntaxError('関数の外には、宣言（func・var・const・type・import）だけを書きます',",
+      "why": "関数の外の文（x := 1 以外）は、`@lezer/go` が先に誤りの木にするので、syntaxError の説明が働く（守りの行）"
+    },
+    {
+      "code": "this.pm.loc(c.from), 'non-declaration statement outside function body');",
+      "why": "同上（`@lezer/go` が先に誤りにする）"
+    },
+    {
+      "code": "throw this.unsupported(`型の書き方（${n.name}）`, n, `type syntax (${n.name})`);",
+      "why": "`@lezer/go` の型のノードは、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw this.unsupported(`文（${n.name}）`, n, `statement (${n.name})`);",
+      "why": "`@lezer/go` の文のノードは、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return this.node('ExpressionStatement', n.from, n.to, { expression: this.expr(n) });",
+      "why": "if・for・switch の初期化の文の種類は、上ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return this.compositeLit(n, null, n);",
+      "why": "型を省いた {…} は、複合リテラルの要素・キーとして compositeLit が直接読むので、式としては来ない（守りの行）"
+    },
+    {
+      "code": "if (this.isTypeNode(n)) return this.type(n);",
+      "why": "式の位置の型は、呼び出しの引数（make・new）と変換で別に読む（守りの行）"
+    },
+    {
+      "code": "throw this.unsupported(`式（${n.name}）`, n, `expression (${n.name})`);",
+      "why": "`@lezer/go` の式のノードは、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "throw new Error(`postfix: ${p.kind}`);",
+      "why": "flatten が作る後置の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "const opener = toks.slice(0, stack[stack.length - 1]).reverse().find(x => x.t === 'keyword' && ['if', 'for', 'switch', 'func'].includes(x.v) && x.from >= lineStart(src, o.from));",
+      "why": "複合リテラルの中の改行は、newlineError（木と字句の照らし合わせ）が先に見つける（`@lezer/go` が誤りの木にしたときの予備）"
+    },
+    {
+      "code": "if (!opener) return err(t, '{ … } の中の要素の間には , を書きます（最後の要素の後で改行するなら , を付けます）', 'unexpected newline in composite literal; possibly missing comma or }');",
+      "why": "同上（newlineError が先に見つける）"
+    },
+    {
+      "code": "return err(t, '関数の外には、宣言（func・var・const・type・import）だけを書きます', 'non-declaration statement outside function body');",
+      "why": "関数の外の x := 1 は、変換（sourceFile）が先に見つける（`@lezer/go` が誤りの木にしたときの予備）"
+    },
+    {
+      "code": "return err(nx, '{ は、前の行の終わりに書きます（Go では、行の終わりに ; が自動で入ります）', 'unexpected semicolon or newline before {');",
+      "why": "func の行の後の改行の {（tests/syntax-errors/10）は、`@lezer/go` が本体のない関数として読み、変換（funcDecl）が先に説明する（予備）"
+    },
+    {
+      "code": "const kw = toks.slice(0, i).reverse().find(x => x.t === 'keyword' && x.from >= lineStart(src, tk.from));",
+      "why": "if・for の後の改行の { は、newlineError が先に見つける（予備）"
+    },
+    {
+      "code": "return err(tk, `${kw.v} の { は、${kw.v} と同じ行に書きます（Go では、行の終わりに ; が自動で入ります）`, `unexpected newline, expected { after ${kw.v} clause`);",
+      "why": "同上（newlineError が先に見つける）"
+    },
+    {
+      "code": "const nx = toks[i + 1];",
+      "why": "= の後の改行の次の }（tests/syntax-errors/05）は、上の行の分岐が先に説明する（予備）"
+    },
+    {
+      "code": "return err(nx, `${toks[i - 1].v} の後に式（値）を書きます`, `unexpected ${describeToken(nx)}, expected expression`);",
+      "why": "同上（予備）"
+    },
+    {
+      "code": "return err(tk, `ここで ${describeToken(tk)} は書けません`, `unexpected ${describeToken(tk)}`);",
+      "why": "分類できない構文エラーの説明（本物の文面と違う。Phase 2 で、分類を広げながら本物と比べるケースを足す）"
+    }
+  ],
+  "src/engine/sizes.js": [
+    {
+      "code": "return 8;",
+      "why": "型の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return 8;",
+      "nth": 1,
+      "why": "型の種類は、上の case ですべて扱っている（守りの行）"
+    }
+  ],
+  "src/engine/types.js": [
+    {
+      "code": "return '?';",
+      "why": "式・型の種類は、上の case ですべて扱っている（守りの行）"
+    },
+    {
+      "code": "return t;",
+      "why": "型の決まっていない定数の型は、上の case ですべて扱っている（守りの行）"
+    }
+  ],
+  "src/engine/values.js": [
+    {
+      "code": "break;",
+      "why": "上の case で、種類をすべて扱っている（守りの行）"
+    },
+    {
+      "code": "return `?${String(k)}`;",
+      "why": "map のキーにできる値の種類は、上ですべて扱っている（関数・スライス・map は検査がキーにさせない。守りの行）"
+    }
+  ],
+  "src/lang/go.js": [
+    {
+      "code": "return String(v);",
+      "why": "値の種類（数・文字列・bool・nil・ポインタ・組・エラー・関数）は、上ですべて扱っている（守りの行）"
+    }
+  ]
+}

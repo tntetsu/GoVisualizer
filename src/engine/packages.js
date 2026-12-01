@@ -1,0 +1,94 @@
+/**
+ * packages.js — 対応している標準パッケージの関数・定数の型（検査が引く）。動きは builtins.js
+ *
+ * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・sort・unicode の一部。
+ * 型は、ふつうの関数の型（funcOf）で書く。fmt の Println などは ...any を受け取る。
+ */
+import { T, ANY, ERROR, sliceOf, funcOf } from './types.js';
+
+const f = (params, results, variadic = false) => funcOf(params, results, variadic);
+const anys = sliceOf(ANY);
+
+/** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数） */
+export const PACKAGES = {
+  fmt: {
+    Println: { type: f([anys], [T.int, ERROR], true) },
+    Print: { type: f([anys], [T.int, ERROR], true) },
+    Printf: { type: f([T.string, anys], [T.int, ERROR], true) },
+    Sprintf: { type: f([T.string, anys], [T.string], true) },
+    Sprint: { type: f([anys], [T.string], true) },
+    Sprintln: { type: f([anys], [T.string], true) },
+    Errorf: { type: f([T.string, anys], [ERROR], true) },
+    Scan: { type: f([anys], [T.int, ERROR], true) },
+    Scanln: { type: f([anys], [T.int, ERROR], true) },
+  },
+  strings: {
+    Contains: { type: f([T.string, T.string], [T.bool]) },
+    HasPrefix: { type: f([T.string, T.string], [T.bool]) },
+    HasSuffix: { type: f([T.string, T.string], [T.bool]) },
+    Index: { type: f([T.string, T.string], [T.int]) },
+    Count: { type: f([T.string, T.string], [T.int]) },
+    ToUpper: { type: f([T.string], [T.string]) },
+    ToLower: { type: f([T.string], [T.string]) },
+    TrimSpace: { type: f([T.string], [T.string]) },
+    Repeat: { type: f([T.string, T.int], [T.string]) },
+    Replace: { type: f([T.string, T.string, T.string, T.int], [T.string]) },
+    ReplaceAll: { type: f([T.string, T.string, T.string], [T.string]) },
+    Split: { type: f([T.string, T.string], [sliceOf(T.string)]) },
+    Fields: { type: f([T.string], [sliceOf(T.string)]) },
+    Join: { type: f([sliceOf(T.string), T.string], [T.string]) },
+  },
+  strconv: {
+    Itoa: { type: f([T.int], [T.string]) },
+    Atoi: { type: f([T.string], [T.int, ERROR]) },
+  },
+  math: {
+    Sqrt: { type: f([T.float64], [T.float64]) },
+    Pow: { type: f([T.float64, T.float64], [T.float64]) },
+    Abs: { type: f([T.float64], [T.float64]) },
+    Floor: { type: f([T.float64], [T.float64]) },
+    Ceil: { type: f([T.float64], [T.float64]) },
+    Round: { type: f([T.float64], [T.float64]) },
+    Trunc: { type: f([T.float64], [T.float64]) },
+    Max: { type: f([T.float64, T.float64], [T.float64]) },
+    Min: { type: f([T.float64, T.float64], [T.float64]) },
+    Mod: { type: f([T.float64, T.float64], [T.float64]) },
+    Log: { type: f([T.float64], [T.float64]) },
+    Sin: { type: f([T.float64], [T.float64]) },
+    Cos: { type: f([T.float64], [T.float64]) },
+    Hypot: { type: f([T.float64, T.float64], [T.float64]) },
+    Inf: { type: f([T.int], [T.float64]) },
+    IsNaN: { type: f([T.float64], [T.bool]) },
+    NaN: { type: f([], [T.float64]) },
+    Pi: { const: true, kind: 'float', value: '3.14159265358979323846264338327950288419716939937510582097494459' },
+    E: { const: true, kind: 'float', value: '2.71828182845904523536028747135266249775724709369995957496696763' },
+    MaxInt: { const: true, kind: 'int', value: (1n << 63n) - 1n },
+    MinInt: { const: true, kind: 'int', value: -(1n << 63n) },
+    MaxInt64: { const: true, kind: 'int', value: (1n << 63n) - 1n },
+    MinInt64: { const: true, kind: 'int', value: -(1n << 63n) },
+    MaxInt32: { const: true, kind: 'int', value: (1n << 31n) - 1n },
+    MinInt32: { const: true, kind: 'int', value: -(1n << 31n) },
+    MaxInt8: { const: true, kind: 'int', value: 127n },
+    MaxUint8: { const: true, kind: 'int', value: 255n },
+  },
+  errors: {
+    New: { type: f([T.string], [ERROR]) },
+  },
+  os: {
+    Exit: { type: f([T.int], []) },
+  },
+  sort: {
+    Ints: { type: f([sliceOf(T.int)], []) },
+    Strings: { type: f([sliceOf(T.string)], []) },
+    Float64s: { type: f([sliceOf(T.float64)], []) },
+  },
+  unicode: {
+    IsUpper: { type: f([T.rune], [T.bool]) },
+    IsLower: { type: f([T.rune], [T.bool]) },
+    IsLetter: { type: f([T.rune], [T.bool]) },
+    IsDigit: { type: f([T.rune], [T.bool]) },
+    IsSpace: { type: f([T.rune], [T.bool]) },
+    ToUpper: { type: f([T.rune], [T.rune]) },
+    ToLower: { type: f([T.rune], [T.rune]) },
+  },
+};

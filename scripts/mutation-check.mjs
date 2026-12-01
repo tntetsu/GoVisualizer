@@ -9,7 +9,8 @@
  * 対応するテストが**失敗する**ことを確かめる。失敗しなかった（見逃した）ものがあれば終了コード 1。
  * テストやハーネスを変えたら流す。壊し方を足すときは、下の MUTATIONS に足す（見逃したら、テストを直す）。
  * 本物の処理系の結果（tests/.cache/）は一時的な作業ツリーにも写すので、go run・Delve は流し直さない。
- * 段階 S では、ハーネス（hooks・CI・文書のテスト）の壊し方だけ。Phase 0 からエンジンの壊し方を足す。
+ * 段階 S では、ハーネス（hooks・CI・文書のテスト）の壊し方だけ。Phase 0 でエンジンの壊し方を足した（優先順位・幅・定数・
+ * 容量・ループの変数・`@lezer/go` の回避・本物との比べ方）。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -77,6 +78,45 @@ const MUTATIONS = [
     from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
   { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR より古い', file: 'docs/harness/README.md',
     from: '<!-- 反映済み: Cpp-HAR-030 -->', to: '<!-- 反映済み: Cpp-HAR-029 -->', test: 'tests/docs.test.js' },
+  // ── エンジン（Phase 0。ADR-001〜004） ──
+  // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
+  { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',
+    from: "'+': 4, '-': 4, '|': 4, '^': 4, '*': 5,", to: "'+': 5, '-': 4, '|': 4, '^': 4, '*': 5,", test: 'tests/precedence.test.js' },
+  { name: 'エンジン：比べる演算子と && を同じ強さにする', file: 'src/engine/parse.js',
+    from: "'||': 1, '&&': 2, '==': 3,", to: "'||': 1, '&&': 3, '==': 3,", test: 'tests/precedence.test.js' },
+  { name: 'エンジン：二項演算子を右結合にする', file: 'src/engine/parse.js',
+    from: 'const right = binary(BIN_PREC[op] + 1);', to: 'const right = binary(BIN_PREC[op]);', test: 'tests/precedence.test.js' },
+  { name: 'エンジン：式の骨組みを組み直さない（`@lezer/go` の木をそのまま使う）', file: 'src/engine/parse.js',
+    from: "const OPERATOR_NODES = new Set(['BinaryExp', 'UnaryExp', 'SelectorExpr', 'IndexExpr', 'SliceExpr', 'CallExpr', 'TypeAssertion']);",
+    to: 'const OPERATOR_NODES = new Set([]);', test: 'tests/parse.test.js' },
+  { name: 'エンジン：行の終わりの true・false の後にセミコロンを足さない', file: 'src/engine/parse.js',
+    from: "if ((prev.t === 'name' && (prev.v === 'true' || prev.v === 'false')) || (prev.t === 'string' && prev.v[0] === '`')) at.push(prev.to);",
+    to: "if (prev.t === 'string' && prev.v[0] === '`') at.push(prev.to);", test: 'tests/oracle.test.js' },
+  { name: 'エンジン：自動のセミコロンが入る所の構文エラーを見逃す', file: 'src/engine/parse.js',
+    from: '  if (nl && (errPos === null', to: '  if (false && nl && (errPos === null', test: 'tests/compile-errors.test.js' },
+  // 値（ADR-002）
+  { name: 'エンジン：32 ビットの整数を折り返さない', file: 'src/engine/values.js',
+    from: 'else if (bits === 32) return signed ? n | 0 : n >>> 0;', to: 'else if (bits === 32) return n;', test: 'tests/oracle.test.js' },
+  { name: 'エンジン：小数の定数を正確に計算しない（double で足す）', file: 'src/engine/check.js',
+    from: "    case '+': return x.add(y);", to: "    case '+': return Rat.fromNumber(Number(x) + Number(y));", test: 'tests/adr-examples.test.js' },
+  { name: 'エンジン：append の容量を 2 倍にだけする（割り当ての大きさの区分に切り上げない）', file: 'src/engine/sizes.js',
+    from: '  const mem = roundupsize(newcap * size, !hasPointers(elemType));', to: '  const mem = newcap * size;', test: 'tests/oracle.test.js' },
+  { name: 'エンジン：容量が足りても新しい配列を作る（共有が切れる時が違う）', file: 'src/engine/interpreter.js',
+    from: '  if (s && newLen <= cap) {', to: '  if (false) {', test: 'tests/oracle.test.js' },
+  { name: 'エンジン：for の := の変数を回ごとに新しくしない（Go 1.22 より前の動き）', file: 'src/engine/interpreter.js',
+    from: "  const perIter = node.init?.type === 'VariableDeclaration';", to: '  const perIter = false;', test: 'tests/oracle.test.js' },
+  { name: 'エンジン：文字列をバイトでなく文字で数える', file: 'src/engine/interpreter.js',
+    from: "      if (isString(t)) return v.length;", to: "      if (isString(t)) return [...new TextDecoder().decode(Uint8Array.from(v, c => c.charCodeAt(0)))].length;", test: 'tests/oracle.test.js' },
+  // 静的な検査（ADR-003）
+  { name: 'エンジン：使わない変数を知らせない', file: 'src/engine/check.js',
+    from: '      if (!v.used && v.type !== T.invalid) {', to: '      if (false) {', test: 'tests/compile-errors.test.js' },
+  { name: 'エンジン：エラーを位置の順に並べない（見つけた順の最初を出す）', file: 'src/engine/check.js',
+    from: '      this.errors.sort(', to: '      void (', test: 'tests/compile-errors.test.js' },
+  // 本物との比べ方（ADR-004）
+  { name: '比較：スライスの容量を比べない', file: 'tests/tools/state-changes.js',
+    from: 'if (isGoSlice(v)) return `${v.len}/${v.cap}[', to: 'if (isGoSlice(v)) return `${v.len}/${v.len}[', test: 'tests/line-state.test.js' },
+  { name: '比較：エンジンの変数の状態をフレームの最初だけ記録する', file: 'tests/tools/state-changes.js',
+    from: '    if (!(first || leaving || newLine || returned)) continue;', to: '    if (!first) continue;', test: 'tests/line-state.test.js' },
 ];
 
 const only = process.argv.slice(2);
@@ -97,12 +137,19 @@ for (const f of overlay.remove) rmSync(join(dir, f), { force: true });
 symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
 if (existsSync(join(ROOT, 'tests/.cache'))) cpSync(join(ROOT, 'tests/.cache'), join(dir, 'tests/.cache'), { recursive: true });
 
-/** テストを流し、通ったか */
-const passes = (test) => spawnSync('node', ['--test', test], { cwd: dir, encoding: 'utf8', timeout: 600_000 }).status === 0;
+/**
+ * テストを流し、通ったか。時間切れは 'timeout'（見つけたことにしない。HAR-002）。
+ * node --test は SIGTERM を自分で受け止めるので、忙しいと止まらない（40 分以上止まらなかった）。SIGKILL で止める
+ */
+function passes(test) {
+  const r = spawnSync('node', ['--test', test], { cwd: dir, encoding: 'utf8', timeout: 600_000, killSignal: 'SIGKILL' });
+  if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return 'timeout';
+  return r.status === 0;
+}
 
 // 壊す前に、使うテストがすべて通ることを確かめる（もともと失敗していたら、見つけたことにならない）
 for (const t of new Set(targets.map(m => m.test))) {
-  if (!passes(t)) { console.log(`✗ 壊す前から ${t} が失敗している（先に直す）`); process.exit(1); }
+  if (passes(t) !== true) { console.log(`✗ 壊す前から ${t} が失敗している（先に直す）`); process.exit(1); }
 }
 
 let missed = 0;
@@ -115,9 +162,10 @@ for (const m of targets) {
     continue;
   }
   writeFileSync(p, orig === null ? m.to : orig.replace(m.from, m.to));
-  const caught = !passes(m.test);
+  const r = passes(m.test);
+  const caught = r === false;
   if (orig === null) rmSync(p); else writeFileSync(p, orig);
-  console.log(`${caught ? '✓' : '✗'} ${m.name}${caught ? '' : `：${m.test} が見逃した`}`);
+  console.log(`${caught ? '✓' : '✗'} ${m.name}${caught ? '' : r === 'timeout' ? `：${m.test} が 10 分で終わらない（時間切れ。テストの書き方を直す。HAR-002）` : `：${m.test} が見逃した`}`);
   if (!caught) missed++;
 }
 console.log(missed ? `\n${targets.length} 通りのうち ${missed} 通りを見逃した（テストを直す）` : `\n${targets.length} 通りすべてを、テストが見つけた`);

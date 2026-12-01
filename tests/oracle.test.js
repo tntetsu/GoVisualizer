@@ -1,0 +1,42 @@
+/**
+ * oracle.test.js — 本物の Go と比べる（出力のバイト列と終了コード、パニックの文面）
+ *
+ * tests/cases/*.go と samples/go/*.go を、本物の go build で作って実行した結果と、エンジンの結果で比べる。
+ * 入力は同じ名前の .stdin。パニックで終わるもの（終了コード 2）は、標準エラーの 1 行目（panic: …）も比べる。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { runGoReal, hasGo } from './tools/go-oracle.js';
+import { runGo } from '../src/engine/go-debugger.js';
+
+const ROOT = resolve(new URL('..', import.meta.url).pathname);
+const dirs = ['tests/cases', 'samples/go'].map(d => join(ROOT, d)).filter(existsSync);
+
+/** エンジンで実行（パニックは ExecutionError。終了コード 2） */
+function runMine(src, stdin) {
+  try {
+    const r = runGo(src, { stdin, maxSteps: 2_000_000 });
+    return { stdout: Buffer.from(r.stdout), exitCode: r.exitCode, panic: null };
+  } catch (e) {
+    if (!e.cause) throw e;
+    return { stdout: Buffer.from(e.stdout ?? []), exitCode: e.exitCode, panic: e.cause.go?.split('\n')[0] ?? null };
+  }
+}
+
+for (const dir of dirs) {
+  for (const f of readdirSync(dir).filter(x => x.endsWith('.go')).sort()) {
+    test(`本物の Go と同じ出力・終了コード: ${dir.slice(ROOT.length + 1)}/${f}`, { skip: !hasGo() && 'go がない' }, () => {
+      const src = readFileSync(join(dir, f), 'utf8');
+      const stdinFile = join(dir, f.replace(/\.go$/, '.stdin'));
+      const stdin = existsSync(stdinFile) ? readFileSync(stdinFile, 'utf8') : '';
+      const real = runGoReal(src, stdin);
+      assert.equal(real.compileError, null, `本物がビルドできない：${real.compileError}`);
+      const mine = runMine(src, stdin);
+      assert.equal(mine.stdout.toString('utf8'), real.stdout.toString('utf8'));
+      assert.equal(mine.exitCode, real.exitCode);
+      if (real.exitCode === 2) assert.equal(mine.panic, real.stderr.split('\n')[0]);
+    });
+  }
+}
