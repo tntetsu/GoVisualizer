@@ -13,6 +13,7 @@
 - 確かめたこと：`npm test`（31 件。6 つの hook の判定と登録を含む）・`npm run doctor`（20 項目）・`npm run coverage:check`（`src/` はまだ 0 行）・わざと壊す確認（mutation、25 通りすべて見つけた）。印は `.harness/` に書いた
 - 途中で直したこと：わざと壊す確認の初回で 2 通りを見逃した（一時的な作業ツリーから兄弟のリポジトリが見えず、テストが飛ばされた）。HAR-001 に記録し、Cpp・Java・Py の同じ書き方は台帳 XR-014 に載せた
 - GitHub：`tntetsu/GoVisualizer` を private で作り、2 コミットを push した（利用者の許可）。CI（`actions/setup-go`・Delve・`coverage:check`）は成功（run 46573254044）。段階 S を開発計画書で「済み」にしたコミットは、文書だけなので push していない（次の作業と一緒に出す。Cpp-HAR-028）
+- 台帳 XR-014（CppVisualizer のセッションから）：CppVisualizer が Cpp-HAR-030 で直したので、写しの印を Cpp-HAR-030 に上げ、わざと壊す確認に「台帳にない番号を引継ぎに書く」を足した（26 通りすべて見つけた）。コミット済み・push はまだ
 
 ### 次にやること
 

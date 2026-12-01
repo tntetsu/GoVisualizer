@@ -71,11 +71,12 @@ const MUTATIONS = [
   { name: '文書：例のテストのない ADR', file: 'docs/adr/ADR-099-probe.md', from: null, to: '# ADR-099\n\n## 利用者に見える例\n', test: 'tests/docs.test.js' },
   { name: '文書：台帳の番号のない、他のリポジトリに回した課題', file: 'docs/adr/ADR-098-probe.md', from: null,
     to: '# ADR-098\n\n## 影響\n\n- 画面の変更になるので、使ってみてから決める\n', test: 'tests/docs.test.js' },
+  { name: '文書：台帳にない番号（XR-NNN）を引継ぎに書く（HAR-001・Cpp-HAR-030）', file: 'docs/handoff.md', from: '\n### 今の状態\n', to: '\n### 今の状態\n\n- 台帳 XR-999 の probe\n', test: 'tests/docs.test.js' },
   { name: '文書：引継ぎに古い「0.」の節を残す', file: 'docs/handoff.md', from: '\n## 0. 最新', to: "\n## 0'. 前のセッション\n\n## 0. 最新", test: 'tests/docs.test.js' },
   { name: '文書：agentic-coding-notes のファイルを、このリポジトリのファイルとして探す', file: 'tests/docs.test.js',
     from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
   { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR より古い', file: 'docs/harness/README.md',
-    from: '<!-- 反映済み: Cpp-HAR-029 -->', to: '<!-- 反映済み: Cpp-HAR-028 -->', test: 'tests/docs.test.js' },
+    from: '<!-- 反映済み: Cpp-HAR-030 -->', to: '<!-- 反映済み: Cpp-HAR-029 -->', test: 'tests/docs.test.js' },
 ];
 
 const only = process.argv.slice(2);

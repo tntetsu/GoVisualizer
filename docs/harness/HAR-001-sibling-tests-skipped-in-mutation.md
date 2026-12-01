@@ -21,4 +21,4 @@
 
 ## ほかのリポジトリ
 
-CppVisualizer・JavaVisualizer・PyVisualizer の `tests/docs.test.js` も、台帳（と Java・Py は CppVisualizer の HAR）を `ROOT/../` で探している。今は、その飛ばされるテストを見張る壊し方がないので見逃しは出ていないが、足したときに同じことが起きる。台帳 XR-014。
+CppVisualizer・JavaVisualizer・PyVisualizer の `tests/docs.test.js` も、台帳（と Java・Py は CppVisualizer の HAR）を `ROOT/../` で探している。今は、その飛ばされるテストを見張る壊し方がないので見逃しは出ていないが、足したときに同じことが起きる。台帳 XR-014。CppVisualizer の側は同じ日に直った（Cpp-HAR-030）。こちらにも、台帳を使うテストを見張る壊し方（台帳にない番号を引継ぎに書く）を足した。

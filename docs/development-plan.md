@@ -46,14 +46,14 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 
 ## 5. ハーネスの写し（段階 S）
 
-ハーネスの正は CppVisualizer（Cpp-HAR-001〜029）。写したものと、あとで写すものの対応。印は [harness/README.md](harness/README.md) の先頭の「反映済み: Cpp-HAR-NNN」。
+ハーネスの正は CppVisualizer（Cpp-HAR-001〜030）。写したものと、あとで写すものの対応。印は [harness/README.md](harness/README.md) の先頭の「反映済み: Cpp-HAR-NNN」。
 
 | 写したもの（段階 S） | 写す元（CppVisualizer） | Go 用に直したこと |
 |---|---|---|
 | `.claude/settings.json`（hooks 6 つ・push などの確認・台帳を読む場所） | 同じ名前 | なし |
 | `.claude/hooks/` の 6 つ | 同じ名前 | 台帳の hook の名前（`REPO = "GoVisualizer"`）。コミットの hook は、まだない文書のテスト（`tests/manual.test.js`）を流さない。HAR の番号を `Cpp-HAR-NNN` に |
 | `scripts/harness-stamp.mjs`・`scripts/coverage-check.mjs`・`scripts/lib/worktree-overlay.mjs` | 同じ名前 | `src/` がまだない（0 行の）ときの表示 |
-| `scripts/mutation-check.mjs` | 同じ名前 | 壊し方は、ハーネス（hooks・CI・文書のテスト）の 25 通りだけ。エンジンの壊し方は Phase 0 から |
+| `scripts/mutation-check.mjs` | 同じ名前 | 壊し方は、ハーネス（hooks・CI・文書のテスト）の 26 通りだけ。エンジンの壊し方は Phase 0 から |
 | `scripts/doctor.mjs` | 同じ名前 | `gcc`・`gdb` の代わりに `go`（1.27 以上）・`dlv`。6 つの hook |
 | `tests/harness.test.js`・`tests/docs.test.js`・`tests/coverage-allowlist.json` | 同じ名前 | 画面の道具のテスト（Cpp-HAR-013〜015・017・023〜025）は道具と一緒に写す。6 つの hook の登録のテストを足した |
 | `.github/workflows/ci.yml` | 同じ名前 | `actions/setup-go`・Delve。公開のジョブは Phase 4 の後 |

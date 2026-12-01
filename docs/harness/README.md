@@ -1,11 +1,11 @@
-<!-- 反映済み: Cpp-HAR-029 -->
+<!-- 反映済み: Cpp-HAR-030 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
 
 **ハーネスの正は CppVisualizer**（[sources-of-truth.md](../sources-of-truth.md) の 1 節）。ここにあるものの多くはその写しで、段階 S（2026-12-01）に写した（対応は [development-plan.md](../development-plan.md) の 5 節）。写したファイルの中の `Cpp-HAR-NNN` は CppVisualizer の `docs/harness/` の記録を指す。先頭の `<!-- 反映済み: Cpp-HAR-NNN -->` は、CppVisualizer のどの HAR まで読んで、こちらに要るかを決めたか（`tests/docs.test.js` が、CppVisualizer が手元にあるときに向こうの最新と比べる）。
 
-Cpp-HAR-001〜029 のうち、画面の道具に付いたもの（Cpp-HAR-004 の画面の比較・012〜015・017・023〜025）は、道具を写す Phase 0・1 で一緒に写す。gcc・gdb に付いたもの（Cpp-HAR-002・018）は、Go の比較（`go run`・Delve）を作る Phase 0 で、同じ失敗が起きないかを考える。
+Cpp-HAR-001〜030 のうち、画面の道具に付いたもの（Cpp-HAR-004 の画面の比較・012〜015・017・023〜025）は、道具を写す Phase 0・1 で一緒に写す。gcc・gdb に付いたもの（Cpp-HAR-002・018）は、Go の比較（`go run`・Delve）を作る Phase 0 で、同じ失敗が起きないかを考える。
 
 ## ルールと、それを強制している仕組み
 
