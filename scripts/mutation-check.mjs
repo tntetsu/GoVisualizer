@@ -112,6 +112,13 @@ const MUTATIONS = [
   // 評価器の形（ADR-005）
   { name: 'エンジン：子のジェネレーターの例外を親へ投げ直さない（defer・recover が働かない）', file: 'src/engine/trampoline.js',
     from: '      if (!stack.length) throw e;', to: '      throw e;', test: 'tests/engine.test.js' },
+  // 書き込みの追跡（write-tracking.js）：知らせ忘れると、外側のフレームが古い値のまま表示される
+  { name: 'エンジン：添字への代入を、書き込みとして知らせない', file: 'src/engine/interpreter.js',
+    from: 'else { noteHeapWrite(); arr[k] = v; }', to: 'else { arr[k] = v; }', test: 'tests/engine.test.js' },
+  { name: 'エンジン：ポインタの先（要素・フィールド）への書き込みを知らせない', file: 'src/engine/values.js',
+    from: '  noteHeapWrite();\n  if (isGoStruct(p.target))', to: '  if (isGoStruct(p.target))', test: 'tests/engine.test.js' },
+  { name: 'エンジン：スコープの変数への書き込みを覚えない', file: 'src/engine/write-tracking.js',
+    from: '  set(k, v) { if (this.owner) markDirty(this.owner); return super.set(k, v); }', to: '  set(k, v) { return super.set(k, v); }', test: 'tests/engine.test.js' },
   // 静的な検査（ADR-003）
   { name: 'エンジン：使わない変数を知らせない', file: 'src/engine/check.js',
     from: '      if (!v.used && v.type !== T.invalid) {', to: '      if (false) {', test: 'tests/compile-errors.test.js' },

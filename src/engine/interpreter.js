@@ -13,8 +13,9 @@
  * 普通の関数として呼ぶと、ジェネレーターを作るだけで何も評価しない（必ず yield するか drive に渡す）。
  * 記録は共通コアの Recorder の enter()・exit() で、子を評価する間を yield ではさむ
  */
-import { Recorder, Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
+import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
 import { drive, TICK } from './trampoline.js';
+import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
@@ -30,12 +31,13 @@ import { callPackage } from './builtins.js';
 import { resetAddrs } from './fmt.js';
 
 /**
- * 呼び出しの深さ（フレームの数）の上限。評価器はトランポリンなので JS のスタックではあふれない（ADR-005）が、
- * 記録はイベントごとに全フレームの変数を写して前のイベントと比べる（変わっていない写しは共有するので、メモリは
- * 小さい。共通コアの ADR-018）ので、時間が深さの 2 乗で増える（無限の再帰が 1,000 段で 2.5 秒・49 MB、2,000 段で 12 秒。
- * sum(1000) は 5.5 秒）。待てる時間に抑える
+ * 呼び出しの深さ（フレームの数）の上限。評価器はトランポリンなので JS のスタックではあふれない（ADR-005）。
+ * 記録は、変わっていない写しを前のイベントと共有し（共通コアの ADR-018）、書き込みがなければ外側のフレームを写さない
+ * （write-tracking.js）。それでもトレースはイベントごとにフレームの数の長さの配列を持つので、フレームを積むたびに
+ * 深さの長さの配列ができ、メモリは深さの 2 乗で増える（sum(3000) 0.6 秒・86 MB、sum(10000) 5 秒・840 MB）。
+ * 無限の再帰が 3,000 段で 1.2 秒・105 MB で止まる。画面で扱える大きさに抑える
  */
-const MAX_CALL_DEPTH = 1000;
+const MAX_CALL_DEPTH = 3000;
 
 /** break・continue（ラベル付きも） */
 class GoBreak extends BreakSignal { constructor(label = null) { super(); this.label = label; } }
@@ -56,8 +58,8 @@ function goCloneHook(val, clone, seen) {
 }
 export const cloneValue = createCloner(goCloneHook);
 
-export function createRecorder(maxSteps = 0, { share = true } = {}) {
-  return new Recorder(maxSteps, { clone: cloneValue, share });
+export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
+  return new TrackingRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
 }
 
 /** プログラム（Program のノード）を最後まで実行する */
@@ -73,6 +75,7 @@ const isTuple = (v) => v?.__type__ === 'GoTuple';
 export class GoScope extends Scope {
   constructor(parent = null, kind = 'block') {
     super(parent, kind);
+    this.bindings = new TrackedMap(this);   // 書き込みを数える（write-tracking.js）
     this.frame = parent?.frame ?? null;
     this.fn = parent?.fn ?? null;
   }
@@ -388,7 +391,7 @@ function* place(node, env, rt, d, cd) {
       const key = path[path.length - 1];
       return {
         get: () => box0.fields[key],
-        set: (v) => { const cur = box0.fields[key]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else box0.fields[key] = v; },
+        set: (v) => { const cur = box0.fields[key]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else { noteHeapWrite(); box0.fields[key] = v; } },
         ptr: () => { const cur = box0.fields[key]; return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrTo(box0, key); },
       };
     }
@@ -440,7 +443,7 @@ function* indexPlace(node, env, rt, d, cd) {
   const k = offset + Number(i);
   return {
     get: () => arr[k],
-    set: (v) => { const cur = arr[k]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else arr[k] = v; },
+    set: (v) => { const cur = arr[k]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else { noteHeapWrite(); arr[k] = v; } },
     ptr: () => { const cur = arr[k]; return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrTo(arr, k); },
   };
 }
@@ -1006,6 +1009,7 @@ function* builtin(p, env, rt, d, cd) {
     case 'copy': {
       const [dst, src] = args;
       if (dst === null) return 0;
+      noteHeapWrite();
       if (typeof src === 'string') {
         const n = Math.min(dst.len, src.length);
         for (let i = 0; i < n; i++) dst.array[dst.offset + i] = src.charCodeAt(i);
@@ -1041,6 +1045,7 @@ function* builtin(p, env, rt, d, cd) {
     case 'clear': {
       const [v] = args;
       if (v === null) return undefined;
+      noteHeapWrite();
       if (isGoSlice(v)) { for (let i = 0; i < v.len; i++) v.array[v.offset + i] = zeroValue(under(v.__g.type).elem); }
       else { v.items.length = 0; v.index = new Map(); }
       return undefined;
@@ -1104,6 +1109,7 @@ function append(node, args) {
   if (extra.length === 0) return s;
   if (s && newLen <= cap) {
     // 容量が足りる：同じ配列に書く（元のスライスと共有したまま）
+    noteHeapWrite();
     for (let i = 0; i < extra.length; i++) s.array[s.offset + len + i] = extra[i];
     return makeSlice(st, s.array, s.offset, newLen, cap);
   }

@@ -41,10 +41,10 @@ test('再帰が止まらないと、深くなりすぎたと説明して止ま�
 });
 
 test('深い再帰も動く（評価器はトランポリンなので JS のスタックがあふれない。ADR-005。前は 150〜270 段で止まった）', () => {
-  const src = main('\tfmt.Println(sum(900))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
+  const src = main('\tfmt.Println(sum(2500))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
   const r = runGo(src);
-  assert.equal(Buffer.from(r.stdout).toString(), '405450\n');
-  assert.equal(Math.max(...r.trace.map(e => e.callStack.length)), 902);   // main + sum が 901 段（記録は呼び出しの中）
+  assert.equal(Buffer.from(r.stdout).toString(), '3126250\n');
+  assert.equal(Math.max(...r.trace.map(e => e.callStack.length)), 2502);   // main + sum が 2501 段（記録は呼び出しの中）
 });
 
 test('トレース：どの enter も、同じノードの exit と matchIdx で互いを指す（記録を enter・exit に分けた所も。ADR-005）', () => {
@@ -109,6 +109,106 @@ test('巨大なスライスは、大きすぎると説明して止まる（本�
 test('同じプログラムは何度実行しても同じ出力（ポインタの見かけのアドレスも実行ごとに振り直す）', () => {
   const src = main('\tx := 1\n\tfmt.Println(&x)', '', 'import "fmt"');
   assert.equal(Buffer.from(runGo(src).stdout).toString(), Buffer.from(runGo(src).stdout).toString());
+});
+
+test('書き込みの追跡：外側のフレームの変数が内側から変わる形をすべて含めて、追跡しないときと同じトレースになる', () => {
+  // 内側の関数から、外側のフレームの変数（ポインタ・スライス・map・構造体・クロージャ）を書き換える
+  const src = main([
+    '\tx := 1',
+    '\ts := []int{1, 2, 3}',
+    '\tm := map[string]int{"a": 1}',
+    '\tp := &P{1, 2}',
+    '\tarr := [3]int{3, 1, 2}',
+    '\tvar n int',
+    '\tcount := 0',
+    '\tinc := func() { count++ }',
+    '\tdeep(3, &x, s, m, p, &arr, inc)',
+    '\tn = 42',
+    '\tt := s[:1]',
+    '\tt = append(t, 9)',
+    '\tcopy(s[1:], []int{7})',
+    '\tsort.Ints(s)',
+    '\tclear(m)',
+    '\tdefer func() { recover(); x = 100 }()',
+    '\tfmt.Println(x, s, len(m), *p, arr, n, count, t)',
+    '\tpanic("x")',
+  ].join('\n'), [
+    'type P struct{ X, Y int }',
+    '',
+    'func deep(k int, px *int, s []int, m map[string]int, p *P, arr *[3]int, inc func()) {',
+    '\tif k == 0 {',
+    '\t\t*px += 10',
+    '\t\ts[0] = 50',
+    '\t\tm["b"] = 2',
+    '\t\tdelete(m, "a")',
+    '\t\tp.X = 7',
+    '\t\t*p = P{8, 9}',
+    '\t\tarr[0] = 0',
+    '\t\tq := &s[1]',
+    '\t\t*q = 60',
+    '\t\tr := &p.Y',
+    '\t\t*r = 70',
+    '\t\tinc()',
+    '\t\treturn',
+    '\t}',
+    '\tlocal := k',
+    '\tdeep(k-1, px, s, m, p, arr, inc)',
+    '\tlocal++',
+    '\t_ = local',
+    '}',
+    '',
+  ].join('\n'), 'import (\n\t"fmt"\n\t"sort"\n)');
+  const a = runGo(src, { trackWrites: false });
+  const b = runGo(src);
+  assert.equal(b.trace.length, a.trace.length);
+  a.trace.forEach((e, i) => assert.equal(serializeEvent(b.trace[i]), serializeEvent(e), `イベント ${i}（${e.phase} ${e.nodeType} ${e.loc.line} 行）`));
+  // fmt.Scan も、ポインタの先の変数（外側のフレームのスコープ）に書く
+  const scan = main('\tvar n int\n\tread(&n)\n\tfmt.Println(n)', 'func read(p *int) {\n\tfmt.Scan(p)\n}\n', 'import "fmt"');
+  const c = runGo(scan, { stdin: '5\n', trackWrites: false }), d = runGo(scan, { stdin: '5\n' });
+  c.trace.forEach((e, i) => assert.equal(serializeEvent(d.trace[i]), serializeEvent(e), `Scan のイベント ${i}`));
+});
+
+test('書き込みの追跡：深い再帰でも、外側のフレームを毎回は写さない（記録の時間が深さの 2 乗にならない）', async () => {
+  const { Scope } = await import('js-interpreter/core');
+  const src = main('\tfmt.Println(sum(300))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
+  const orig = Scope.prototype.snapshotFrom;
+  let calls = 0;
+  Scope.prototype.snapshotFrom = function (...a) { calls++; return orig.apply(this, a); };
+  try {
+    const { trace } = runGo(src);
+    // 追跡しなければ、イベント × 深さ（約 120 万回）。追跡すれば、イベントごとに一番内側の 1〜2 回
+    assert.ok(calls < trace.length * 3, `フレームを写した回数 ${calls}（イベント ${trace.length}）`);
+  } finally { Scope.prototype.snapshotFrom = orig; }
+});
+
+test('書き込みの追跡：1 つのイベントの間に書き込んだスコープが多すぎたら、全部のフレームを写し直す', async () => {
+  const { Scope } = await import('js-interpreter/core');
+  const { TrackingRecorder, TrackedMap } = await import('../src/engine/write-tracking.js');
+  const scope = (parent) => { const s = new Scope(parent, 'function'); s.bindings = new TrackedMap(s); return s; };
+  const rec = new TrackingRecorder(0);
+  const g = scope(null);
+  const frames = [];
+  let outer = g;
+  const ev = (env) => rec.record({ type: 'E', loc: { line: 1, column: 1 } }, env, 0, 0, () => 0);
+  for (let i = 0; i < 5; i++) {
+    const f = scope(g);
+    f.define('n', i);
+    rec.record({ type: 'Call', loc: { line: 1, column: 1 } }, outer, 0, i, () => { rec.pushFrame({ name: 'f' }, f); return 0; });
+    frames.push(f);
+    outer = f;
+  }
+  ev(outer); ev(outer);
+  const orig = Scope.prototype.snapshotFrom;
+  let calls = 0;
+  Scope.prototype.snapshotFrom = function (...a) { calls++; return orig.apply(this, a); };
+  try {
+    ev(outer);
+    assert.equal(calls, 2, '書き込みがなければ、一番内側だけ（enter と exit で 2 回）');
+    calls = 0;
+    for (let i = 0; i < 70; i++) scope(g).define('x', i);   // どのフレームでもないスコープへの書き込みが 70 個
+    ev(outer);
+    assert.equal(calls, 5 + 1, '多すぎたら、enter で全部のフレームを写し直す（exit は一番内側だけ）');
+  } finally { Scope.prototype.snapshotFrom = orig; }
 });
 
 test('記録のイベントが最大ステップ数に届くと止まる（終わらないループ）', () => {

@@ -11,6 +11,7 @@ import {
 } from './values.js';
 import { sprint, sprintln, sprintf } from './fmt.js';
 import { arrayOf } from './types.js';
+import { noteHeapWrite } from './write-tracking.js';
 
 const tuple = (values) => ({ __type__: 'GoTuple', values });
 
@@ -189,6 +190,7 @@ export function callPackage(name, args, ctx) {
       if (!s) return undefined;
       const part = s.array.slice(s.offset, s.offset + s.len);
       part.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      noteHeapWrite();
       part.forEach((v, i) => { s.array[s.offset + i] = v; });
       return undefined;
     }

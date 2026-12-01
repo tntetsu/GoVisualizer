@@ -15,6 +15,7 @@
  * - 関数の値：{ __type__: 'JSFunction', name, params, … }（画面が関数と見なす形。不変なので複製しない）
  */
 import { under, isAggregate, isArray, isStruct, T, typeString } from './types.js';
+import { noteHeapWrite } from './write-tracking.js';
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -210,6 +211,7 @@ export function copyValue(v) {
 
 /** 配列・構造体の箱 dst に src の中身を写す（変数の箱はそのまま。指しているポインタが変わらないように） */
 export function assignInPlace(dst, src) {
+  noteHeapWrite();
   if (isGoArray(dst)) {
     for (let i = 0; i < dst.length; i++) {
       if (isGoArray(dst[i]) || isGoStruct(dst[i])) assignInPlace(dst[i], src[i]);
@@ -275,6 +277,7 @@ export function mapGet(m, k) {
 }
 
 export function mapSet(m, k, v) {
+  noteHeapWrite();
   const key = mapKey(k);
   const i = m.index.get(key);
   if (i !== undefined) { m.items[i].v = v; return; }
@@ -287,6 +290,7 @@ export function mapDelete(m, k) {
   const key = mapKey(k);
   const i = m.index.get(key);
   if (i === undefined) return;
+  noteHeapWrite();
   m.items.splice(i, 1);
   m.index = new Map(m.items.map((it, j) => [mapKey(it.k), j]));
 }
@@ -309,8 +313,9 @@ export function ptrStore(p, v) {
   if (p.key === null && !p.scope) { assignInPlace(p.target, v); return; }
   const cur = ptrLoad(p);
   if (isGoArray(cur) || isGoStruct(cur)) { assignInPlace(cur, v); return; }
-  if (p.scope) p.scope.bindings.set(p.name, v);
-  else if (isGoStruct(p.target)) p.target.fields[p.key] = v;
+  if (p.scope) { p.scope.bindings.set(p.name, v); return; }   // スコープへの書き込みは TrackedMap が数える
+  noteHeapWrite();
+  if (isGoStruct(p.target)) p.target.fields[p.key] = v;
   else p.target[p.key] = v;
 }
 

@@ -29,14 +29,14 @@ export const GO_NODE_CATEGORIES = Object.freeze({
 /**
  * Go のソースを実行してトレースを作る。
  * @param {string} source
- * @param {{ maxSteps?: number, stdin?: string, shareSnapshots?: boolean }} [options]  shareSnapshots：変わっていない写しを前のイベントと共有する（既定。false は比べるテストに使う）
+ * @param {{ maxSteps?: number, stdin?: string, shareSnapshots?: boolean }} [options]  shareSnapshots：変わっていない写しを前のイベントと共有する。trackWrites：書き込みを数えて外側のフレームを写さずに済ませる（どちらも既定。false は比べるテストに使う）
  * @returns {{ ast, trace, consoleLogs, exitCode, stdout: number[], stderr: string }}
  * @throws {GoSyntaxError|GoCompileError|ExecutionError}  ExecutionError はパニック（cause が GoPanic、exitCode は 2）
  */
-export function runGo(source, { maxSteps = 100_000, stdin = '', shareSnapshots = true } = {}) {
+export function runGo(source, { maxSteps = 100_000, stdin = '', shareSnapshots = true, trackWrites = true } = {}) {
   const ast = parse(source);
   check(ast);
-  const recorder = createRecorder(maxSteps, { share: shareSnapshots });
+  const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites });
   const rt = createRuntime(recorder, ast, { stdin });
   try {
     execute(ast, rt);
