@@ -11,10 +11,10 @@
  * 評価器の形はジェネレーター＋トランポリン（ADR-005）。子を評価する関数（evaluate・place・callFunction など）は
  * ジェネレーター関数で、子の評価は `yield evaluate(…)` と書いて駆動役（trampoline.js の drive）に渡す。
  * 普通の関数として呼ぶと、ジェネレーターを作るだけで何も評価しない（必ず yield するか drive に渡す）。
- * 記録は GoRecorder の enter()・exit() で、子を評価する間を yield ではさむ
+ * 記録は共通コアの Recorder の enter()・exit() で、子を評価する間を yield ではさむ
  */
-import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
-import { GoRecorder, drive, TICK } from './trampoline.js';
+import { Recorder, Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
+import { drive, TICK } from './trampoline.js';
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
@@ -32,7 +32,7 @@ import { resetAddrs } from './fmt.js';
 /**
  * 呼び出しの深さ（フレームの数）の上限。評価器はトランポリンなので JS のスタックではあふれない（ADR-005）が、
  * 記録はイベントごとに全フレームの変数を写して前のイベントと比べる（変わっていない写しは共有するので、メモリは
- * 小さい。snapshot-sharing.js）ので、時間が深さの 2 乗で増える（無限の再帰が 1,000 段で 2.5 秒・49 MB、2,000 段で 12 秒。
+ * 小さい。共通コアの ADR-018）ので、時間が深さの 2 乗で増える（無限の再帰が 1,000 段で 2.5 秒・49 MB、2,000 段で 12 秒。
  * sum(1000) は 5.5 秒）。待てる時間に抑える
  */
 const MAX_CALL_DEPTH = 1000;
@@ -57,7 +57,7 @@ function goCloneHook(val, clone, seen) {
 export const cloneValue = createCloner(goCloneHook);
 
 export function createRecorder(maxSteps = 0, { share = true } = {}) {
-  return new GoRecorder(maxSteps, { clone: cloneValue, share });
+  return new Recorder(maxSteps, { clone: cloneValue, share });
 }
 
 /** プログラム（Program のノード）を最後まで実行する */

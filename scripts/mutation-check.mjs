@@ -112,12 +112,6 @@ const MUTATIONS = [
   // 評価器の形（ADR-005）
   { name: 'エンジン：子のジェネレーターの例外を親へ投げ直さない（defer・recover が働かない）', file: 'src/engine/trampoline.js',
     from: '      if (!stack.length) throw e;', to: '      throw e;', test: 'tests/engine.test.js' },
-  { name: 'エンジン：enter・exit に分けた記録で、enter から exit への添字を結ばない', file: 'src/engine/trampoline.js',
-    from: '    this.trace[tok.idx].matchIdx = exitIdx;', to: '    void exitIdx;', test: 'tests/engine.test.js' },
-  { name: 'エンジン：写しの共有で、中の物が変わったのに外の物の前の写しを使う（依存をたどらない）', file: 'src/engine/snapshot-sharing.js',
-    from: '    for (const [live, deps] of cand) if (deps.some(d => !cand.has(d))) bad.push(live);', to: '    void bad;', test: 'tests/engine.test.js' },
-  { name: 'エンジン：写しの共有で、中の物への参照を正の写しに付け替えない（同じ物が別の写しになる）', file: 'src/engine/snapshot-sharing.js',
-    from: '        if (live !== undefined) obj[k] = result(live);', to: '        if (live !== undefined) void 0;', test: 'tests/engine.test.js' },
   // 静的な検査（ADR-003）
   { name: 'エンジン：使わない変数を知らせない', file: 'src/engine/check.js',
     from: '      if (!v.used && v.type !== T.invalid) {', to: '      if (false) {', test: 'tests/compile-errors.test.js' },
