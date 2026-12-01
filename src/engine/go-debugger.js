@@ -8,7 +8,7 @@
 import { TraceDebugger, ExecutionError, finalizePartialTrace } from 'js-interpreter/core';
 import { parse } from './parse.js';
 import { check } from './check.js';
-import { evaluate, createRecorder, createRuntime } from './interpreter.js';
+import { execute, createRecorder, createRuntime } from './interpreter.js';
 import { GoPanic, GoCompileError, GoSyntaxError, ExitSignal } from './errors.js';
 
 /**
@@ -29,17 +29,17 @@ export const GO_NODE_CATEGORIES = Object.freeze({
 /**
  * Go のソースを実行してトレースを作る。
  * @param {string} source
- * @param {{ maxSteps?: number, stdin?: string }} [options]
+ * @param {{ maxSteps?: number, stdin?: string, shareSnapshots?: boolean }} [options]  shareSnapshots：変わっていない写しを前のイベントと共有する（既定。false は比べるテストに使う）
  * @returns {{ ast, trace, consoleLogs, exitCode, stdout: number[], stderr: string }}
  * @throws {GoSyntaxError|GoCompileError|ExecutionError}  ExecutionError はパニック（cause が GoPanic、exitCode は 2）
  */
-export function runGo(source, { maxSteps = 100_000, stdin = '' } = {}) {
+export function runGo(source, { maxSteps = 100_000, stdin = '', shareSnapshots = true } = {}) {
   const ast = parse(source);
   check(ast);
-  const recorder = createRecorder(maxSteps);
+  const recorder = createRecorder(maxSteps, { share: shareSnapshots });
   const rt = createRuntime(recorder, ast, { stdin });
   try {
-    evaluate(ast, rt.global, rt, 0, 0);
+    execute(ast, rt);
   } catch (e) {
     if (e instanceof ExitSignal) {
       rt.exitCode = e.code & 0xff;

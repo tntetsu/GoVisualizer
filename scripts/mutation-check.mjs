@@ -32,6 +32,8 @@ const MUTATIONS = [
     from: 'if sub == "tag" and (not rest', to: 'if False and (not rest', test: 'tests/harness.test.js' },
   // 危ないコマンド（Cpp-HAR-005・029）
   { name: 'hook：pkill -f を止めない', file: '.claude/hooks/command-guard.py', from: '           for w in commands_of(command)):', to: '           for w in []):', test: 'tests/harness.test.js' },
+  { name: 'hook：pgrep -f の結果をそのまま kill に渡す形を止めない（HAR-003）', file: '.claude/hooks/command-guard.py',
+    from: '    if pgrep_full_into_kill(command):', to: '    if False:', test: 'tests/harness.test.js' },
   { name: 'hook：共有のリポジトリの git add -A を止めない（Cpp-HAR-029、台帳 XR-013）', file: '.claude/hooks/command-guard.py',
     from: '    bulk = bulk_stage_in_other_repo(command, cwd)\n', to: '    bulk = []\n', test: 'tests/harness.test.js' },
   { name: 'hook：push を確かめない', file: '.claude/hooks/command-guard.py',
@@ -107,6 +109,15 @@ const MUTATIONS = [
     from: "  const perIter = node.init?.type === 'VariableDeclaration';", to: '  const perIter = false;', test: 'tests/oracle.test.js' },
   { name: 'エンジン：文字列をバイトでなく文字で数える', file: 'src/engine/interpreter.js',
     from: "      if (isString(t)) return v.length;", to: "      if (isString(t)) return [...new TextDecoder().decode(Uint8Array.from(v, c => c.charCodeAt(0)))].length;", test: 'tests/oracle.test.js' },
+  // 評価器の形（ADR-005）
+  { name: 'エンジン：子のジェネレーターの例外を親へ投げ直さない（defer・recover が働かない）', file: 'src/engine/trampoline.js',
+    from: '      if (!stack.length) throw e;', to: '      throw e;', test: 'tests/engine.test.js' },
+  { name: 'エンジン：enter・exit に分けた記録で、enter から exit への添字を結ばない', file: 'src/engine/trampoline.js',
+    from: '    this.trace[tok.idx].matchIdx = exitIdx;', to: '    void exitIdx;', test: 'tests/engine.test.js' },
+  { name: 'エンジン：写しの共有で、中の物が変わったのに外の物の前の写しを使う（依存をたどらない）', file: 'src/engine/snapshot-sharing.js',
+    from: '    for (const [live, deps] of cand) if (deps.some(d => !cand.has(d))) bad.push(live);', to: '    void bad;', test: 'tests/engine.test.js' },
+  { name: 'エンジン：写しの共有で、中の物への参照を正の写しに付け替えない（同じ物が別の写しになる）', file: 'src/engine/snapshot-sharing.js',
+    from: '        if (live !== undefined) obj[k] = result(live);', to: '        if (live !== undefined) void 0;', test: 'tests/engine.test.js' },
   // 静的な検査（ADR-003）
   { name: 'エンジン：使わない変数を知らせない', file: 'src/engine/check.js',
     from: '      if (!v.used && v.type !== T.invalid) {', to: '      if (false) {', test: 'tests/compile-errors.test.js' },

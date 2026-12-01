@@ -12,6 +12,8 @@ import { check } from '../src/engine/check.js';
 import { tokenize, describeToken, unquote, runeValue, parseFloatLiteral } from '../src/engine/lexer.js';
 import { Rat } from '../src/engine/rat.js';
 import { roundupsize } from '../src/engine/sizes.js';
+import { drive } from '../src/engine/trampoline.js';
+import { serializeEvent } from './tools/trace-serialize.js';
 
 const main = (body, pre = '', imports = '') => `package main\n${imports}\n${pre}\nfunc main() {\n${body}\n}\n`;
 const fail = (src) => { try { check(parse(src)); } catch (e) { return e; } return null; };
@@ -36,6 +38,93 @@ test('再帰が止まらないと、深くなりすぎたと説明して止ま�
   assert.match(e.message, /関数の呼び出しが深くなりすぎました/);
   assert.equal(e.exitCode, 2);
   assert.ok(e.partialTrace.length > 0);
+});
+
+test('深い再帰も動く（評価器はトランポリンなので JS のスタックがあふれない。ADR-005。前は 150〜270 段で止まった）', () => {
+  const src = main('\tfmt.Println(sum(900))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
+  const r = runGo(src);
+  assert.equal(Buffer.from(r.stdout).toString(), '405450\n');
+  assert.equal(Math.max(...r.trace.map(e => e.callStack.length)), 902);   // main + sum が 901 段（記録は呼び出しの中）
+});
+
+test('トレース：どの enter も、同じノードの exit と matchIdx で互いを指す（記録を enter・exit に分けた所も。ADR-005）', () => {
+  const src = main([
+    '\tdefer fmt.Println("d")',
+    '\tps := []*P{{1, 2}, {3, 4}}',
+    '\tfor _, p := range ps {',
+    '\t\tp.Move()',
+    '\t\tvar s S = *p',
+    '\t\tfmt.Println(s)',
+    '\t}',
+  ].join('\n'), 'type S interface{ String() string }\n\ntype P struct{ X, Y int }\n\nfunc (p *P) Move() { p.X++ }\n\nfunc (p P) String() string { return "p" }\n', 'import "fmt"');
+  const { trace } = runGo(src);
+  const types = new Set();
+  trace.forEach((e, i) => {
+    const m = trace[e.matchIdx];
+    assert.ok(m && m.matchIdx === i && m.phase !== e.phase && m.nodeType === e.nodeType, `${i} ${e.phase} ${e.nodeType}`);
+    assert.equal(e.phase === 'enter', e.matchIdx > i);
+    types.add(e.nodeType);
+  });
+  for (const t of ['DeferredCall', 'LoopBinding', 'CompositeLiteral', 'MemberExpression']) assert.ok(types.has(t), t);
+});
+
+test('写しの共有：共有しないときと、イベントごとに同一性の形まで同じトレースになる（同じ配列を指す変数は同じ写し）', () => {
+  const src = main([
+    '\ta := []int{1, 2, 3, 4}',
+    '\tb := a[1:3]',
+    '\tp := &P{1, 2}',
+    '\tq := p',
+    '\tm := map[string]*P{"x": p}',
+    '\tfor i := range b {',
+    '\t\tb[i] *= 10',
+    '\t\tq.X += walk(a, i)',
+    '\t}',
+    '\tb = append(b, 9)',
+    '\tb = append(b, 8, 7)',
+    '\tm["y"] = &P{q.X, 0}',
+    '\tfmt.Println(a, b, *p, len(m))',
+  ].join('\n'), 'type P struct{ X, Y int }\n\nfunc walk(s []int, n int) int {\n\tif n == 0 {\n\t\ts[0]++\n\t\treturn s[0]\n\t}\n\treturn walk(s, n-1) + 1\n}\n', 'import "fmt"');
+  const a = runGo(src, { shareSnapshots: false }).trace, b = runGo(src).trace;
+  assert.equal(a.length, b.length);
+  a.forEach((e, i) => assert.equal(serializeEvent(b[i]), serializeEvent(e), `イベント ${i}（${e.phase} ${e.nodeType}）`));
+});
+
+test('写しの共有：深い再帰でも、外側のフレームの写しは前のイベントのものを使う（記録のメモリが深さの 2 乗にならない）', () => {
+  const src = main('\tfmt.Println(sum(200))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
+  const { trace } = runGo(src);
+  const frames = new Set(), stacks = new Set();
+  for (const e of trace) { for (const f of e.frameEnvs) frames.add(f); stacks.add(e.callStack); }
+  const total = trace.reduce((s, e) => s + e.frameEnvs.length, 0);
+  // 共有しなければ total 個（約 50 万）。フレームの写しは呼び出しごとに数個だけになる
+  assert.ok(frames.size < 2000, `フレームの写し ${frames.size} 個（イベント × フレーム ${total}）`);
+  assert.ok(stacks.size < 1000, `コールスタックの写し ${stacks.size} 個`);
+});
+
+test('巨大なスライスは、大きすぎると説明して止まる（本物は動く。記録で画面が固まらないように。暫定の上限 2^20 個）', () => {
+  assert.match(runFail(main('\ts := make([]int, 2000000)\n\t_ = s')).message, /スライスが大きすぎます（要素 2000000 個/);
+  assert.match(runFail(main('\ts := make([]int, 1<<20)\n\ts = append(s, 1)')).message, /スライスが大きすぎます（要素 \d+ 個/);
+  assert.match(runFail(main('\tb := []byte(strings.Repeat("a", 1100000))\n\t_ = b', '', 'import "strings"')).message, /スライスが大きすぎます/);
+});
+
+test('同じプログラムは何度実行しても同じ出力（ポインタの見かけのアドレスも実行ごとに振り直す）', () => {
+  const src = main('\tx := 1\n\tfmt.Println(&x)', '', 'import "fmt"');
+  assert.equal(Buffer.from(runGo(src).stdout).toString(), Buffer.from(runGo(src).stdout).toString());
+});
+
+test('記録のイベントが最大ステップ数に届くと止まる（終わらないループ）', () => {
+  let e = null;
+  try { runGo(main('\tfor {\n\t}'), { maxSteps: 1000 }); } catch (x) { e = x; }
+  assert.match(e?.message ?? '', /最大ステップ数 1,000 を超えた/);
+  assert.equal(e.partialTrace.length > 0, true);
+});
+
+test('駆動役：子のジェネレーターを配列に積むので、入れ子が 10 万段でも JS のスタックを使わない。例外は親の try に届く', () => {
+  function* down(n) { return n === 0 ? 0 : 1 + (yield down(n - 1)); }
+  assert.equal(drive(down(100_000)), 100_000);
+  function* thrower(n) { if (n === 0) throw new Error('底'); return yield thrower(n - 1); }
+  function* catcher() { try { return yield thrower(50_000); } catch (e) { return `受けた：${e.message}`; } finally { yield 'tick'; } }
+  assert.equal(drive(catcher()), '受けた：底');
+  assert.throws(() => drive(thrower(10)), /底/);
 });
 
 test('トレース：range の各回は LoopBinding、当てはまった case は CaseMatch、defer の呼び出しは DeferredCall', () => {

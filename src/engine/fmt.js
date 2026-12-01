@@ -80,7 +80,9 @@ function unwrap(v, t) {
 }
 
 let fakeAddr = 0xc000010000;
-const addrs = new WeakMap();
+let addrs = new WeakMap();
+/** 実行ごとに、見かけのアドレスを最初から振り直す（同じプログラムは何度実行しても同じ出力） */
+export function resetAddrs() { fakeAddr = 0xc000010000; addrs = new WeakMap(); }
 function fakeAddress(v) {
   const key = v?.target ?? v?.scope ?? v;
   if (key && typeof key === 'object') {

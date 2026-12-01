@@ -15,7 +15,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|---|
 | JSInterpreter・JSVisualizer・BhvVisualizer（運用中）の main を書き換えない | PreToolUse の hook [`.claude/hooks/protect-production.py`](../../.claude/hooks/protect-production.py)（Cpp-HAR-007・026） | `tests/harness.test.js` |
 | push・タグの push・公開・リポジトリの作成と設定につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask` と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
-| `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005） | `tests/harness.test.js` |
+| `pkill -f`・`killall`・`pgrep -f` の結果をそのまま `kill` に渡す形を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005・HAR-003） | `tests/harness.test.js` |
 | 共有のリポジトリ（agentic-coding-notes・作業ブランチの worktree）で、ほかのセッションの未コミットの変更を自分のコミットに入れない | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（Cpp-HAR-029、台帳 XR-013） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
@@ -40,6 +40,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|---|---|
 | [001](HAR-001-sibling-tests-skipped-in-mutation.md) | わざと壊す確認の一時的な作業ツリー（`/tmp`）からは兄弟のリポジトリが見えず、CppVisualizer の HAR・台帳を使うテストが飛ばされて、壊したことを見逃した（段階 S の初回） | `tests/docs.test.js` が兄弟を git の本体の作業ツリーの隣で探す。ほかの言語は台帳 XR-014 | 済み |
 | [002](HAR-002-mutation-hung-on-large-diff.md) | わざと壊す確認が、変数の変化の列（数千行）の差分の計算で 40 分以上止まった。テスト 1 つの打ち切り（SIGTERM）も `node --test` が受け止めて効かなかった | `tests/line-state.test.js` は最初に食い違った所の前後だけを比べる。`mutation-check.mjs` は SIGKILL で打ち切り、時間切れを別に表示する | 済み |
+| [003](HAR-003-pgrep-kill-own-shell.md) | `pgrep -f` の結果を確かめずに `kill` に渡し、自分のシェルを止めた（hook は `pkill -f` だけを見ていた） | hook `command-guard.py` が `$(pgrep -f …)` と `kill` の組み合わせ・`pgrep -f … \| xargs kill` も止める | 済み |
+| [004](HAR-004-mutation-caught-only-by-oom.md) | わざと壊す確認で、メモリが足りずに落ちることで見つけていた壊し方（容量が膨らむ）を、写しの共有の後に見逃した（10 分の時間切れ） | スライスの元の配列に暫定の上限（2^20 個）を設け、超えたら説明して止める。出力の違いで見つかる | 済み |
 
 ## エージェントが使う道具
 

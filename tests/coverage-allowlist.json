@@ -115,7 +115,7 @@
       "why": "パーサーが作るノードの種類は、上の case ですべて扱っている（守りの行）"
     },
     {
-      "code": "const v = val(node);",
+      "code": "const v = yield val(node);",
       "why": "代入の左・& の右に書ける式（変数・*p・フィールド・添字）は、上の case ですべて扱っている。ほかは検査がコンパイルエラーにする（守りの行）"
     },
     {
@@ -138,22 +138,6 @@
     {
       "code": "return undefined;",
       "why": "準備した呼び出しの種類は、上の case ですべて扱っている（守りの行）"
-    },
-    {
-      "code": "const p = new GoPanic('stack-overflow', '関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）', loc,",
-      "why": "JS のスタックが先にあふれる（Go の 1 段の呼び出しに JS の関数の呼び出しが数十段使われる）ので、go-debugger.js の RangeError の変換が先に働く。tests/engine.test.js で、深い再帰を説明して止まることを確かめている"
-    },
-    {
-      "code": "'runtime: goroutine stack exceeds 1000000000-byte limit');",
-      "why": "同上（JS のスタックが先にあふれる）"
-    },
-    {
-      "code": "p.fatal = true;",
-      "why": "同上（JS のスタックが先にあふれる）"
-    },
-    {
-      "code": "throw p;",
-      "why": "同上（JS のスタックが先にあふれる）"
     },
     {
       "code": "throw new GoCompileError(`組み込みの関数 ${name} はまだ対応していません`, node.loc, `built-in ${name} is not supported yet`);",

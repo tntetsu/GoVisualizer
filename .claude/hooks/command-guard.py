@@ -4,7 +4,7 @@
 - 止める（deny）:
     pkill -f・killall … コマンドの文面で探すと、そのコマンドを動かしている自分のシェルにも当たる
                         （2026-11-27、pkill -f capture-js-dom が、その文字列を含むシェルを止めた。Cpp-HAR-005）。
-                        pgrep -fa で番号を確かめ、kill <番号> で止める
+                        pgrep -fa で番号を確かめ、kill <番号> で止める。pgrep -f の結果をそのまま kill に渡す形も止める（HAR-003）
     このリポジトリの外での git add -A・git add .・git add <ディレクトリ>・git commit -a
                       … agentic-coding-notes・作業ブランチの worktree は、ほかのセッションも同じ作業ツリーを使う。
                         別のセッションの未コミットの変更まで自分のコミットに入れる（2026-12-01、台帳 XR-013。Cpp-HAR-029）。
@@ -158,6 +158,16 @@ def bulk_stage_in_other_repo(command, cwd):
     return found
 
 
+def pgrep_full_into_kill(command):
+    """pgrep -f の結果を、番号を確かめずに kill に渡す形（$(pgrep -f …) と kill・pgrep -f … | xargs kill）。
+    pgrep -f もコマンドの文面で探すので、自分のシェルに当たる（HAR-003）。heredoc・単引用符の中は数えない"""
+    body = re.sub(r"'[^']*'", "''", strip_heredocs(command))
+    full = r"pgrep\s+(?:\S+\s+)*?-[a-zA-Z]*f"
+    if re.search(r"\$\(\s*" + full, body) and re.search(r"(^|[\s;&|(`])kill\b", body):
+        return True
+    return bool(re.search(full + r"[^|;&\n]*\|\s*xargs\s+(?:-\S+\s+)*kill\b", body))
+
+
 def main():
     data = json.load(sys.stdin)
     if data.get("tool_name") != "Bash":
@@ -169,6 +179,12 @@ def main():
            for w in commands_of(command)):
         decide("deny", "pkill -f・killall は、コマンドの文面で探すので、このコマンドを動かしているシェルにも当たります"
                        "（Cpp-HAR-005）。pgrep -fa で番号を確かめてから kill <番号> で止めてください"
+                       "（.claude/hooks/command-guard.py が止めています）。")
+        return
+
+    if pgrep_full_into_kill(command):
+        decide("deny", "pgrep -f の結果をそのまま kill に渡すと、このコマンドを動かしているシェル（文面に同じ文字列を含む）"
+                       "にも当たります（HAR-003）。先に pgrep -fa で番号を確かめ、別のコマンドで kill <番号> としてください"
                        "（.claude/hooks/command-guard.py が止めています）。")
         return
 

@@ -104,6 +104,15 @@ test('pkill -f・killall は止める（自分のシェルにも当たる。Cpp-
   // コミットのメッセージ・heredoc の中の語は数えない（この記録をコミットするときに止まった。Cpp-HAR-005 追記）
   assert.equal(bash(h, 'git commit -m "pkill -f は使わない（Cpp-HAR-005）"'), null);
   assert.equal(bash(h, "python3 - <<'EOF'\nx = 'pkill -f node'\nEOF"), null);
+  // pgrep -f の結果をそのまま kill に渡す形も、自分のシェルに当たる（HAR-003）
+  assert.equal(bash(h, 'for p in $(pgrep -f "cmp-share.mjs.*rest.jsonl"); do kill $p; done'), 'deny');
+  assert.equal(bash(h, 'kill $(pgrep -f node)'), 'deny');
+  assert.equal(bash(h, 'kill -9 $(pgrep -af "x y")'), 'deny');
+  assert.equal(bash(h, 'pgrep -f capture | xargs kill'), 'deny');
+  assert.equal(bash(h, 'pgrep -fa capture | xargs -r kill -9'), 'deny');
+  assert.equal(bash(h, 'kill $(pgrep -x node)'), null);   // 名前だけで探す（文面で探さない）
+  assert.equal(bash(h, 'echo $(pgrep -f node)'), null);
+  assert.equal(bash(h, "cat > a.md <<'EOF'\nkill $(pgrep -f node)\nEOF"), null);
 });
 
 test('push・公開につながる gh の操作は、利用者に確かめる（-C の形も）', () => {
