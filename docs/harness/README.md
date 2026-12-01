@@ -1,0 +1,51 @@
+<!-- 反映済み: Cpp-HAR-029 -->
+# ハーネス（エージェントが動く環境）の記録
+
+GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
+
+**ハーネスの正は CppVisualizer**（[sources-of-truth.md](../sources-of-truth.md) の 1 節）。ここにあるものの多くはその写しで、段階 S（2026-12-01）に写した（対応は [development-plan.md](../development-plan.md) の 5 節）。写したファイルの中の `Cpp-HAR-NNN` は CppVisualizer の `docs/harness/` の記録を指す。先頭の `<!-- 反映済み: Cpp-HAR-NNN -->` は、CppVisualizer のどの HAR まで読んで、こちらに要るかを決めたか（`tests/docs.test.js` が、CppVisualizer が手元にあるときに向こうの最新と比べる）。
+
+Cpp-HAR-001〜029 のうち、画面の道具に付いたもの（Cpp-HAR-004 の画面の比較・012〜015・017・023〜025）は、道具を写す Phase 0・1 で一緒に写す。gcc・gdb に付いたもの（Cpp-HAR-002・018）は、Go の比較（`go run`・Delve）を作る Phase 0 で、同じ失敗が起きないかを考える。
+
+## ルールと、それを強制している仕組み
+
+CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組みを足したら、ここと CLAUDE.md の該当の行を直す。
+
+| ルール | 仕組み | 確かめているテスト |
+|---|---|---|
+| JSInterpreter・JSVisualizer・BhvVisualizer（運用中）の main を書き換えない | PreToolUse の hook [`.claude/hooks/protect-production.py`](../../.claude/hooks/protect-production.py)（Cpp-HAR-007・026） | `tests/harness.test.js` |
+| push・タグの push・公開・リポジトリの作成と設定につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask` と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
+| `pkill -f`・`killall` を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005） | `tests/harness.test.js` |
+| 共有のリポジトリ（agentic-coding-notes・作業ブランチの worktree）で、ほかのセッションの未コミットの変更を自分のコミットに入れない | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（Cpp-HAR-029、台帳 XR-013） | `tests/harness.test.js` |
+| リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
+| リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
+| テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |
+| `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
+| エンジン・言語プロファイル・サンプルを変えたら、コミットの前に `npm run test:dom` を流す | `commit-gate.py` が印 `test-dom` を求める（`test:dom` そのものは Phase 0 で写す） | `tests/harness.test.js` |
+| テスト・hook を変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（段階 S ではハーネスの壊し方だけ）が見逃しなしなら印を書き、`commit-gate.py` が照らし合わせる | `tests/harness.test.js` |
+| 文書を変えたら、文書のテストを通す。文書が指すファイルは実在する。ADR の写しに反映済みの印 | テスト。文書を変えたコミットの前に、`commit-gate.py` がその場で流す（Cpp-HAR-021・022） | [`tests/docs.test.js`](../../tests/docs.test.js) |
+| 他のリポジトリに回した課題を、報告書に書くだけで終わらせない | 台帳 `../agentic-coding-notes/cross-repo/`。SessionStart の hook [`.claude/hooks/cross-repo-ledger.py`](../../.claude/hooks/cross-repo-ledger.py)（Cpp-HAR-016） | `tests/docs.test.js`・`tests/harness.test.js` |
+| セッションを終えても、次のセッションで続きができる | Stop の hook [`.claude/hooks/handoff-gate.py`](../../.claude/hooks/handoff-gate.py)（書かせる。Cpp-HAR-020）と SessionStart の hook [`.claude/hooks/handoff-show.py`](../../.claude/hooks/handoff-show.py)（見せる。Cpp-HAR-027） | `tests/harness.test.js` |
+| 6 つの hook が、決まった出来事に登録されている | `.claude/settings.json` | `tests/harness.test.js`（段階 S の終わりの条件） |
+
+**わざと壊す確認（mutation）について**：テストされる側のコードをわざと壊し、テストが失敗する（誤りを見つける）ことを確かめる。壊し方は、見張り続けたい誤りを人が選んで表（`scripts/mutation-check.mjs` の `MUTATIONS`）に書く。網羅的なミューテーションテストではない。
+
+**まだ文章だけのルール**：ドキュメントを平易な日本語で書く、計画を変えたら開発計画書の表を直す。
+
+## ハーネスの変更の記録（HAR）
+
+失敗が起きたら、指示を足すだけで済ませず、ハーネスの側を直し、ここに記録する。形は ADR と同じ：起きた失敗、変えた仕組み、その仕組みが失敗を止めることの確かめ方。ループで起きた失敗は `docs/loops/LOOP-NNN-*.md`（段階 L）。
+
+| HAR | 失敗・きっかけ | 仕組み | 状態 |
+|---|---|---|---|
+| [001](HAR-001-sibling-tests-skipped-in-mutation.md) | わざと壊す確認の一時的な作業ツリー（`/tmp`）からは兄弟のリポジトリが見えず、CppVisualizer の HAR・台帳を使うテストが飛ばされて、壊したことを見逃した（段階 S の初回） | `tests/docs.test.js` が兄弟を git の本体の作業ツリーの隣で探す。ほかの言語は台帳 XR-014 | 済み |
+
+## エージェントが使う道具
+
+| 道具 | 使い方 |
+|---|---|
+| 全テスト | `npm test` |
+| カバレッジの抜け | `npm run coverage:check`（通ると印を書く） |
+| 環境の点検 | `npm run doctor`（go・dlv・兄弟の worktree のタグ・Chromium・hooks） |
+| わざと壊す確認（mutation） | `npm run mutation:check [名前の一部]`（全部を流して見逃しがなければ印を書く） |
+| 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation｜siblings` |

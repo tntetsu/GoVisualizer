@@ -1,0 +1,132 @@
+/**
+ * mutation-check.mjs — わざと壊す確認（mutation）：テストが誤りを見つけられるかを、わざと壊して確かめる（CppVisualizer の scripts/mutation-check.mjs を写した。Cpp-HAR-001・Cpp-HAR-010）
+ *
+ * ミューテーションテストの考え方だが、壊し方は機械的に作らず、見張り続けたい誤りを人が選んで下の表に書く（docs/harness/README.md）
+ *
+ *   node scripts/mutation-check.mjs [名前の一部...]   # 引数があれば、名前にそれを含むものだけ
+ *
+ * 一時的な作業ツリー（HEAD に、今の作業中の変更を重ねたもの）で、ソースやハーネスを 1 か所ずつわざと壊し、
+ * 対応するテストが**失敗する**ことを確かめる。失敗しなかった（見逃した）ものがあれば終了コード 1。
+ * テストやハーネスを変えたら流す。壊し方を足すときは、下の MUTATIONS に足す（見逃したら、テストを直す）。
+ * 本物の処理系の結果（tests/.cache/）は一時的な作業ツリーにも写すので、go run・Delve は流し直さない。
+ * 段階 S では、ハーネス（hooks・CI・文書のテスト）の壊し方だけ。Phase 0 からエンジンの壊し方を足す。
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { hashOf, writeStamp } from './harness-stamp.mjs';
+import { dirname, join, resolve } from 'node:path';
+import { overlayFiles } from './lib/worktree-overlay.mjs';
+
+const ROOT = resolve(new URL('..', import.meta.url).pathname);
+
+/** { name, file, from, to, test }：file の from（1 か所だけあること）を to に変えると、test が失敗するはず */
+const MUTATIONS = [
+  // 運用中のリポジトリを守る（Cpp-HAR-007・026）
+  { name: 'hook：運用中のリポジトリの Edit を止めない', file: '.claude/hooks/protect-production.py',
+    from: '        if name:\n            deny(REASON.format(name=name))\n        return', to: '        return', test: 'tests/harness.test.js' },
+  { name: 'hook：heredoc の中身をコマンドと読む', file: '.claude/hooks/protect-production.py',
+    from: 'for seg in re.split(r"&&|\\|\\||;|\\||\\n", strip_heredocs(command)):', to: 'for seg in re.split(r"&&|\\|\\||;|\\||\\n", command):', test: 'tests/harness.test.js' },
+  { name: 'hook：兄弟のタグの一覧を止める', file: '.claude/hooks/protect-production.py',
+    from: 'if sub == "tag" and (not rest', to: 'if False and (not rest', test: 'tests/harness.test.js' },
+  // 危ないコマンド（Cpp-HAR-005・029）
+  { name: 'hook：pkill -f を止めない', file: '.claude/hooks/command-guard.py', from: '           for w in commands_of(command)):', to: '           for w in []):', test: 'tests/harness.test.js' },
+  { name: 'hook：共有のリポジトリの git add -A を止めない（Cpp-HAR-029、台帳 XR-013）', file: '.claude/hooks/command-guard.py',
+    from: '    bulk = bulk_stage_in_other_repo(command, cwd)\n', to: '    bulk = []\n', test: 'tests/harness.test.js' },
+  { name: 'hook：push を確かめない', file: '.claude/hooks/command-guard.py',
+    from: '    if "push" in git_subcommands(command):', to: '    if False:', test: 'tests/harness.test.js' },
+  // コミットの前の印（Cpp-HAR-010・016・022）
+  { name: 'hook：同じコマンドの中の書き換え＋コミットを止めない', file: '.claude/hooks/commit-gate.py',
+    from: 'def writes_before_commit(command):\n', to: 'def writes_before_commit(command):\n    return False\n', test: 'tests/harness.test.js' },
+  { name: 'hook：コミットの前に印を照らし合わせない', file: '.claude/hooks/commit-gate.py',
+    from: '                r = check("coverage")\n                if not r.get("ok"):', to: '                r = check("coverage")\n                if False:', test: 'tests/harness.test.js' },
+  { name: 'hook：heredoc のコミットのメッセージの test:dom を読まない', file: '.claude/hooks/commit-gate.py',
+    from: 'if n and "test:dom" not in raw:', to: 'if n and "test:dom" not in command:', test: 'tests/harness.test.js' },
+  { name: 'hook：文書を変えたコミットの前に、文書のテストを流さない', file: '.claude/hooks/commit-gate.py',
+    from: 'if any(f.startswith(DOCS_PATHS) for f in files):', to: 'if False:', test: 'tests/harness.test.js' },
+  // 台帳（Cpp-HAR-016）
+  { name: 'hook：台帳の済みの項目も見せる', file: '.claude/hooks/cross-repo-ledger.py',
+    from: 'if not meta or meta.get("status") != "open":', to: 'if not meta:', test: 'tests/harness.test.js' },
+  { name: 'hook：台帳で、ほかのリポジトリの項目も見せる', file: '.claude/hooks/cross-repo-ledger.py',
+    from: '        if repo in repos:', to: '        if True:', test: 'tests/harness.test.js' },
+  // 引継ぎ（Cpp-HAR-020・027）
+  { name: 'hook：引継ぎより新しい作業中のファイルを見ない', file: '.claude/hooks/handoff-gate.py',
+    from: 'if os.path.isfile(full) and os.path.getmtime(full) > handoff_time:', to: 'if False:', test: 'tests/harness.test.js' },
+  { name: 'hook：引継ぎに触れないコミットを見ない', file: '.claude/hooks/handoff-gate.py',
+    from: 'if HANDOFF not in touched.split("\\n") and int(ct) > handoff_time:', to: 'if False:', test: 'tests/harness.test.js' },
+  { name: 'hook：セッションの始まりに、引継ぎの古い節まで見せる', file: '.claude/hooks/handoff-show.py',
+    from: 'if lines[i].startswith("## ")), len(lines))', to: 'if False), len(lines))', test: 'tests/harness.test.js' },
+  // CI（Cpp-HAR-028）
+  { name: 'CI：マニュアルの push でも走らせない', file: '.github/workflows/ci.yml',
+    from: "      - '*.md'\n", to: "      - '*.md'\n      - 'manual/**'\n", test: 'tests/harness.test.js' },
+  { name: 'CI：push の実行が公開の実行を取り消す', file: '.github/workflows/ci.yml',
+    from: '-${{ github.ref }}-${{ github.event_name }}', to: '-${{ github.ref }}', test: 'tests/harness.test.js' },
+  { name: 'CI：Go を入れない', file: '.github/workflows/ci.yml',
+    from: '        uses: actions/setup-go@v6\n', to: '        uses: actions/setup-node@v5\n', test: 'tests/harness.test.js' },
+  // 作業ツリーに重ねるファイル（Cpp-HAR-012）
+  { name: 'わざと壊す確認：ステージした移動の新しい場所を写さない', file: 'scripts/lib/worktree-overlay.mjs',
+    from: "'--name-only', '--no-renames', 'HEAD'", to: "'--name-only', 'HEAD'", test: 'tests/harness.test.js' },
+  // 文書の約束（Cpp-HAR-016・021・022）
+  { name: '文書：索引にない HAR', file: 'docs/harness/HAR-099-probe.md', from: null, to: '# HAR-099\n', test: 'tests/docs.test.js' },
+  { name: '文書：例のテストのない ADR', file: 'docs/adr/ADR-099-probe.md', from: null, to: '# ADR-099\n\n## 利用者に見える例\n', test: 'tests/docs.test.js' },
+  { name: '文書：台帳の番号のない、他のリポジトリに回した課題', file: 'docs/adr/ADR-098-probe.md', from: null,
+    to: '# ADR-098\n\n## 影響\n\n- 画面の変更になるので、使ってみてから決める\n', test: 'tests/docs.test.js' },
+  { name: '文書：引継ぎに古い「0.」の節を残す', file: 'docs/handoff.md', from: '\n## 0. 最新', to: "\n## 0'. 前のセッション\n\n## 0. 最新", test: 'tests/docs.test.js' },
+  { name: '文書：agentic-coding-notes のファイルを、このリポジトリのファイルとして探す', file: 'tests/docs.test.js',
+    from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
+  { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR より古い', file: 'docs/harness/README.md',
+    from: '<!-- 反映済み: Cpp-HAR-029 -->', to: '<!-- 反映済み: Cpp-HAR-028 -->', test: 'tests/docs.test.js' },
+];
+
+const only = process.argv.slice(2);
+const hashAtStart = hashOf('mutation');   // 確かめるソース（途中で変わったら印を書かない。HAR-004）
+const targets = MUTATIONS.filter(m => !only.length || only.some(o => m.name.includes(o)));
+
+// 一時的な作業ツリー：HEAD に、今の作業中の変更（追跡中・未追跡）を重ねる
+const dir = mkdtempSync(join(tmpdir(), 'gov-mutation-'));
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
+git('worktree', 'add', '--detach', dir, 'HEAD');
+process.on('exit', () => { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } });
+const overlay = overlayFiles(ROOT);
+for (const f of overlay.copy) {
+  mkdirSync(dirname(join(dir, f)), { recursive: true });
+  cpSync(join(ROOT, f), join(dir, f));
+}
+for (const f of overlay.remove) rmSync(join(dir, f), { force: true });
+symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+if (existsSync(join(ROOT, 'tests/.cache'))) cpSync(join(ROOT, 'tests/.cache'), join(dir, 'tests/.cache'), { recursive: true });
+
+/** テストを流し、通ったか */
+const passes = (test) => spawnSync('node', ['--test', test], { cwd: dir, encoding: 'utf8', timeout: 600_000 }).status === 0;
+
+// 壊す前に、使うテストがすべて通ることを確かめる（もともと失敗していたら、見つけたことにならない）
+for (const t of new Set(targets.map(m => m.test))) {
+  if (!passes(t)) { console.log(`✗ 壊す前から ${t} が失敗している（先に直す）`); process.exit(1); }
+}
+
+let missed = 0;
+for (const m of targets) {
+  const p = join(dir, m.file);
+  const orig = m.from === null ? null : readFileSync(p, 'utf8');
+  if (orig !== null && orig.split(m.from).length !== 2) {
+    console.log(`? ${m.name}：壊す場所が見つからない（${m.file}。ソースが変わったら、ここを直す）`);
+    missed++;
+    continue;
+  }
+  writeFileSync(p, orig === null ? m.to : orig.replace(m.from, m.to));
+  const caught = !passes(m.test);
+  if (orig === null) rmSync(p); else writeFileSync(p, orig);
+  console.log(`${caught ? '✓' : '✗'} ${m.name}${caught ? '' : `：${m.test} が見逃した`}`);
+  if (!caught) missed++;
+}
+console.log(missed ? `\n${targets.length} 通りのうち ${missed} 通りを見逃した（テストを直す）` : `\n${targets.length} 通りすべてを、テストが見つけた`);
+// 全部を流して見逃しがなければ、印を書く（テスト・hook を変えたコミットの前に、hook が照らし合わせる）
+if (!missed && !only.length) {
+  if (hashOf('mutation') === hashAtStart) {
+    writeStamp('mutation', { mutations: targets.length }, hashAtStart);
+    console.log('印を書いた（.harness/mutation.json）');
+  } else {
+    console.log('確かめている途中でソースが変わったので、印は書かない（もう一度流す）');
+  }
+}
+process.exit(missed ? 1 : 0);

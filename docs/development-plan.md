@@ -1,0 +1,73 @@
+# GoVisualizer 開発計画書（初版 2026-12-01）
+
+<!-- 反映済み: ADR-000 -->
+
+Go のプログラムの実行過程を可視化する。出発点は [PyVisualizer の docs/multilang-plan.md](../../PyVisualizer/docs/multilang-plan.md) の 4.4 節（範囲・値の表現・正解の取り方）。始め方は [start-plan.md](start-plan.md)（2026-12-01 に決めた。段階 S・L とループの設計）。
+
+ほかの多言語版（Py・Java・Cpp）との違いは、**プロンプト・コンテキスト・ハーネスの 3 層をそろえた状態で始め、Phase 2〜4 の「範囲を埋める作業」をループ（`claude -p` を 1 項目ずつ呼ぶ起動スクリプト）に任せる**こと（[start-plan.md](start-plan.md) の 1 節・3 節）。比べる相手は、ハーネスの後の CppVisualizer の Phase 2〜10（人とのセッションだけで進めた）。
+
+## 1. 目的と範囲
+
+- 入門の Go（基本の型・`:=`・`for`・配列とスライス・`map`・構造体とメソッド・ポインタ・インターフェース・複数の戻り値と `error`・`defer`/`panic`/`recover`・`fmt`）を可視化する
+- **教育的な価値の中心はスライス**（元の配列・長さ・容量・`append` で共有が切れる時）。メモリのビューで共有を見せる
+- その先に、**ゴルーチンとチャネル**（Phase 5。決まった順序で動かし、ゴルーチンごとのスタックとチャネルの中身を見せる）
+- サイトは 1 つ（`…/GoVisualizer/`）。リポジトリは private で始め、公開は Phase 4 の後（CppVisualizer と同じ）
+
+## 2. 構成（予定。CppVisualizer と同じ）
+
+| 役割 | ファイル（予定） |
+|---|---|
+| ソース → AST・構文エラーの説明 | `src/engine/parse.js`（`@lezer/go`） |
+| 静的な検査（コンパイルエラー。Go は使わない変数・`import` もエラー） | `src/engine/check.js` |
+| 評価器・値の表現・標準ライブラリ（`fmt`・`strings`・`strconv`・`sort`・`errors`） | `src/engine/` |
+| 言語プロファイル | `src/lang/go.js`・`src/app.js` |
+| ビルド | `scripts/build.mjs`（`web/`） |
+| 本物との比較 | `go run`（出力・終了のしかた）と Delve（変数の状態の変化） |
+
+## 3. Phase 0 で決めること（ADR にする）
+
+| 論点 | 考えること |
+|---|---|
+| パーサー（ADR-001） | `@lezer/go` 1.0.1 の木をどこまで使えるか（Cpp では式の木を使わずに読み直した）。ジェネリクスの対応 |
+| 値の表現（ADR-002） | 型ごとの幅の整数（`int` は 64 ビット。BigInt か範囲を絞るか）・ゼロ値・`float64` の表示（`0.30000000000000004`・`1e+21`）・文字列はバイトの列（`len("あ")` は 3、`for range` はルーン）・スライス（元の配列・`len`・`cap`）・`map` の順序 |
+| 静的な検査（ADR-003） | `go vet`・`go build` のエラーのうち、どれを止めるか。文面は `go build` と同じ（英語）、日本語は初学者向けの説明 |
+| 比較の方法（ADR-004） | Delve で 1 行ずつ進めて変数を読む方法（段階 S で `dlv exec` に `--init` のコマンドを渡して `locals` が読めることを確かめた。`-gcflags='all=-N -l'` で最適化を切る）。`map` の繰り返しの順序に頼る出力は比較に入れない |
+
+## 4. フェーズ計画
+
+| Phase | 内容 | 誰が回すか | 完了条件 | 状況 |
+|---|---|---|---|---|
+| **S. 立ち上げ** | S1 リポジトリを作る（private）。S2 Go と Delve を入れる。S3 CppVisualizer のハーネスとコンテキストの仕組みを写す（5 節）。S4 この計画書 | 人とのセッション | `npm test`・`doctor` が通り、6 つの hook が効くことを `tests/harness.test.js` で確かめた。CI（`actions/setup-go`）が通る | **手元は済み（2026-12-01）**。GitHub のリポジトリの作成・push・CI は利用者の確認待ち |
+| **0. スパイク** | `@lezer/go` の評価、小さな評価器、全ビューに載せる。3 節を決める。画面の道具（5 節の「Phase 0 で写す」）を写す | 人とのセッション | ADR-001〜004、報告書 `docs/phase0-report.md`、Go / No-Go | まだ |
+| **1. 土台の調整** | 画面の作業ブランチに、スライス（元の配列・`len`・`cap`・共有）の見せ方を足す。ポインタ・構造体は Cpp の画面を使う | 人とのセッション（共有の土台なので） | JS・Python・Java・C/C++ の画面が変わらない（`check-siblings --all`）。タグ `multilang-*` | まだ |
+| **L. ループを作る** | [start-plan.md](start-plan.md) の 3 節のループの仕様書（`docs/loops/`）・進捗ファイル（`docs/progress.md`）・起動スクリプト（`scripts/loop.mjs`）を作り、1 回だけ回して確かめる | 人とのセッション | start-plan.md の 4 節のテストが通る。わざと壊す確認にループの部品を足す | まだ |
+| **2〜4. エンジン・言語プロファイル・アプリ** | 1 節の入門の範囲を埋める。サンプル・マニュアル・公開 | **ループ**。人は返ってきた判断と、push・公開の許可 | 進捗ファイルの項目がすべて済み、確認がすべて通る | まだ |
+| **5. ゴルーチンとチャネル** | 決まった順序（ラウンドロビン）で動かし、ゴルーチンごとのスタックとチャネルを見せる。デッドロックを検出して説明する | 設計（ADR・画面）は人、埋める作業はループ | 同上 | まだ |
+
+## 5. ハーネスの写し（段階 S）
+
+ハーネスの正は CppVisualizer（Cpp-HAR-001〜029）。写したものと、あとで写すものの対応。印は [harness/README.md](harness/README.md) の先頭の「反映済み: Cpp-HAR-NNN」。
+
+| 写したもの（段階 S） | 写す元（CppVisualizer） | Go 用に直したこと |
+|---|---|---|
+| `.claude/settings.json`（hooks 6 つ・push などの確認・台帳を読む場所） | 同じ名前 | なし |
+| `.claude/hooks/` の 6 つ | 同じ名前 | 台帳の hook の名前（`REPO = "GoVisualizer"`）。コミットの hook は、まだない文書のテスト（`tests/manual.test.js`）を流さない。HAR の番号を `Cpp-HAR-NNN` に |
+| `scripts/harness-stamp.mjs`・`scripts/coverage-check.mjs`・`scripts/lib/worktree-overlay.mjs` | 同じ名前 | `src/` がまだない（0 行の）ときの表示 |
+| `scripts/mutation-check.mjs` | 同じ名前 | 壊し方は、ハーネス（hooks・CI・文書のテスト）の 25 通りだけ。エンジンの壊し方は Phase 0 から |
+| `scripts/doctor.mjs` | 同じ名前 | `gcc`・`gdb` の代わりに `go`（1.27 以上）・`dlv`。6 つの hook |
+| `tests/harness.test.js`・`tests/docs.test.js`・`tests/coverage-allowlist.json` | 同じ名前 | 画面の道具のテスト（Cpp-HAR-013〜015・017・023〜025）は道具と一緒に写す。6 つの hook の登録のテストを足した |
+| `.github/workflows/ci.yml` | 同じ名前 | `actions/setup-go`・Delve。公開のジョブは Phase 4 の後 |
+| `docs/handoff.md`・`docs/sources-of-truth.md`・`docs/harness/README.md`・CLAUDE.md | 同じ名前 | Go の内容で書いた |
+
+| Phase 0 で写すもの | 写す元（CppVisualizer） |
+|---|---|
+| ビルドと配信・エンジンだけで動かす | `scripts/build.mjs`・`scripts/run.mjs` |
+| 画面の回帰（Cpp-HAR-004・012・013・015・017・023〜025） | `scripts/capture-dom.mjs`・`scripts/lib/`（`dom-capture.mjs`・`dom-cache.mjs`・`page-ready.mjs`・`page-snapshot.mjs`・`serve-free.mjs`・`site-dom-compare.mjs`） |
+| 兄弟の画面の比較（Phase 1） | `scripts/check-siblings.mjs`・`scripts/lib/js-dom-compare.mjs`・`sibling-select.mjs` |
+| 場面の撮影（Cpp-HAR-014） | `scripts/shot.mjs`・`scripts/capture-spike.mjs` |
+| 演算子の優先順位の乱数比較・評価の順序・エラーの英語 | `tests/precedence.test.js`・`tests/eval-order.test.js`・`tests/messages-en.test.js` |
+| ADR の例のテスト | `tests/adr-examples.test.js` |
+
+## 6. 比べるために残すもの
+
+[start-plan.md](start-plan.md) の 5 節と、agentic-coding-notes の `docs/agentic-coding/07-engineering-layers.md` の 4.1 節（Phase ごとの所要時間、人の介入の回数と種類、ループの回数・費用・時間・止まった理由、hook が止めた回数、本物との食い違いの件数、後で見つかった回帰の件数）。段階 S は、CppVisualizer のセッションで 2026-12-01 に行った。

@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""危ないコマンドを止める・人に確かめる PreToolUse フック（Bash 用。CppVisualizer の docs/harness-plan.md 3-1・3-7、Cpp-HAR-005）。
+
+- 止める（deny）:
+    pkill -f・killall … コマンドの文面で探すと、そのコマンドを動かしている自分のシェルにも当たる
+                        （2026-11-27、pkill -f capture-js-dom が、その文字列を含むシェルを止めた。Cpp-HAR-005）。
+                        pgrep -fa で番号を確かめ、kill <番号> で止める
+    このリポジトリの外での git add -A・git add .・git add <ディレクトリ>・git commit -a
+                      … agentic-coding-notes・作業ブランチの worktree は、ほかのセッションも同じ作業ツリーを使う。
+                        別のセッションの未コミットの変更まで自分のコミットに入れる（2026-12-01、台帳 XR-013。Cpp-HAR-029）。
+                        自分が変えたファイルを名指しして git add する
+- 人に確かめる（ask）:
+    git push・タグの push・gh の公開につながる操作（workflow run・release・repo create/edit）
+        … CLAUDE.md「確認を取ること」。利用者が許可すれば通る
+    rm -rf で、このリポジトリとセッションの一時ディレクトリ（/tmp/claude-*）の外を消す
+
+入力（標準入力の JSON）: { tool_name: "Bash", tool_input: { command }, cwd }
+"""
+import json
+import os
+import re
+import shlex
+import sys
+
+
+def decide(decision, reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": decision,
+        "permissionDecisionReason": reason}}, ensure_ascii=False))
+
+
+def repo_root():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.realpath(os.path.join(here, "..", ".."))
+
+
+def outside_paths_of_rm(command, cwd):
+    """rm -r（-rf・-fr）の対象のうち、このリポジトリとセッションの一時ディレクトリの外にあるもの"""
+    out = []
+    for seg in re.split(r"&&|\|\||;|\|", command):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            continue
+        if not words or words[0] != "rm":
+            continue
+        flags = "".join(w[1:] for w in words[1:] if w.startswith("-") and not w.startswith("--"))
+        if "r" not in flags.lower() and "--recursive" not in words:
+            continue
+        for w in words[1:]:
+            if w.startswith("-"):
+                continue
+            p = os.path.realpath(os.path.join(cwd, os.path.expanduser(w)))
+            ok = p.startswith(repo_root() + os.sep) or re.match(r"^/tmp/claude-[^/]+/", p + "/")
+            if not ok or p == repo_root():
+                out.append(w)
+    return out
+
+
+def commands_of(command):
+    """&& ・ || ・ ; ・ | で区切った各コマンドの語の列（先頭の環境変数の代入を除く。区切れないものは除く）。
+    コミットのメッセージや heredoc の中の語は、コマンドとして数えない"""
+    out = []
+    for seg in re.split(r"&&|\|\||;|\||\n", command):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            continue
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words = words[1:]
+        if words:
+            out.append([os.path.basename(words[0])] + words[1:])
+    return out
+
+
+def git_subcommands(command):
+    """コマンドの中の git のサブコマンド（git -C x push の push）。引数・メッセージの中の語は数えない"""
+    subs = []
+    for seg in re.split(r"&&|\|\||;|\|", command):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            # 引用符が閉じていない：控えめに、文面で探す
+            m = re.search(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(\w[\w-]*)", seg)
+            if m:
+                subs.append(m.group(1))
+            continue
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words = words[1:]
+        if not words or os.path.basename(words[0]) != "git":
+            continue
+        i = 1
+        while i < len(words) and words[i].startswith("-"):
+            i += 2 if words[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
+        if i < len(words):
+            subs.append(words[i])
+    return subs
+
+
+def strip_heredocs(command):
+    """heredoc の中身（<<EOF … EOF）を除く。中身はファイルに書くデータで、コマンドではない（Cpp-HAR-026 と同じ）"""
+    out, lines, i = [], command.split("\n"), 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        tags = re.findall(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", line)
+        i += 1
+        for tag in tags:
+            while i < len(lines) and lines[i].strip() != tag:
+                i += 1
+            i += 1
+    return "\n".join(out)
+
+
+BULK_ADD = {"-A", "--all", "-u", "--update", ".", ":/", "*"}
+
+
+def bulk_stage_in_other_repo(command, cwd):
+    """このリポジトリの外で、変えたファイルを名指ししないで入れる git add・git commit -a（Cpp-HAR-029、台帳 XR-013）。
+    agentic-coding-notes・作業ブランチの worktree は、ほかの言語のセッションも同じ作業ツリーを使うので、
+    別のセッションの未コミットの変更まで自分のコミットに入れてしまう。返すのは見つけたコマンドの文面"""
+    here = cwd
+    found = []
+    for seg in re.split(r"&&|\|\||;|\||\n", strip_heredocs(command)):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            continue
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words = words[1:]
+        if not words:
+            continue
+        if words[0] == "cd" and len(words) > 1:
+            here = os.path.realpath(os.path.join(here, os.path.expanduser(words[1])))
+            continue
+        if os.path.basename(words[0]) != "git":
+            continue
+        target, i = here, 1
+        while i < len(words) and words[i].startswith("-"):
+            if words[i] == "-C" and i + 1 < len(words):
+                target = os.path.realpath(os.path.join(target, os.path.expanduser(words[i + 1])))
+            i += 2 if words[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
+        if i >= len(words):
+            continue
+        target = os.path.realpath(target)
+        if target == repo_root() or target.startswith(repo_root() + os.sep):
+            continue
+        sub, args = words[i], words[i + 1:]
+        if sub == "add":
+            paths = [a for a in args if not a.startswith("-") or a in BULK_ADD]
+            if (any(a in BULK_ADD for a in args)
+                    or any(a.endswith("/") or os.path.isdir(os.path.join(target, a)) for a in paths)):
+                found.append(seg.strip())
+        elif sub == "commit":
+            if any(a == "--all" or re.match(r"^-[a-zA-Z]*a", a) for a in args if not a.startswith("--") or a == "--all"):
+                found.append(seg.strip())
+    return found
+
+
+def main():
+    data = json.load(sys.stdin)
+    if data.get("tool_name") != "Bash":
+        return
+    command = (data.get("tool_input") or {}).get("command", "")
+    cwd = data.get("cwd") or os.getcwd()
+
+    if any(w[0] == "killall" or (w[0] == "pkill" and any(re.match(r"^-[a-zA-Z]*f", a) or a == "--full" for a in w[1:]))
+           for w in commands_of(command)):
+        decide("deny", "pkill -f・killall は、コマンドの文面で探すので、このコマンドを動かしているシェルにも当たります"
+                       "（Cpp-HAR-005）。pgrep -fa で番号を確かめてから kill <番号> で止めてください"
+                       "（.claude/hooks/command-guard.py が止めています）。")
+        return
+
+    bulk = bulk_stage_in_other_repo(command, cwd)
+    if bulk:
+        decide("deny", f"このリポジトリの外で、ファイルを名指ししないでコミットに入れようとしています（{' / '.join(bulk)}）。"
+                       "agentic-coding-notes・作業ブランチの worktree は共有のリポジトリで、ほかのセッションの"
+                       "未コミットの変更も作業ツリーにあります。先に git -C <リポジトリ> status --short で、自分が変えた"
+                       "ファイルだけを確かめ、git add <ファイル> で名指ししてください（台帳 XR-013・Cpp-HAR-029。"
+                       ".claude/hooks/command-guard.py が止めています）。")
+        return
+
+    if "push" in git_subcommands(command):
+        decide("ask", "push は、実行する前に利用者の確認を取ります（CLAUDE.md「確認を取ること」）。")
+        return
+    if re.search(r"(^|[;&|\s])gh\s+(workflow\s+run|release\s+(create|edit|delete|upload)|repo\s+(create|edit|delete|rename|archive))\b", command):
+        decide("ask", "公開・リポジトリの設定につながる操作は、実行する前に利用者の確認を取ります（CLAUDE.md「確認を取ること」）。")
+        return
+
+    outside = outside_paths_of_rm(command, cwd)
+    if outside:
+        decide("ask", f"このリポジトリとセッションの一時ディレクトリの外を rm -r で消そうとしています（{', '.join(outside)}）。"
+                      "消してよいかを利用者に確かめます。")
+
+
+if __name__ == "__main__":
+    main()

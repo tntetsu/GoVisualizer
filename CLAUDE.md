@@ -1,0 +1,88 @@
+# CLAUDE.md
+
+このファイルは、Claude Code がこのリポジトリで作業する際のガイドです。
+
+<!-- 反映済み: ADR-000 -->
+
+## プロジェクト概要
+
+**GoVisualizer** は、Go のプログラムの実行過程をステップごとに可視化する、プログラミング教育用の Web アプリです。[JSVisualizer](../JSVisualizer)（JS 版。授業で本番稼働中）、[PyVisualizer](../PyVisualizer)、[JavaVisualizer](../JavaVisualizer)、[CppVisualizer](../CppVisualizer)（C/C++ 版）に続く言語で、同じ画面・同じ 12 種類のビューを使います。
+
+多言語化の全体の計画は [PyVisualizer の docs/multilang-plan.md](../PyVisualizer/docs/multilang-plan.md)（4.4 節が Go）。このリポジトリの計画は [docs/development-plan.md](docs/development-plan.md)、始め方（段階 S・L とループの設計）は [docs/start-plan.md](docs/start-plan.md)。**作業を始めるときは、まず [docs/handoff.md](docs/handoff.md)（引継ぎ）を読む**（「0. 最新」の節は、SessionStart の hook がセッションの始まりに見せる。Cpp-HAR-027）。
+
+方針の要点（CppVisualizer と同じ）：
+
+- **評価器は Go 用に新しく書く**。JS・Python・Java・C/C++ の評価器には変換しない
+- **共通化はトレース（実行状態の配列）より上の層で行う**。JSInterpreter の共通コア（`Recorder`・`TraceDebugger`・ステップ操作・TraceEvent の形）と、JSVisualizer の画面（12 種類のビュー・言語プロファイル）を使う
+- **実行時の状態はすべて配列に記録する**（オムニシェント・デバッグ）
+- **AST のノード型名は、意味が同じ構文には JS（ESTree）の名前を使い**、Go 固有の構文には新しい型を足す
+- 言語ごとの差は**言語プロファイル**でフロントエンドに渡す
+- パーサーは `@lezer/go` ＋ 自前の AST 変換（構文エラーの説明は自前）
+- **人が決めることと、ループに任せることを分ける**（[docs/start-plan.md](docs/start-plan.md) の 1 節）。設計の判断（ADR）と共有の土台の変更は人とのセッションで、決まった範囲を埋める作業はループ（段階 L で作る）で行う
+
+**現在のステータス**（2026-12-01）: **段階 S（立ち上げ）の手元の作業は済み**。Go 1.27.4・Delve 1.27.2 を入れ、CppVisualizer のハーネス（hooks 6 つ・印・わざと壊す確認・文書のテスト・CI）を写した。GitHub のリポジトリ（private）・push・CI は確認待ち。次は Phase 0（スパイク）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
+
+## 関連リポジトリ
+
+| リポジトリ | 役割 | GoVisualizer との関係 |
+|---|---|---|
+| [../CppVisualizer](../CppVisualizer) | C/C++ 版 | **第一の手本で、ハーネスの正**。構成・テスト・スクリプト・CI・文書は、CppVisualizer のものを写して Go 用に直す（[docs/development-plan.md](docs/development-plan.md) の 5 節）。ポインタ・構造体の画面も Cpp のものを使う |
+| [../JavaVisualizer](../JavaVisualizer)・[../PyVisualizer](../PyVisualizer) | Java 版・Python 版 | 型付きの変数とゼロ値の見せ方は Java のものを使う。画面を変えたら、両方の画面が変わらないことを確かめる |
+| [../JSInterpreter](../JSInterpreter) | JS のインタプリタ | 共通コア `js-interpreter/core` を使う（作業ブランチ `feature/interp-core`、worktree `../JSInterpreter-core`） |
+| [../JSVisualizer](../JSVisualizer) | JS 版のサイト（画面とビュー） | 画面を言語プロファイルで共有する（作業ブランチ `feature/multilang`、worktree `../JSVisualizer-multilang`） |
+| [../BhvVisualizer](../BhvVisualizer) | 学習ログの収集・分析（Firebase） | 授業で本番稼働中。学期中は触らない |
+
+## リポジトリ全体の地図
+
+Visualizer のファミリーの一覧と依存の関係は、[../agentic-coding-notes/docs/projects-map.md](../agentic-coding-notes/docs/projects-map.md)（非公開）。ここには写さない。
+
+**他のリポジトリの参照と更新**（正は地図の同じ名前の節）：他のリポジトリの内容は自由に参照してよい。更新は田中さんが許可したときだけ行い、push・公開はそのたびに確認を取る。授業で稼働中の JSVisualizer・JSInterpreter・BhvVisualizer の main は、学期中は許可があっても更新しない（hook `.claude/hooks/protect-production.py` が止める）。作業ブランチの worktree（`../JSVisualizer-multilang`・`../JSInterpreter-core`）・agentic-coding-notes は、ほかのセッションも同じ作業ツリーを使う。コミットするときは `git -C <リポジトリ> status --short` を見て、自分が変えたファイルだけを名指しして `git add` する（`git add -A`・`git commit -a` は hook `command-guard.py` が止める。Cpp-HAR-029）。
+
+## 作業上の注意
+
+### 授業で本番稼働中のリポジトリ
+
+JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30〜2027 年 1 月）で本番稼働中。
+
+- JSInterpreter・JSVisualizer・BhvVisualizer の **main には触らない**（**hook が強制する**）。マージは学期後（2027 年 2 月以降。台帳 XR-001）
+- 画面・共通コアに Go のために足すもの（スライスの見せ方・ゴルーチン）は、**作業ブランチ**に足す。足したら、JS 版・Python 版・Java 版・C/C++ 版の画面が変わらないことを確かめる（Phase 1 で `scripts/check-siblings.mjs` を写す）
+- **土台の参照はタグで固定する**。2026-12-01 時点の最新は、JSInterpreter の `multilang-core-2026.11.25.2`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.01.4`。CI はこのタグを参照する（`tests/harness.test.js` が CI の `env` との食い違いを調べる）
+- 手元の開発は、兄弟ディレクトリの worktree を `file:` で参照する（`package.json`）
+
+### ハーネス（[docs/harness/](docs/harness/README.md)）
+
+- ルールは、できるだけ文章でなく仕組み（hooks・権限・テスト・CI）で強制する。どのルールをどの仕組みが強制しているかは [docs/harness/README.md](docs/harness/README.md) の表。**ハーネスの正は CppVisualizer**。向こうに HAR が増えたら読み、要るものを写して「反映済み: Cpp-HAR-NNN」の印を上げる（**テストが強制する**：`tests/docs.test.js`）
+- **他のリポジトリに回す課題**は、台帳 [../agentic-coding-notes/cross-repo/](../agentic-coding-notes/cross-repo/README.md) に 1 件 1 ファイルで載せ、報告書・ADR からは番号（`XR-NNN`）で指す（**テストが強制する**）
+- **引継ぎは、頼まれなくても応答を終える前に今の状態にする**（**hook が強制する**：Stop の hook `.claude/hooks/handoff-gate.py`）
+- **失敗が起きたら、指示を足すだけで済ませない**。その回のうちにハーネスの側を直し、`docs/harness/HAR-NNN-*.md` に記録する。ループで起きた失敗は `docs/loops/LOOP-NNN-*.md`（段階 L で作る）
+- hook に止められたら、返された理由に従う。hook の判定が誤っているときは、hook を直し、`tests/harness.test.js` に例を足す
+- CI（`.github/workflows/ci.yml`）は push・プルリクエストで `npm run coverage:check` を流す。文書だけ（`docs/`・直下の `*.md`）の push では走らない（Cpp-HAR-028）
+
+### 確認を取ること
+
+- push、GitHub のリポジトリの作成・公開設定の変更、タグの push、デプロイにつながる操作は、実行する前に確認を取る（**仕組みが強制する**：`.claude/settings.json` の `permissions.ask` と hook `command-guard.py`）
+- 計画・方針を変えたら [docs/development-plan.md](docs/development-plan.md) の表を更新する（**テストが強制する**：このファイルのステータスは 600 字まで）。ADR を足したら、[docs/sources-of-truth.md](docs/sources-of-truth.md) の 2 節の写しを読み、「反映済みの印」を上げる
+
+### ドキュメント
+
+- ドキュメントは日本語で書く（初学者にも分かる平易な日本語。英語のマニュアル・README は別に用意する）
+- 設計上の決定は `docs/adr/ADR-NNN-*.md` に記録する。Phase ごとに報告書（`docs/phaseN-report.md`）を書く
+
+### テスト
+
+- テストは Node 標準の `node:test` を使う
+- **Go の意味の正しさは、本物の処理系と比べるテストで確認する**：同じプログラムを `go run` で実行し、(1) 出力と終了のしかた、(2) 変数の状態の変化の列（Delve で取り出す）を比べる（Phase 0 で作る）。`map` の繰り返しの順序・ゴルーチンのスケジュールに頼る出力は比べない
+- **エラーメッセージ**：日本語は初学者向けの説明、英語表示では本物（`go build`・`go run`）と同じ文面。訳し漏れを検出するテストを最初から作る（`tests/messages-en.test.js`）
+- **ルーチン**：`src/` を変えたら、コミットの前に `npm run coverage:check`（**hook が強制する**）。エンジンか言語プロファイルを変えたら `npm run test:dom`（Phase 0 で写す。**hook が強制する**）。テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。**hook が強制する**）
+
+## コマンド
+
+```bash
+npm install                     # 兄弟ディレクトリに ../JSInterpreter-core・../JSVisualizer-multilang が必要（file: 依存）
+npm test                        # 全テスト
+npm run coverage:check          # カバレッジの抜けの確認（通ると印を書く）
+npm run doctor                  # 開発環境の点検（go・dlv・兄弟の worktree・Chromium・hooks）
+npm run mutation:check          # わざと壊す確認（mutation）：わざと壊して、テストが見つけるか（テスト・hook を変えたら）
+go run main.go                  # 本物で実行（比較の正解。Go は ~/.local/go、Delve は ~/go/bin。どちらも ~/.local/bin にリンク）
+go build -gcflags='all=-N -l' -o /tmp/x main.go && dlv exec /tmp/x   # 変数の状態を見る（最適化を切る）
+```

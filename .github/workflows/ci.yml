@@ -1,0 +1,72 @@
+name: Test
+
+# push・プルリクエストのたびに、全テストをカバレッジを測りながら流す（CppVisualizer の ci.yml を写した。docs/harness/README.md）。
+# テストが通らない・テストが通っていない行に理由（tests/coverage-allowlist.json）がない、のどちらかで失敗する。
+# 本物の処理系との比較（go run・Delve）も流す（Phase 0 から）。
+# GitHub Pages への公開は Phase 4 の後に足す（手動で実行したとき（workflow_dispatch）だけ。CppVisualizer と同じ）。
+on:
+  push:
+    branches: [main]
+    # 文書だけの push では走らせない（Cpp-HAR-028）。変更がすべてこれに当たるときだけ飛ばす。
+    # 文書のテストは、コミットの前に hook（commit-gate.py）が手元で流す（Cpp-HAR-022）。マニュアル（manual/）は公開するものなので除かない
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+  workflow_dispatch:
+
+# 共通の土台（兄弟リポジトリ）は、ブランチの最新ではなくタグで固定して参照する（PyVisualizer の docs/multilang-plan.md 3.1 節）。
+# 土台を変えたら、兄弟リポジトリに新しいタグを付けて、ここと CLAUDE.md を書き換える（tests/harness.test.js が食い違いを調べる）
+env:
+  INTERP_CORE_REF: multilang-core-2026.11.25.2     # JSInterpreter の feature/interp-core（共通コア）
+  INTERP_MASTER_REF: multilang-master-2026.11.25.2 # JSInterpreter の master（画面の JS のプロファイルが読み込む JS のエンジンの bundle を作る）
+  VISUALIZER_REF: multilang-2026.12.01.4         # JSVisualizer の feature/multilang（言語プロファイルの画面）
+
+permissions:
+  contents: read
+
+# 同じまとまりの新しい実行は、走っている実行を取り消す。push と手動の実行は別のまとまりにする（Cpp-HAR-028 の追記）
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout GoVisualizer
+        uses: actions/checkout@v5
+
+      # package.json の file: 参照に合わせて、兄弟リポジトリを取得する（上の env のタグ）
+      - name: Clone sibling repositories
+        run: |
+          git clone --depth 1 --branch "$INTERP_CORE_REF" https://github.com/tntetsu/JSInterpreter.git ../JSInterpreter-core
+          git clone --depth 1 --branch "$INTERP_MASTER_REF" https://github.com/tntetsu/JSInterpreter.git ../JSInterpreter
+          git clone --depth 1 --branch "$VISUALIZER_REF" https://github.com/tntetsu/JSVisualizer.git ../JSVisualizer-multilang
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      # 本物の処理系との比較用（手元は ~/.local/go。scripts/doctor.mjs の GO_MIN と同じ版）
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+
+      - name: Install Delve
+        run: |
+          go install github.com/go-delve/delve/cmd/dlv@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go version
+          "$(go env GOPATH)/bin/dlv" version | head -2
+
+      - name: Install dependencies
+        run: npm ci
+
+      # npm test と同じテストを、カバレッジを測りながら流す
+      - name: Run tests (with coverage check)
+        run: npm run coverage:check

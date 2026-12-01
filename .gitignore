@@ -1,0 +1,20 @@
+node_modules/
+
+# ローカル環境固有のClaude Code権限設定（個人ごとに異なるため非公開）
+.claude/settings.local.json
+
+# ビルド出力（Phase 0 で作る scripts/build.mjs が、JSVisualizer の画面と Go の言語プロファイルから作る）
+web/
+
+# 作業用の一時ファイル
+*.tmp.mjs
+__debug_bin*
+
+# 本物の go run・Delve の結果のキャッシュ（Phase 0 で作る比較のテスト）
+tests/.cache/
+
+# ハーネスの印（scripts/harness-stamp.mjs。確かめたソースのハッシュ）
+.harness/
+
+# ループの生のログ（段階 L。docs/start-plan.md 3.2 節の L5）
+.loop/

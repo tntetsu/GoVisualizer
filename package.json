@@ -1,0 +1,23 @@
+{
+  "name": "go-visualizer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Go program execution visualizer for programming education",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "coverage:check": "node scripts/coverage-check.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "mutation:check": "node scripts/mutation-check.mjs"
+  },
+  "dependencies": {
+    "@lezer/common": "^1.5.6",
+    "@lezer/go": "^1.0.1",
+    "js-interpreter": "file:../JSInterpreter-core"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "js-visualizer": "file:../JSVisualizer-multilang",
+    "playwright": "1.60"
+  }
+}
