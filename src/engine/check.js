@@ -1034,7 +1034,7 @@ class Checker {
     if (x.type?.kind === 'tuple') throw this.error(`${exprString(node)} は値を ${x.type.types.length} 個返します（ここには 1 つだけ書けます）`, node, `multiple-value ${exprString(node)} (value of type ${typeString(x.type)}) in single-value context`);
     if (x.mode === 'type') throw this.error(`${exprString(node)} は型です（値ではありません）`, node, `${exprString(node)} (type) is not an expression`);
     if (x.mode === 'builtin') throw this.error(`${exprString(node)} は呼び出して使います`, node, `${exprString(node)} (built-in) must be called`);
-    if (x.mode === 'pkg') throw this.error(`パッケージ ${exprString(node)} は値として使えません`, node, `use of package ${exprString(node)} without selector`);
+    if (x.mode === 'pkg') throw this.error(`パッケージ ${exprString(node)} は値として使えません`, node, `use of package ${exprString(node)} not in selector`);
   }
 
   /** 値の説明（本物のエラーの文面の (variable of type int)・(untyped int constant)） */
@@ -1141,7 +1141,8 @@ class Checker {
       case 'func': return { mode: 'value', type: e.type };
       case 'builtin': return { mode: 'builtin', type: null };
       case 'nil': return { mode: 'nil', type: U.nil };
-      case 'pkg': e.used = true; return { mode: 'pkg', type: null };
+      // セレクタの外の fmt は、本物（types2）と同じく「使った」と数えない（x := fmt だけなら imported and not used も出る）
+      case 'pkg': return { mode: 'pkg', type: null };
     }
     throw this.error(`${n.name} は使えません`, n, `undefined: ${n.name}`);
   }
