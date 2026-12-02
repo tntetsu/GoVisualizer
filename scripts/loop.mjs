@@ -19,7 +19,7 @@ export const PROBE = 'GOVIS_LOOP_PROBE';
 const STAMP_PATHS = {   // その印が確かめる対象（scripts/harness-stamp.mjs の TARGETS のうち、このリポジトリの分）
   coverage: ['src/', 'tests/', 'samples/', 'scripts/coverage-check.mjs', 'package.json'],
   'test-dom': ['src/', 'samples/', 'scripts/build.mjs'],
-  mutation: ['src/', 'tests/', '.claude/hooks/', 'scripts/mutation-check.mjs'],
+  mutation: ['src/', 'tests/', '.claude/hooks/', 'scripts/mutation-check.mjs', 'scripts/loop.mjs'],
 };
 
 // ── 読み書き（テストから使う） ──────────────────────────────────────────────
@@ -53,8 +53,8 @@ export function onlyCheckboxChanged(before, after, id) {
   });
 }
 
-/** inbox の、人がまだ見ていない項目の数 */
-export const openInbox = (text) => (text.match(/^## .*（状態: まだ）/gm) ?? []).length;
+/** inbox の、人がまだ見ていない項目の数（コードブロックの中の書き方の例は数えない） */
+export const openInbox = (text) => (text.replace(/^```[\s\S]*?^```/gm, '').match(/^## .*（状態: まだ）/gm) ?? []).length;
 
 /** stream-json の記録から：費用・時間・終わり方・hook が止めた理由の列 */
 export function parseStream(text) {

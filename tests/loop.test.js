@@ -61,7 +61,7 @@ function fixture(t, { progress, settings, stampsBad = false, inbox = '' } = {}) 
   mkdirSync(join(dir, '.claude'), { recursive: true });
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   writeFileSync(join(dir, 'docs/progress.md'), progress ?? PROGRESS([item('P2-001'), item('P2-002')]));
-  writeFileSync(join(dir, 'docs/loops/inbox.md'), `# inbox\n${inbox}`);
+  writeFileSync(join(dir, 'docs/loops/inbox.md'), readFileSync(join(ROOT, 'docs/loops/inbox.md'), 'utf8') + inbox);   // 本物の inbox.md（書き方の例つき）から始める
   writeFileSync(join(dir, 'docs/loops/prompt.md'), '項目：{{ITEM}}\n');
   writeFileSync(join(dir, '.claude/settings.json'), settings ?? JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'python3 .claude/hooks/loop-guard.py' }] }] } }));
   writeFileSync(join(dir, 'scripts/harness-stamp.mjs'), `process.exit(${stampsBad ? 1 : 0});\n`);
@@ -103,9 +103,11 @@ test('進捗ファイルの読み書き：項目・済み・試した回数、�
   assert.equal(onlyCheckboxChanged(t, t + 'x\n', 'P2-001'), false);       // 行を足した
   assert.equal(onlyCheckboxChanged(t, setAttempts(t, 'P2-001', 1), 'P2-001'), false);   // 試した回数はスクリプトだけが変える
   assert.equal(openInbox('## a（状態: まだ）\n## b（状態: 済み）\n## c（状態: まだ）'), 2);
+  assert.equal(openInbox('書き方：\n\n```\n## YYYY-MM-DD 項目 P2-NNN（状態: まだ）\n```\n'), 0);   // 例は数えない（本物の inbox.md で起動しなかった）
   assert.deepEqual(requiredStamps(['tests/a.test.js']), ['coverage', 'mutation']);
   assert.deepEqual(requiredStamps(['scripts/build.mjs']), ['test-dom']);
-  assert.deepEqual(requiredStamps(['docs/a.md', 'scripts/loop.mjs']), []);
+  assert.deepEqual(requiredStamps(['docs/a.md']), []);
+  assert.deepEqual(requiredStamps(['scripts/loop.mjs']), ['mutation']);   // ループの起動スクリプトも壊して確かめる
   assert.equal(denialKey('a  b\nc'), 'a b c');
 });
 
@@ -262,4 +264,17 @@ test('ループの hook を、設定（.claude/settings.json）が Edit・Write�
   const entry = s.hooks.PreToolUse.find(e => JSON.stringify(e).includes('loop-guard.py'));
   assert.ok(entry, 'loop-guard.py が登録されていない');
   for (const tool of ['Edit', 'Write', 'MultiEdit', 'Bash']) assert.match(entry.matcher, new RegExp(`\\b${tool}\\b`));
+});
+
+test('印が確かめる対象は、印のスクリプト・コミットの hook・ループの起動スクリプトで同じ（どこかだけを直すと、確かめずに済みとみなす）', async () => {
+  const { TARGETS } = await import('../scripts/harness-stamp.mjs');
+  const norm = (ps) => ps.map(p => p.replace(/\/$/, '')).sort();
+  for (const name of ['coverage', 'test-dom', 'mutation']) {
+    const files = TARGETS[name].paths.map(p => (p.includes('.') && !p.startsWith('.') ? p : `${p}/x`));
+    assert.ok(requiredStamps(files).includes(name), `${name}：${TARGETS[name].paths.join('・')}`);
+    assert.deepEqual(norm(TARGETS[name].paths).length, TARGETS[name].paths.length);
+  }
+  const gate = readFileSync(join(ROOT, '.claude/hooks/commit-gate.py'), 'utf8');
+  const m = gate.match(/^MUTATION_PATHS = \(([^)]*)\)/m);
+  assert.deepEqual(norm([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1])), norm(TARGETS.mutation.paths.filter(p => p !== 'src')));
 });
