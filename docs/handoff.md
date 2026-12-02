@@ -2,11 +2,18 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の最初の起動（`--items 3`）が走っている。P2-001 は済み）
+## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の最初の起動（`--items 3`）が走っている。P2-001・P2-002 は済み）
 
 ### 今の状態
 
-- **ループ（最初の起動）**：P2-001（長さを書かない配列 `[...]int{…}`）は済み。リテラルはもとから動いていた。型の位置の `[...]`（`var a [...]int`・`[][...]int`）を
+- **ループ**：P2-002（メソッドの値 `f := c.Inc`）は済み。検査（`check.js` の selector）は呼ばずに使うメソッドに `methodValue` の印を付け、評価器（`interpreter.js` の
+  methodValue・boundMethod）は、値のレシーバをその時点で写し（呼ぶたびにさらに写す）、ポインタのレシーバはポインタを覚える関数の値を作る。インターフェースはその時点の動的な型で選ぶ
+  （nil ならパニック。`err.Error` も）。例 `tests/cases/32_method_values.go`・`33_panic_method_value.go`・`tests/compile-errors/105_method_value_ptr_recv.go`。
+  npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った
+  - 見つけたこと（直していない）：Delve は、関数の値を受ける引数（`func apply(f func())`）を関数の最初の行で `nil` と読む（クロージャを渡しても同じ）。
+    状態の比較（`tests/tools/dlv-states.js`）がこれを食い違いにするので、例では関数を引数に渡さずに書いた。比較のツールで扱うかは人が決める
+
+- **ループ**：P2-001（長さを書かない配列 `[...]int{…}`）は済み。リテラルはもとから動いていた。型の位置の `[...]`（`var a [...]int`・`[][...]int`）を
   「未対応」から本物と同じコンパイルエラー `invalid use of [...] array (outside a composite literal)` にした（`src/engine/check.js` の resolveType）。
   例 `tests/cases/31_array_ellipsis.go`・`tests/compile-errors/104_array_ellipsis_type.go`。npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0 は済み。ADR-001〜006

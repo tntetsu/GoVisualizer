@@ -1256,9 +1256,9 @@ class Checker {
       if (x.mode === 'var' && n.object.type === 'Identifier' && opts.lhs && n.object.ref?.kind === 'var') n.object.ref.used = true;
       return { mode, type: m.type };
     }
-    // メソッド（呼び出しの中でだけ使える。メソッドの値は Phase 0 では扱わない）
-    if (!opts.callee) throw new GoUnsupportedError('メソッドの値（呼ばずに使うメソッド）', n.loc, 'method values');
+    // メソッド。呼ばずに使うと「メソッドの値」（レシーバを決めた関数の値。評価したときにレシーバを写すか、ポインタを覚える）
     n.method = m;
+    if (!opts.callee) n.methodValue = true;
     if (m.kind === 'method' && m.ptrRecv) {
       // ポインタのレシーバのメソッド：レシーバが値なら & を取る（取れる値でなければエラー）
       const recvIsPtr = isPointer(this.typeAt(t, m.path));
@@ -1268,6 +1268,7 @@ class Checker {
       n.needAddr = !recvIsPtr;
       if (n.needAddr) this.markAddressTaken(n.object);
     }
+    if (n.methodValue) return { mode: 'value', type: m.method.type };
     return { mode: 'value', type: m.method.type, method: true };
   }
 

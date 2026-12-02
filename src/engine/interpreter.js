@@ -300,6 +300,7 @@ function* _eval(node, env, rt, depth, callDepth) {
 
     case 'MemberExpression': {
       if (node.pkgMember) return node.constValue;
+      if (node.methodValue) return yield methodValue(node, env, rt, d, callDepth);
       const p = yield place(node, env, rt, d, callDepth);
       if (node.commaOk) return tuple([p.get(), p.has()]);   // v, ok := m[k]
       return p.get();
@@ -697,6 +698,45 @@ function closure(node, env, rt) {
   return v;
 }
 
+/**
+ * メソッドの値 x.M（呼ばずに使うメソッド）：評価したときにレシーバを決めた関数の値。
+ * 値のレシーバはその時点で写し（あとで x を変えても変わらない）、ポインタのレシーバはポインタを覚える（共有する）。
+ * インターフェースは、その時点の動的な型のメソッドを選ぶ（nil ならパニック）
+ */
+function* methodValue(node, env, rt, d, cd) {
+  const m = node.method;
+  let recv, decl;
+  if (m.kind === 'imethod') {
+    const iv = yield value(node.object, env, rt, d, cd);
+    if (iv === null) throw nilPanic(node.loc, `nil のインターフェースのメソッド ${node.property.name} を取り出そうとしました`);
+    const found = findMethod(iv.t, node.property.name);
+    if (found?.builtin) return boundMethod({ displayName: 'Error', params: [] }, { errorMsg: iv.v.msg });
+    if (!found) throw new GoPanic('other', `${typeString(iv.t)} にはメソッド ${node.property.name} がありません`, node.loc, `panic: method ${node.property.name} not found`);
+    if (!found.ptrRecv && isGoPtr(iv.v) && iv.v === null) throw nilPanic(node.loc);
+    recv = found.ptrRecv ? iv.v : copyValue(isGoPtr(iv.v) ? ptrLoad(iv.v) : iv.v);
+    decl = found.decl;
+  } else {
+    if (node.needAddr) recv = embeddedRecv((yield place(node.object, env, rt, d + 1, cd)).ptr(), m.path, true);
+    else recv = embeddedRecv(yield value(node.object, env, rt, d, cd), m.path, m.ptrRecv);
+    if (!m.ptrRecv) {
+      if (isGoPtr(recv)) recv = ptrLoad(recv);
+      else if (recv === null && isPointer(node.object.gtype)) throw nilPanic(node.loc);
+      recv = copyValue(recv);
+    }
+    decl = m.method.decl;
+  }
+  return boundMethod(decl, { recv });
+}
+
+/** レシーバを決めたメソッドの関数の値（画面には関数として見せる。レシーバは見せない） */
+function boundMethod(decl, { recv, errorMsg }) {
+  const v = { __type__: 'JSFunction', name: decl.displayName ?? decl.id?.name, params: decl.params.map(p => p.name) };
+  Object.defineProperty(v, 'decl', { value: decl, enumerable: false });
+  Object.defineProperty(v, 'recv', { value: recv, enumerable: false });
+  if (errorMsg !== undefined) Object.defineProperty(v, 'errorMsg', { value: errorMsg, enumerable: false });
+  return v;
+}
+
 /** 動的な型 t のメソッド（t か、t の指す型の）。{ decl, ptrRecv } */
 function findMethod(t, name) {
   if (!t) return null;
@@ -760,7 +800,10 @@ function* prepareCall(node, env, rt, d, cd) {
       rt.recorder.exit(tok, f);
       const args = yield argValues(node, env, rt, d, cd);
       if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
-      return { kind: 'user', fn: f.decl, closureEnv: f.env, args, node };
+      if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
+      // メソッドの値：値のレシーバは、呼ぶたびに覚えた値を写して渡す（呼んだ先で変えても、次の呼び出しに残らない）
+      const recv = f.recv !== undefined && !f.decl.ptrRecv ? copyValue(f.recv) : f.recv;
+      return { kind: 'user', fn: f.decl, closureEnv: f.env, recv, args, node };
     }
   }
 }
