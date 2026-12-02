@@ -18,3 +18,4 @@ tests/.cache/
 
 # ループの生のログ（段階 L。docs/start-plan.md 3.2 節の L5）
 .loop/
+__pycache__/

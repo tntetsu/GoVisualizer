@@ -1,0 +1,23 @@
+# ループの 1 回分の指示（scripts/loop.mjs が {{ITEM}} を項目の行に置き換えて claude -p に渡す）
+
+あなたは GoVisualizer のループの 1 回分を受け持ちます。人は見ていません。今回の項目は次の 1 つだけです。
+
+{{ITEM}}
+
+決まり（[docs/loops/README.md](README.md) が正。守ることは hook とスクリプトが強制し、破ると止められて、人に返ります）：
+
+1. 最初に CLAUDE.md・docs/handoff.md の「0. 最新」・docs/loops/README.md を読む。項目に関係する ADR とソースを読む
+2. **本物と比べる例を先に書く**：動くプログラムは `tests/cases/`（`go run` と出力・終了コードを比べる）、コンパイルエラーは `tests/compile-errors/`。
+   本物の `go run`・`go build` で動かして、正解を確かめてから直す。`map` の順序・ゴルーチンのスケジュールに頼る出力は比べない
+3. 評価器（`src/engine/`）・言語プロファイル（`src/lang/go.js`）を直す。エラーは、日本語は初学者向けの説明、英語は本物と同じ文面（`tests/messages-en.test.js`）
+4. 確認を流し、すべて通す：`npm test`・`npm run coverage:check`・エンジンか言語プロファイルを変えたら `npm run test:dom`・テストを変えたら `npm run mutation:check`。
+   `test:dom` の違いが、今回の項目で意図したもの以外にあれば、直す。直せなければ人に返す
+5. 済んだら：docs/progress.md の**今回の項目のチェックボックスだけ**を `[x]` にする（ほかの行・試した回数は変えない）。引継ぎの「0. 最新」を今の状態にする。
+   自分が変えたファイルを名指しで `git add` し、コミットする（メッセージの終わりに `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`）
+6. 済まなければ：コミットせずに変更を戻し（`git checkout -- <ファイル>`・作ったファイルを消す）、作業ツリーをきれいにしてから、なぜ済まないかを引継ぎに書いて終わる
+7. **人に返す**（docs/loops/inbox.md に、日付・項目・理由・人に決めてほしいことを書き、引継ぎにも書いて終わる。コミットはしない）：
+   ADR が要る設計の判断が出た／共有の土台（JSVisualizer の作業ブランチ・JSInterpreter の共通コア）や台帳を変える必要がある／ハーネス・ループの仕組みを変える必要がある／
+   本物の Go の振る舞いが ADR と食い違う
+8. しないこと（hook が止める）：push・タグ・`gh`、このリポジトリの外への書き込み、`.claude/`・`.github/`・`.harness/`・ループと確認のスクリプト・`tests/harness.test.js`・`tests/loop.test.js` の変更。
+   hook に止められたら、言われた理由に従う。同じ理由で 2 回止められると、スクリプトが人に返す
+9. 1 回で 1 項目だけ。ほかの項目に手を付けない。今回の項目に要らない直しは引継ぎに書くだけにする

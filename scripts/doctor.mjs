@@ -64,9 +64,9 @@ try {
 } catch { /* 入っていない */ }
 check('Playwright の Chromium（画面のテスト・撮影）', chromiumOk, 'npx playwright install chromium');
 
-// ハーネス（6 つの hook。docs/harness/README.md）
+// ハーネス（7 つの hook。docs/harness/README.md。loop-guard.py は段階 L で足した）
 check('hooks の設定（.claude/settings.json）', existsSync(join(ROOT, '.claude/settings.json')));
-for (const h of ['protect-production.py', 'command-guard.py', 'commit-gate.py', 'cross-repo-ledger.py', 'handoff-gate.py', 'handoff-show.py']) {
+for (const h of ['protect-production.py', 'command-guard.py', 'commit-gate.py', 'cross-repo-ledger.py', 'handoff-gate.py', 'handoff-show.py', 'loop-guard.py']) {
   check(`  hook ${h}`, existsSync(join(ROOT, '.claude/hooks', h)));
 }
 

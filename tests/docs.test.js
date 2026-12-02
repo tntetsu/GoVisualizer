@@ -67,8 +67,8 @@ test('CLAUDE.md・docs/ の文書が指す、このリポジトリのファイ�
     ...ls('docs').filter(f => /^phase\d+-report\.md$/.test(f)).map(f => `docs/${f}`)];
   // 作るまでの予定のもの（作ったら、ここから外す。docs/development-plan.md の写す予定の表）
   const planned = new Set(['scripts/build.mjs', 'scripts/run.mjs', 'scripts/capture-dom.mjs', 'scripts/capture-spike.mjs', 'scripts/check-siblings.mjs',
-    'scripts/shot.mjs', 'scripts/loop.mjs', 'tests/adr-examples.test.js', 'tests/messages-en.test.js', 'tests/precedence.test.js',
-    'tests/eval-order.test.js', 'tests/manual.test.js', 'docs/loops', 'docs/progress.md']);
+    'scripts/shot.mjs', 'tests/adr-examples.test.js', 'tests/messages-en.test.js', 'tests/precedence.test.js',
+    'tests/eval-order.test.js', 'tests/manual.test.js']);
   // エンジン（src/）は Phase 0 で作る。src/ ができたら、この行を消す
   const engineLater = (p) => p.startsWith('src/') && !existsSync(join(ROOT, 'src'));
   const missing = [];

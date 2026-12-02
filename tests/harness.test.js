@@ -465,12 +465,12 @@ test('Cpp-HAR-028 の追記：push の実行が、公開の手動の実行を取
   assert.match(group, /github\.event_name/);
 });
 
-// 段階 S の終わりの条件（docs/start-plan.md 2 節）：6 つの hook が、置かれて、設定に正しい出来事で登録されている
-test('段階 S：6 つの hook がすべて、設定の決まった出来事（PreToolUse・Stop・SessionStart）に登録され、ファイルがある', () => {
+// 段階 S の終わりの条件（docs/start-plan.md 2 節）：hook が、置かれて、設定に正しい出来事で登録されている（段階 L で loop-guard.py を足して 7 つ）
+test('段階 S・L：7 つの hook がすべて、設定の決まった出来事（PreToolUse・Stop・SessionStart）に登録され、ファイルがある', () => {
   const s = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8'));
   const on = (event) => (s.hooks[event] ?? []).flatMap(e => e.hooks.map(h => h.command));
   const expected = {
-    PreToolUse: ['protect-production.py', 'command-guard.py', 'commit-gate.py'],
+    PreToolUse: ['loop-guard.py', 'protect-production.py', 'command-guard.py', 'commit-gate.py'],
     Stop: ['handoff-gate.py'],
     SessionStart: ['cross-repo-ledger.py', 'handoff-show.py'],
   };
