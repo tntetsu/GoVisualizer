@@ -95,3 +95,9 @@ test('まだ対応していない構文は、そう説明する（ゴルーチ�
   assert.match(msg('switch v := x.(type) {\n\t}'), /型 switch.*まだ対応していません/);
   assert.throws(() => parse('package main\n\nfunc Map[T any](x T) T { return x }\n\nfunc main() {}\n'), /型パラメータ/);
 });
+
+test('import の別名は名前を覚える。. の import はまだ対応していない', () => {
+  const ast = parse('package main\n\nimport (\n\t"fmt"\n\tstr "strings"\n\t_ "os"\n)\n\nfunc main() {}\n');
+  assert.deepEqual(ast.imports.map(i => [i.path, i.alias]), [['fmt', undefined], ['strings', 'str'], ['os', '_']]);
+  assert.throws(() => parse('package main\n\nimport . "strings"\n\nfunc main() {}\n'), /import の \. .*まだ対応していません/);
+});

@@ -145,9 +145,12 @@ class Checker {
         this.report(new GoUnsupportedError(`パッケージ "${spec.path}"`, spec.loc, `package "${spec.path}"`));
         continue;
       }
-      const name = spec.path.split('/').pop();
+      const name = spec.alias ?? spec.path.split('/').pop();
+      if (name === '_') continue;   // import _ "strings"：名前を付けない（使わなくてもエラーにしない）
       if (this.imports.has(name)) {
-        this.report(this.error(`"${spec.path}" を 2 回 import しています`, spec, `${name} redeclared in this block`));
+        this.report(spec.alias
+          ? this.error(`名前 ${name} は、ほかの import ですでに使っています（別名を変えます）`, spec, `${name} redeclared in this block`)
+          : this.error(`"${spec.path}" を 2 回 import しています`, spec, `${name} redeclared in this block`));
         continue;
       }
       this.imports.set(name, { kind: 'pkg', name, path: spec.path, used: false, node: spec });
@@ -175,7 +178,13 @@ class Checker {
     }
     // 使っていない import
     for (const imp of this.imports.values()) {
-      if (!imp.used) this.report(this.error(`import した "${imp.path}" を使っていません（使わないパッケージは import しません）`, imp.node, `"${imp.path}" imported and not used`));
+      if (imp.used) continue;
+      // 別名を付けたとき（パッケージの名前と違う名前）は、本物は別名も文面に入れる
+      if (imp.name !== imp.path.split('/').pop()) {
+        this.report(this.error(`import した "${imp.path}"（別名 ${imp.name}）を使っていません（使わないパッケージは import しません）`, imp.node, `"${imp.path}" imported as ${imp.name} and not used`));
+      } else {
+        this.report(this.error(`import した "${imp.path}" を使っていません（使わないパッケージは import しません）`, imp.node, `"${imp.path}" imported and not used`));
+      }
     }
     const main = this.pkg.names.get('main');
     if (!main || main.kind !== 'func') {
@@ -1011,7 +1020,12 @@ class Checker {
   ident(n, env, opts) {
     if (n.name === '_') throw this.error('_ は値として使えません', n, 'cannot use _ as value or type');
     const e = env.lookup(n.name) ?? (this.imports.get(n.name) ?? null);
-    if (!e) throw this.error(`${n.name} が見つかりません（宣言していない名前です）`, n, `undefined: ${n.name}`);
+    if (!e) {
+      // パッケージを別名で import したのに、もとの名前で書いた（import str "strings" で strings.ToUpper）
+      const alias = [...this.imports.values()].find(i => i.path.split('/').pop() === n.name);
+      if (alias) throw this.error(`${n.name} が見つかりません（"${alias.path}" は別名 ${alias.name} で import しています。${alias.name}.… と書きます）`, n, `undefined: ${n.name}`);
+      throw this.error(`${n.name} が見つかりません（宣言していない名前です）`, n, `undefined: ${n.name}`);
+    }
     n.ref = e;
     switch (e.kind) {
       case 'var':

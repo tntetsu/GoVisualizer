@@ -2,9 +2,17 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の最初の起動（`--items 3`）が走っている。P2-001・P2-002 は済み）
+## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の最初の起動（`--items 3`）が走っている。P2-001〜003 は済み）
 
 ### 今の状態
+
+- **ループ**：P2-003（import の別名 `import str "strings"`）は済み。構文（`parse.js`）は ImportSpec に `alias` を持たせ、検査（`check.js` の run）は別名の名前で登録する。
+  `_` は登録しない（使わなくてもエラーにしない）。`.` の import は「まだ対応していない」（parse.js）。使わない別名は本物と同じ `"strings" imported as str and not used`
+  （別名がパッケージの名前と同じなら従来の文面）。別名でもとの名前を書いたとき（`strings.ToUpper`）は `undefined: strings` に「別名 str で import しています」の説明を付けた。
+  例 `tests/cases/34_import_alias.go`・`tests/compile-errors/106〜108_import_alias_*.go`・`tests/parse.test.js` に 1 件。npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った
+  - 見つけたこと（直していない）：パッケージを値として使ったとき（`fmt.Println(fmt)`）の英語の文面が、本物（go1.27）は `use of package fmt not in selector`、
+    エンジンは `use of package fmt without selector`（`check.js` の single）。後の項目か人とのセッションで直す
+  - 見つけたこと（直していない）：同じ文で別のエラーがあると、その文の中の別名を「使っていない」と数える（本物は数えない。エラーのあとの立ち直り方。報告書 3 節の課題と同じ）
 
 - **ループ**：P2-002（メソッドの値 `f := c.Inc`）は済み。検査（`check.js` の selector）は呼ばずに使うメソッドに `methodValue` の印を付け、評価器（`interpreter.js` の
   methodValue・boundMethod）は、値のレシーバをその時点で写し（呼ぶたびにさらに写す）、ポインタのレシーバはポインタを覚える関数の値を作る。インターフェースはその時点の動的な型で選ぶ

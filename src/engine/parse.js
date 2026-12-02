@@ -115,9 +115,10 @@ class Converter {
             const kids = this.kids(spec);
             const str = kids.find(k => k.name === 'String');
             const alias = kids.find(k => k.name === 'DefName');
-            if (alias) throw this.unsupported('import の別名', spec, 'import aliases');
+            // 別名（import str "strings"）。_ は名前を付けない（使わなくてよい）。. （名前を付けずに取り込む）は扱わない
+            if (this.all(spec).some(k => k.name === '.')) throw this.unsupported('import の . （名前を付けずに取り込む）', spec, 'dot imports');
             const path = unquote(this.text(str)).bytes;
-            imports.push(this.node('ImportSpec', spec.from, spec.to, { path }));
+            imports.push(this.node('ImportSpec', spec.from, spec.to, alias ? { path, alias: this.text(alias) } : { path }));
           }
           break;
         case 'FunctionDecl': body.push(this.funcDecl(c)); break;
