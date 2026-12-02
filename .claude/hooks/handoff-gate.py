@@ -11,6 +11,8 @@ handoff-gate.py — 応答を終える所（Stop）で、引継ぎ（docs/handof
 - 作業中のファイル（git status に出るもの。引継ぎ自身・.harness/ を除く）のどれかが、引継ぎより新しい
 
 止めたあと、もう一度止めることはしない（stop_hook_active。同じ所で回り続けないように）。
+ループ（scripts/loop.mjs）の実行中は、人のセッションでは止めない（HAR-008）。いま引継ぎを書くと作業ツリーが汚れ、
+ループがその回を「人に返す」にする。実行中の印は .loop/running（ループのプロセス番号）。ループのセッション（GOVIS_LOOP=1）は今までどおり止める。
 git のリポジトリでなければ、何もしない。
 """
 import json
@@ -20,6 +22,25 @@ import sys
 
 HANDOFF = "docs/handoff.md"
 IGNORED_PREFIXES = (".harness/",)
+LOOP_MARK = ".loop/running"
+
+
+def loop_running(root):
+    """人のセッションから見て、ループが実行中か（印のプロセスが生きているか。古い印は数えない）"""
+    if os.environ.get("GOVIS_LOOP") == "1":
+        return False
+    try:
+        with open(os.path.join(root, LOOP_MARK)) as f:
+            pid = int(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def git(root, *args):
@@ -80,6 +101,8 @@ def main():
     if data.get("stop_hook_active"):
         return 0
     root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    if loop_running(root):
+        return 0
     reason = stale_reason(root)
     if not reason:
         return 0

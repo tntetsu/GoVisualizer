@@ -11,7 +11,7 @@
  * テスト用（tests/loop.test.js）：GOVIS_LOOP_ROOT（対象のリポジトリ）・GOVIS_LOOP_CLAUDE（claude の代わりのコマンド）
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export const MAX_ATTEMPTS = 3;
@@ -69,8 +69,9 @@ export function parseStream(text) {
       } catch { /* JSON でない出力の hook は数えない */ }
     }
     if (ev.type === 'result') {
-      out.cost = ev.total_cost_usd ?? null;
-      out.durationMs = ev.duration_ms ?? null;
+      // Stop の hook に止められて続けると、result が 2 回以上出る。費用は通算、時間は区切りごと（0003 で 14 秒と記録した。HAR-008）
+      out.cost = ev.total_cost_usd ?? out.cost;
+      if (ev.duration_ms != null) out.durationMs = (out.durationMs ?? 0) + ev.duration_ms;
       out.subtype = ev.subtype ?? null;
       out.isError = ev.is_error ?? null;
       // API が断った（claude の版が古い・認証・混雑など）。作業の中身ではなく環境の問題（HAR-006）
@@ -118,12 +119,13 @@ function runClaude(prompt, { budget, model, timeoutMs, log, env = {} }) {
   return new Promise((res) => {
     const p = spawn(CLAUDE, args, { cwd: ROOT, env: { ...process.env, GOVIS_LOOP: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '', timedOut = false;
-    p.stdout.on('data', d => { out += d; });
+    // 受け取るたびに書き足す。回の途中でも tail -f .loop/NNNN.jsonl で様子が見える（HAR-008）
+    if (log) writeFileSync(log, '');
+    p.stdout.on('data', d => { out += d; if (log) appendFileSync(log, d); });
     p.stderr.on('data', d => { err += d; });
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, Math.max(1000, timeoutMs));
     p.on('close', (code) => {
       clearTimeout(timer);
-      if (log) writeFileSync(log, out);
       res({ code, timedOut, stderr: err, ...parseStream(out) });
     });
   });
@@ -193,6 +195,11 @@ async function main() {
   }
   const started = Date.now();
   mkdirSync(P.logs, { recursive: true });
+  // 実行中の印。人のセッションの引継ぎの hook は、これがある間は引継ぎを書かせない（書くと作業ツリーが汚れる。HAR-008）
+  const mark = join(P.logs, 'running');
+  writeFileSync(mark, `${process.pid}\n`);
+  process.on('exit', () => rmSync(mark, { force: true }));
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
   const why = await preflight(o);
   if (why) {
     console.log(`✗ 起動しない：${why}`);

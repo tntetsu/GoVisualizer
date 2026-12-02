@@ -75,7 +75,8 @@ node scripts/loop.mjs --dry-run       # 選ぶ項目と、起動の前の確か�
 ## 6. 監査（L5）
 
 - **各回の記録** `docs/loops/runs/NNNN.md`（スクリプトが書いてコミットする）：取った項目・結果（済み／済まない／人に返す）・その回のコミット・変えたファイル・確認の印・hook が止めた回数と理由・費用・時間
-- **生のログ** `.loop/NNNN.jsonl`（`claude -p --output-format stream-json --include-hook-events`。版管理の外）
+- **生のログ** `.loop/NNNN.jsonl`（`claude -p --output-format stream-json --include-hook-events`。版管理の外）。受け取るたびに書き足すので、回の途中でも `tail -f .loop/NNNN.jsonl` で様子が見える（HAR-008）
+- **実行中の印** `.loop/running`（ループのプロセス番号。終われば消える）。ループの実行中は、人のセッションはこのリポジトリのファイルに触らない（触ると、その回を「人に返す」になる）。引継ぎの hook はこの印がある間、人のセッションに引継ぎを書かせない（HAR-008）
 - 田中さんは、push の前に `git log`・`inbox.md`・各回の記録を見る
 
 ## 7. 許すこと・許さないこと

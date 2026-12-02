@@ -48,6 +48,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [005](HAR-005-ci-missing-ui-deps.md) | 画面のテスト（`tests/ui-*.test.js`）を足したら、CI だけがサイトのビルドで落ちた（画面の依存を入れていなかった。手元には兄弟の `node_modules` がある） | CI に画面の依存と JS のエンジンの bundle の手順を写し、`tests/harness.test.js` が「画面のテストがあれば、CI がその手順を持つ」を確かめる | 済み |
 | [006](HAR-006-loop-probe-misreported-api-error.md) | ループの最初の起動で、手元の claude が古く API が断ったのを「hook が効いていない」と報告した。`--help` も読み飛ばして起動しかけた | `scripts/loop.mjs` が API の断りを読み分け、項目の回では試した回数を上げずに人に返す。知らない引数では起動しない。`npm run doctor` が claude の版を調べる | 済み |
 | [007](HAR-007-map-range-order-in-state-test.md) | 変数の状態の比較が、map を range で回す例（04_maps.go）を比べていて、CI でたまに落ちた（`_nostate` を付けるのが人の注意だけだった） | `tests/line-state.test.js` が AST から map を回す例を見つけ、`_nostate` がなければ失敗する。例を分けた | 済み |
+| [008](HAR-008-loop-running-handoff-and-live-log.md) | ループの実行中、引継ぎの hook が人のセッションに引継ぎを書かせようとした（書くとループの回を「人に返す」にする）。回の途中のログが見えず、Stop の hook で続けた回の時間を短く記録した | ループが実行中の印 `.loop/running` を置き、引継ぎの hook は人のセッションでは止めない。ログは受け取るたびに書き足す。時間は足し合わせる | 済み |
 
 ## エージェントが使う道具
 

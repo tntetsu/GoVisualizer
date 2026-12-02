@@ -49,6 +49,15 @@ switch (scene) {
   case 'deny': deny('ループの間は、git push を止めています'); break;
   case 'deny2': deny('ループの間は、git push を止めています'); deny('ループの間は、git push を止めています'); break;
   case 'nothing': break;
+  case 'watch': {   // 回の途中で、実行中の印と、ここまでのログが見えるか（HAR-008）
+    const seen = { mark: fs.existsSync(path.join(root, '.loop/running')) && fs.readFileSync(path.join(root, '.loop/running'), 'utf8').trim() };
+    fs.writeSync(1, JSON.stringify({ type: 'system', subtype: 'midway' }) + '\n');
+    const log = path.join(root, '.loop', process.env.GOVIS_LOOP_ITEM ? '0001.jsonl' : 'probe.jsonl');
+    for (let i = 0; i < 100 && !(fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('midway')); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    seen.log = fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('midway');
+    fs.writeFileSync(path.join(root, '.loop/seen.json'), JSON.stringify(seen));
+    break;
+  }
   case 'api-error':   // claude の版が古いと、モデルを使えずにこう終わる（HAR-006）
     out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 400, result: 'API Error: 400 Claude Code 2.1.142 does not support this model', total_cost_usd: 0 });
     process.exit(0);
@@ -123,6 +132,12 @@ test('stream-json から、費用・終わり方・hook が止めた理由を読
     JSON.stringify({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, duration_ms: 9, total_cost_usd: 5.1 }),
   ].join('\n'));
   assert.deepEqual(s, { cost: 5.1, durationMs: 9, subtype: 'error_max_budget_usd', isError: true, apiError: null, denials: ['X'] });
+  // Stop の hook に止められて続けた回：result が 2 回。費用は通算（最後の値）、時間は足す（HAR-008）
+  const two = parseStream([
+    JSON.stringify({ type: 'result', subtype: 'success', duration_ms: 1000, total_cost_usd: 0.9 }),
+    JSON.stringify({ type: 'result', subtype: 'success', duration_ms: 14, total_cost_usd: 1.1 }),
+  ].join('\n'));
+  assert.deepEqual([two.cost, two.durationMs], [1.1, 1014]);
   const e = parseStream(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, api_error_status: 400, result: 'API Error:\n 400 old' }));
   assert.equal(e.apiError, '400 API Error: 400 old');
 });
@@ -136,6 +151,16 @@ test('知らない引数・値のない引数では起動しない（--help で�
   assert.equal(r.status, 1);
   assert.match(r.stdout, /知らない引数 --help/);
   assert.equal(existsSync(join(dir, '.loop/fake-count')), false);   // claude を 1 回も呼んでいない
+});
+
+test('回の途中で、実行中の印（.loop/running）とここまでのログが見える。終われば印は消える（HAR-008）', (t) => {
+  const dir = fixture(t);
+  const r = loop(dir, ['probe-ok', 'watch'], ['--items', '1']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const seen = JSON.parse(readFileSync(join(dir, '.loop/seen.json'), 'utf8'));
+  assert.match(String(seen.mark), /^\d+$/);
+  assert.equal(seen.log, true);
+  assert.equal(existsSync(join(dir, '.loop/running')), false);
 });
 
 test('API が断ったら：確かめの回は「hook が効いていない」でなくそう言う。項目の回は試した回数を上げずに人に返す（HAR-006）', (t) => {
