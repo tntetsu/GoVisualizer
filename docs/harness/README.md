@@ -15,7 +15,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|---|
 | JSInterpreter・JSVisualizer・BhvVisualizer（運用中）の main を書き換えない | PreToolUse の hook [`.claude/hooks/protect-production.py`](../../.claude/hooks/protect-production.py)（Cpp-HAR-007・026） | `tests/harness.test.js` |
 | push・タグの push・公開・リポジトリの作成と設定につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask` と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
-| `pkill -f`・`killall`・`pgrep -f` の結果をそのまま `kill` に渡す形を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005・HAR-003） | `tests/harness.test.js` |
+| `pkill -f`・`killall`・`pgrep -f` の結果をそのまま `kill` に渡す形・`while`／`until` の条件の `pgrep -f` を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005・HAR-003・HAR-009。Bash と Monitor） | `tests/harness.test.js` |
 | 共有のリポジトリ（agentic-coding-notes・作業ブランチの worktree）で、ほかのセッションの未コミットの変更を自分のコミットに入れない | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（Cpp-HAR-029、台帳 XR-013） | `tests/harness.test.js` |
 | 共有のリポジトリで、ほかのセッションのまだ push していないコミットを push しない | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（Cpp-HAR-032。GoVisualizer も 12-01 に同じ失敗をした） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
@@ -49,6 +49,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [006](HAR-006-loop-probe-misreported-api-error.md) | ループの最初の起動で、手元の claude が古く API が断ったのを「hook が効いていない」と報告した。`--help` も読み飛ばして起動しかけた | `scripts/loop.mjs` が API の断りを読み分け、項目の回では試した回数を上げずに人に返す。知らない引数では起動しない。`npm run doctor` が claude の版を調べる | 済み |
 | [007](HAR-007-map-range-order-in-state-test.md) | 変数の状態の比較が、map を range で回す例（04_maps.go）を比べていて、CI でたまに落ちた（`_nostate` を付けるのが人の注意だけだった） | `tests/line-state.test.js` が AST から map を回す例を見つけ、`_nostate` がなければ失敗する。例を分けた | 済み |
 | [008](HAR-008-loop-running-handoff-and-live-log.md) | ループの実行中、引継ぎの hook が人のセッションに引継ぎを書かせようとした（書くとループの回を「人に返す」にする）。回の途中のログが見えず、Stop の hook で続けた回の時間を短く記録した | ループが実行中の印 `.loop/running` を置き、引継ぎの hook は人のセッションでは止めない。ログは受け取るたびに書き足す。時間は足し合わせる | 済み |
+| [009](HAR-009-pgrep-wait-self-match.md) | 確認の終わりを待つ見張り（`while pgrep -f …`）が自分に当たって抜けず、ループの回が 9〜18 分むだに待った。わざと壊す確認は 1 つずつ順に流して 11 分以上かかっていた | hook `command-guard.py` が待ちの条件の `pgrep -f` を止める（Monitor にも）。1 回分の指示に待ち方を書く。わざと壊す確認を 4 つ並べて流す | 済み |
 
 ## エージェントが使う道具
 

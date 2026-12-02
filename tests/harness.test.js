@@ -110,6 +110,30 @@ test('共有のリポジトリの push は、ほかのコマンドとつなげ�
   assert.equal(bash(h, 'git push 2>&1 | tail -1'), 'ask');
 });
 
+test('HAR-009：while・until の条件の pgrep -f は止める（待っているシェル自身に当たって抜けない）。Monitor にも効く', () => {
+  const h = 'command-guard.py';
+  // ループの回が実際に書いたもの（0005・0007）と、人のセッションが書いたもの
+  for (const c of [
+    'while pgrep -f mutation-check.mjs >/dev/null; do sleep 5; done; tail -8 /tmp/x.output',
+    'until [ -s /tmp/x.output ] && ! pgrep -f mutation-check >/dev/null; do sleep 5; done; tail -15 /tmp/x.output',
+    'cd /x && until ! pgrep -f "mutation-check.mjs|coverage-check.mjs" >/dev/null; do sleep 15; done; cat /tmp/o',
+    'while pgrep -af node\ndo sleep 1; done',
+  ]) {
+    assert.equal(bash(h, c), 'deny', c);
+    assert.equal(run(h, 'Monitor', { command: c }), 'deny', c);
+  }
+  for (const c of [
+    "while pgrep -f '[m]utation-check' >/dev/null; do sleep 5; done",   // [ ] で自分に当たらない
+    'while pgrep -x node >/dev/null; do sleep 5; done',                  // 名前だけで探す
+    'until grep -q "印を書いた" /tmp/x.output; do sleep 5; done',
+    'pgrep -fa mutation-check',                                          // 待ちでない
+    "cat > a.sh <<'EOF'\nwhile pgrep -f x; do sleep 1; done\nEOF",       // heredoc の中
+  ]) assert.equal(bash(h, c), null, c);
+  const s = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8'));
+  const m = s.hooks.PreToolUse.find(e => e.hooks.some(x => x.command.includes('command-guard.py'))).matcher;
+  assert.ok(m.split('|').includes('Monitor'), m);
+});
+
 test('pkill -f・killall は止める（自分のシェルにも当たる。Cpp-HAR-005）', () => {
   const h = 'command-guard.py';
   assert.equal(bash(h, 'pkill -f "capture-js-dom.mjs /x"'), 'deny');

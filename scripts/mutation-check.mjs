@@ -12,9 +12,9 @@
  * 段階 S では、ハーネス（hooks・CI・文書のテスト）の壊し方だけ。Phase 0 でエンジンの壊し方を足した（優先順位・幅・定数・
  * 容量・ループの変数・`@lezer/go` の回避・本物との比べ方）。
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { hashOf, writeStamp } from './harness-stamp.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { overlayFiles } from './lib/worktree-overlay.mjs';
@@ -71,6 +71,10 @@ const MUTATIONS = [
     from: "    if loop_running(root):\n        return 0\n", to: "", test: 'tests/harness.test.js' },
   { name: "hook：ループの古い印（プロセスがない）でも止めない（HAR-008）", file: '.claude/hooks/handoff-gate.py',
     from: "    except ProcessLookupError:\n        return False", to: "    except ProcessLookupError:\n        return True", test: 'tests/harness.test.js' },
+  { name: "hook：while・until の条件の pgrep -f を止めない（HAR-009）", file: '.claude/hooks/command-guard.py',
+    from: "    if pgrep_full_in_wait(command):\n", to: "    if False:\n", test: 'tests/harness.test.js' },
+  { name: "hook：[ ] で自分に当たらない pgrep -f の待ちまで止める（HAR-009）", file: '.claude/hooks/command-guard.py',
+    from: '            if "[" not in p.group(2):', to: '            if True:', test: 'tests/harness.test.js' },
   { name: "状態の比較：map を range で回す例を見逃す（HAR-007）", file: 'tests/line-state.test.js',
     from: "  if (node.rangeKind === 'map') return true;", to: "  if (false) return true;", test: 'tests/line-state.test.js' },
   { name: "ループ：時間の上限で止まらない", file: 'scripts/loop.mjs',
@@ -187,57 +191,78 @@ const MUTATIONS = [
 export { MUTATIONS };
 if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main();
 
-function main() {
+async function main() {
   const only = process.argv.slice(2);
   const hashAtStart = hashOf('mutation');   // 確かめるソース（途中で変わったら印を書かない。HAR-004）
   const targets = MUTATIONS.filter(m => !only.length || only.some(o => m.name.includes(o)));
+  // 並べる数（HAR-009）：作業ツリーを 1 つずつ作り、それぞれで 1 通りずつ流す。1 つずつ順に流すと 72 通りで 11 分以上かかり、
+  // ループの回の待ちのいちばん長い所だった。画面のテストは空いたポートを探し、本物の結果のキャッシュは作業ツリーごとなので、並べてもぶつからない
+  const jobs = Math.max(1, Math.min(Number(process.env.GOVIS_MUTATION_JOBS) || Math.min(4, cpus().length), targets.length));
 
   // 一時的な作業ツリー：HEAD に、今の作業中の変更（追跡中・未追跡）を重ねる
-  const dir = mkdtempSync(join(tmpdir(), 'gov-mutation-'));
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
-  git('worktree', 'add', '--detach', dir, 'HEAD');
-  process.on('exit', () => { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } });
   const overlay = overlayFiles(ROOT);
-  for (const f of overlay.copy) {
-    mkdirSync(dirname(join(dir, f)), { recursive: true });
-    cpSync(join(ROOT, f), join(dir, f));
+  const dirs = [];
+  process.on('exit', () => {
+    for (const p of running) p.kill('SIGKILL');
+    for (const dir of dirs) { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } }
+  });
+  // 止められたときも片付ける（止めた後に一時的な作業ツリーが 4 つ残った。HAR-009）
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
+  const running = new Set();
+  for (let w = 0; w < jobs; w++) {
+    const dir = mkdtempSync(join(tmpdir(), 'gov-mutation-'));
+    git('worktree', 'add', '--detach', dir, 'HEAD');
+    dirs.push(dir);
+    for (const f of overlay.copy) {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      cpSync(join(ROOT, f), join(dir, f));
+    }
+    for (const f of overlay.remove) rmSync(join(dir, f), { force: true });
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+    if (existsSync(join(ROOT, 'tests/.cache'))) cpSync(join(ROOT, 'tests/.cache'), join(dir, 'tests/.cache'), { recursive: true });
   }
-  for (const f of overlay.remove) rmSync(join(dir, f), { force: true });
-  symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
-  if (existsSync(join(ROOT, 'tests/.cache'))) cpSync(join(ROOT, 'tests/.cache'), join(dir, 'tests/.cache'), { recursive: true });
 
   /**
    * テストを流し、通ったか。時間切れは 'timeout'（見つけたことにしない。HAR-002）。
    * node --test は SIGTERM を自分で受け止めるので、忙しいと止まらない（40 分以上止まらなかった）。SIGKILL で止める
    */
-  function passes(test) {
-    const r = spawnSync('node', ['--test', test], { cwd: dir, encoding: 'utf8', timeout: 600_000, killSignal: 'SIGKILL' });
-    if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return 'timeout';
-    return r.status === 0;
+  function passes(dir, test) {
+    return new Promise((res) => {
+      const p = spawn('node', ['--test', test], { cwd: dir, stdio: 'ignore' });
+      running.add(p);
+      const timer = setTimeout(() => p.kill('SIGKILL'), 600_000);
+      p.on('close', (code, signal) => { clearTimeout(timer); running.delete(p); res(signal === 'SIGKILL' ? 'timeout' : code === 0); });
+    });
+  }
+  /** 仕事の列を、作業ツリーの数だけ並べて片付ける（作業ツリーごとに 1 つずつ） */
+  async function pool(items, work) {
+    const queue = [...items];
+    await Promise.all(dirs.map(async (dir) => { while (queue.length) await work(dir, queue.shift()); }));
   }
 
   // 壊す前に、使うテストがすべて通ることを確かめる（もともと失敗していたら、見つけたことにならない）
-  for (const t of new Set(targets.map(m => m.test))) {
-    if (passes(t) !== true) { console.log(`✗ 壊す前から ${t} が失敗している（先に直す）`); process.exit(1); }
-  }
+  const broken = [];
+  await pool([...new Set(targets.map(m => m.test))], async (dir, t) => { if (await passes(dir, t) !== true) broken.push(t); });
+  if (broken.length) { console.log(`✗ 壊す前から ${broken.join('・')} が失敗している（先に直す）`); process.exit(1); }
 
   let missed = 0;
-  for (const m of targets) {
+  await pool(targets, async (dir, m) => {
     const p = join(dir, m.file);
     const orig = m.from === null ? null : readFileSync(p, 'utf8');
     if (orig !== null && orig.split(m.from).length !== 2) {
       console.log(`? ${m.name}：壊す場所が見つからない（${m.file}。ソースが変わったら、ここを直す）`);
       missed++;
-      continue;
+      return;
     }
     writeFileSync(p, orig === null ? m.to : orig.replace(m.from, m.to));
-    const r = passes(m.test);
+    const r = await passes(dir, m.test);
     const caught = r === false;
     if (orig === null) rmSync(p); else writeFileSync(p, orig);
     console.log(`${caught ? '✓' : '✗'} ${m.name}${caught ? '' : r === 'timeout' ? `：${m.test} が 10 分で終わらない（時間切れ。テストの書き方を直す。HAR-002）` : `：${m.test} が見逃した`}`);
     if (!caught) missed++;
-  }
-  console.log(missed ? `\n${targets.length} 通りのうち ${missed} 通りを見逃した（テストを直す）` : `\n${targets.length} 通りすべてを、テストが見つけた`);
+  });
+  console.log(missed ? `\n${targets.length} 通りのうち ${missed} 通りを見逃した（テストを直す）` : `\n${targets.length} 通りすべてを、テストが見つけた（${jobs} つ並べて流した）`);
   // 全部を流して見逃しがなければ、印を書く（テスト・hook を変えたコミットの前に、hook が照らし合わせる）
   if (!missed && !only.length) {
     if (hashOf('mutation') === hashAtStart) {

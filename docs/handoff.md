@@ -2,59 +2,46 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。段階 L は済み。2 回目の起動（`--items 5`、P2-004〜008）を実行中）
+## 0. 最新（2026-12-02。2 回目の起動で P2-004〜007 が済んだ（人に返って 0008 の前で止まった）。待ち時間の直し HAR-009。push していないコミットがある）
 
 ### 今の状態
 
-- 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・Phase 1（ADR-006 のスライスの見せ方。報告書 [phase1-report.md](phase1-report.md)）は済み。ADR-001〜006
+- 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・Phase 1・段階 L は済み（開発計画の表）。ADR-001〜006。Phase 2 はループが進めている（[progress.md](progress.md)）
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
-- **段階 L**：仕様書 [loops/README.md](loops/README.md)・起動スクリプト `scripts/loop.mjs`・ループの hook `.claude/hooks/loop-guard.py`・テスト `tests/loop.test.js`・進捗ファイル [progress.md](progress.md)
-- **最初の起動**（12-02 16:32〜17:23。田中さんが `--items 3` を選んだ。claude を 2.1.334 に更新してもらってから）：hook の確かめの回は通り、3 回とも「済み」、hook が止めたのは 0 回、inbox は空のまま。回数の上限で止まった
-  | 回 | 項目 | 時間 | 費用 | コミット |
-  |---|---|---|---|---|
-  | 0001 | P2-001 `[...]int{…}`（リテラルはもとから動いた。型の位置の `[...]` を本物と同じエラーに） | 16 分 | 0.77 ドル | 9f1777a |
-  | 0002 | P2-002 メソッドの値（値のレシーバは写す・ポインタは覚える。nil のインターフェースはパニック） | 17 分 | 1.42 ドル | ea85e1f |
-  | 0003 | P2-003 import の別名（`_` は登録しない。`.` は未対応のまま） | 18 分 | 1.07 ドル | 9ef6283 |
-  - 各回の記録は `docs/loops/runs/0001〜0003.md`（記録のコミット c63e306・3d24428・114dfe1）。各回のセッションが、確認の印（coverage・test-dom・mutation）をそろえた
-  - ループが見つけた（直していない）：(1) パッケージを値として使う（`fmt.Println(fmt)`）の英語の文面が本物（`use of package fmt not in selector`）と違う（`check.js` の single）。
-    (2) 同じ文に別のエラーがあると、別名を「使っていない」と数える（エラーのあとの立ち直り方。P2-012 と同じ課題）。(3) Delve は関数の値の引数を関数の最初の行で `nil` と読み、
-    状態の比較が食い違う（例では関数を引数に渡さずに書いた）。→ 田中さんの判断で、3 つとも進捗ファイルの P2-013〜015 にしてループに任せた
-- **2 回目の起動の回（ループが書く）**：P2-004 型 switch は済み。AST は新しい型を足さず `SwitchStatement` に `typeSwitch`（binding・expression）を付け、case は `types`（`case nil` は null）。
-  例 `tests/cases/35_type_switch.go`、エラー `tests/compile-errors/109〜117`（使わない v は本物どおり `v declared and not used`。インターフェースでない値・default が 2 つでも case の中を続けて調べる）。
-  見つけた（直していない）：(1) `any` の値と型のない定数の演算（`v + 1`）の英語の文面が本物（`mismatched types any and untyped int`）と違う（`int` と出す）。
-  (2) 値の switch で default が 2 つ・条件が nil のとき、throw するので後の case を調べず、`fmt` を「使っていない」と先に出す（P2-012 と同じ立ち直り方の課題）。
-  (3) 状態の比較で、同じ時点に 2 つの変数が現れると並び順が Delve と違うことがある（`switch y := a; t := y.(type)`。例では init を代入にした）
-  P2-005 メソッドの式は済み。`T.M`・`(*T).M` の検査は `check.js` の `methodExpr`（レシーバを最初の引数に足した関数の型。埋め込みのメソッドも）、
-  実行は `interpreter.js` の `methodExprValue`・`methodExprRecv`（値のレシーバは写す。`(*T).M` に nil を渡すと本物と同じ `value method main.T.M called using nil *T pointer`）。
-  `(*T)` を括弧の中の型として読めるように、`unary` で `*` の型の判定を `single` の前にした。例 `tests/cases/36・37`、エラー `tests/compile-errors/118〜122`。
-  残した（直していない）：インターフェースのメソッドの式（`Stringer.String`）は「まだ対応していません」のまま
-  P2-006 `init` 関数は済み。検査（`check.js` の `declareFunc`）は init を名前に登録しない（呼ぶ・値として使うと本物と同じ `undefined: init`。日本語は「main の前に自動で呼ばれます」）。
-  引数・戻り値があると `func init must have no arguments and no return values`、パッケージの変数・定数・型の名前にすると `cannot declare init - must be func`（`initNotFunc`）。
-  実行（`interpreter.js` の `runProgram`）はパッケージの変数の後、main の前に書いた順に呼ぶ。表示の名前は本物と同じ `init.0`・`init.1`（パニックの `main.init.1()`・Delve の名前とそろう）。
-  例 `tests/cases/38_init.go`（クロージャ・メソッドの init・main の中の変数 init も）・`39_panic_init.go`、エラー `tests/compile-errors/123〜129`
-  P2-007 `sort.Slice`・`sort.SliceStable`・`sort.Sort` は済み。並べ方は本物の Go の sort パッケージの zsortfunc.go（pdqsort・stable）を 1 行ずつ写した `src/engine/gosort.js`。
-  less・Less・Swap を呼ぶ順序と回数が本物と同じ（安定でない並べ方の同じ値の並び・less の中で数えた回数・Delve の状態の比較も一致）。
-  利用者の関数は、`pkgCtx` の `callFunc`・`callIfaceMethod` で入れ子に駆動して呼ぶ（ADR-005 の決定の 4。`prepareCall` から `funcCall`・`ifaceCall` を切り出した）。
-  `sort.Interface` はパッケージの型として `packages.js` に置き（`isType`）、型の位置の `sort.Interface` も読める。スライスでない値は本物と同じ `reflect: call of Swapper on array Value`（runtime error: の付かないパニック。`errorPanic`）。
-  例 `tests/cases/40_sort.go`・`41_panic_sort_swapper.go`・`42_sort_paths.go`（ヒープソート・breakPatterns・逆順などの道を通す）、エラー `tests/compile-errors/130・132〜134`。
-  見つけた（直していない）：(1) 関数リテラルを違う関数の型に渡したときの英語の文面が本物と違う（本物は `func(a, b int) int {…}`・`func(a int, b int) int` と引数の名前つきで書く。こちらは `(func literal)`・`func(int, int) int`）。
-  (2) `strings.Repeat` の負の回数のパニックに `runtime error:` が付く（本物は付かない。`errorPanic` を使えば直る）。(3) `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッドを `sort.Sort` から呼ぶのは未対応
-- **ハーネスの直し**（起動の前後に起きた失敗）
-  - HAR-006（push 済み）：古い claude を API が断ったのを「hook が効いていない」と報告した → 読み分ける・試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる
-  - HAR-007（push 済み）：状態の比較が map を回す順序に頼って CI でたまに落ちた → AST から見つけて `_nostate` を求める。`04_maps.go` を分けた
-  - HAR-008（push 済み）：ループの実行中に、引継ぎの hook が人のセッションに引継ぎを書かせようとした（書くとループの回を「人に返す」にする）・回の途中のログが見えない・
-    Stop の hook で続けた回の時間を最後の区切りだけ記録した（0003 の記録の「claude の報告 14504 ms」は誤り。本当は約 1,061 秒）→ 実行中の印 `.loop/running`・ログを受け取るたびに書き足す・時間を足す。
-    田中さんに「ループが終わったら、ログの書き出しも直して」と頼まれた
+- **ループの起動**（記録は `docs/loops/runs/`、各回の詳しい中身は各回のコミットと記録）
+  | 起動 | 回 | 項目 | 時間 | 費用 | hook が止めた |
+  |---|---|---|---|---|---|
+  | 1 回目（16:32〜17:23） | 0001〜0003 | P2-001 `[...]`・P2-002 メソッドの値・P2-003 import の別名 | 16〜18 分 | 計 3.26 ドル | 0 回 |
+  | 2 回目（17:59〜19:45） | 0004 | P2-004 型 switch（e7ee8af） | 21 分 | 2.02 ドル | 1 回 |
+  | | 0005 | P2-005 メソッドの式（9e5cbab） | 27 分（うち約 9 分は見張りの待ち。HAR-009） | 1.48 ドル | 0 回 |
+  | | 0006 | P2-006 `init`（8f48f13） | 18 分 | 1.11 ドル | 0 回 |
+  | | 0007 | P2-007 `sort`（a06f37f。本物の pdqsort を写し、less を呼ぶ順序も同じ） | 38 分（うち約 6 分は見張りの待ち。人が見張りを止めた） | 2.86 ドル | 1 回 |
+  - 2 回目は「書き換えと `git commit` を 1 つのコマンドにしない」で 0004・0007 に 1 回ずつ止められ、同じ理由の 2 回で人に返った（決まりどおり）。
+    田中さん「0007 が終わったところで止めて」と同じ所で止まった。inbox の項目は、指示を直して「済み」にした
+  - **ループが見つけた（直していない。進捗ファイルにはまだない）**：
+    (1) `any` の値と型のない定数の演算（`v + 1`）の英語の文面が本物（`mismatched types any and untyped int`）と違う。
+    (2) 値の switch で default が 2 つ・条件が nil のとき、後の case を調べず `fmt` を「使っていない」と先に出す（P2-012 と同じ立ち直り方）。
+    (3) 状態の比較で、同じ時点に 2 つの変数が現れると並び順が Delve と違うことがある（`switch y := a; t := y.(type)`）。
+    (4) インターフェースのメソッドの式（`Stringer.String`）は未対応。(5) 関数リテラルを違う関数の型に渡したときの英語の文面が本物と違う（引数の名前つきで書く）。
+    (6) `strings.Repeat` の負の回数のパニックに `runtime error:` が付く（本物は付かない。`errorPanic`）。(7) `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースを `sort.Sort` から呼ぶのは未対応
+  - 1 回目のループが見つけた 3 つは、田中さんの判断で P2-013〜015 にした
+- **ハーネスの直し**
+  - HAR-006・007・008（push 済み）：API の断りの読み分け・map の順序の例・実行中の印 `.loop/running` とログの書き足し
+    （HAR-008 の 0003 の説明は誤りだった：Stop の hook ではなく、バックグラウンドの確認の知らせで続きが始まった。12-02 に直した）
+  - **HAR-009**（コミットはこれから）：確認の終わりを待つ見張り（`while pgrep -f …`）が自分に当たって抜けず、0005 で約 9 分・0007 で約 6 分むだに待った（田中さんが「減らす方法があれば適用して」）。
+    hook `command-guard.py` が待ちの条件の `pgrep -f` を止める（Monitor にも。設定の matcher を `Bash|Monitor`）。prompt.md に待ち方（`run_in_background` で知らせを待つ）と
+    「書き換えと commit は別の呼び出し」を書いた。わざと壊す確認を 4 つ並べて流す（74 通りで 326 秒。前は 72 通りで約 11.5 分）。止められても作業ツリーを片付ける。
+    ループのテストは本物の inbox の書き方の部分だけを使う（「まだ」があると全部落ちた）。coverage・わざと壊す確認 74 通りが通った
+- 07 章（agentic-coding-notes）に 2.5 節を書いた（bd27144、push 済み）。2 回目の起動と HAR-009 はまだ書いていない
 - ループの実行中は、人のセッションはこのリポジトリのファイルに触らない（[loops/README.md](loops/README.md) の 6 節）
 
 ### 次にやること
 
-1. 済み：ループのコミット 6 件と HAR-008 は 6ee119e まで push（田中さんの許可。CI run 46844567132 は成功）。12-02 田中さんの判断で段階 L を「済み」にした（開発計画の表・CLAUDE.md のステータス）。
-   P2-013〜015 を進捗ファイルに足した。このコミットと f8b3533 は push していない
-2. **2 回目の起動**（田中さん「次は 5 項目で起動して」）：`node scripts/loop.mjs --items 5`（P2-004〜008）。実行中はこのリポジトリのファイルに触らない。様子は `tail -f .loop/NNNN.jsonl`。
-   終わったら、各回の記録（`docs/loops/runs/0004〜`）・inbox・費用を田中さんに報告し、push の許可を取る
-3. 07 章（agentic-coding-notes）への書き方（start-plan.md 6 節の 7）：段階 L と最初の起動が済んだので書く時期。別のリポジトリなので、田中さんの許可を取ってから
+1. HAR-009 をコミットする。田中さんに push の許可を取る：f8b3533・04bc8f7（段階 L を済みに・P2-013〜015）、ループの 0004〜0007 のコミット 8 件、HAR-009
+2. 2 回目のループが見つけた 7 つを、進捗ファイルの項目にするかを田中さんに確かめる
+3. 次の起動は P2-008 から（`--items` は田中さんが決める）。1 回分の待ちが減ったかを、各回の記録の時間で見る
+4. 07 章に、2 回目の起動と HAR-009（見張りが自分に当たる・並べて流す）を書き足すかを田中さんに確かめる
 
 ### 利用者とのやり取りで決まっていること
 

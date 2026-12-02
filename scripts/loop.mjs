@@ -69,7 +69,7 @@ export function parseStream(text) {
       } catch { /* JSON でない出力の hook は数えない */ }
     }
     if (ev.type === 'result') {
-      // Stop の hook に止められて続けると、result が 2 回以上出る。費用は通算、時間は区切りごと（0003 で 14 秒と記録した。HAR-008）
+      // バックグラウンドの確認の知らせで続きが始まると、result が 2 回以上出る。費用は通算、時間は区切りごと（0003 で 14 秒と記録した。HAR-008）
       out.cost = ev.total_cost_usd ?? out.cost;
       if (ev.duration_ms != null) out.durationMs = (out.durationMs ?? 0) + ev.duration_ms;
       out.subtype = ev.subtype ?? null;

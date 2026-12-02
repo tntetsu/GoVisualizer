@@ -73,7 +73,8 @@ function fixture(t, { progress, settings, stampsBad = false, inbox = '' } = {}) 
   mkdirSync(join(dir, '.claude'), { recursive: true });
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   writeFileSync(join(dir, 'docs/progress.md'), progress ?? PROGRESS([item('P2-001'), item('P2-002')]));
-  writeFileSync(join(dir, 'docs/loops/inbox.md'), readFileSync(join(ROOT, 'docs/loops/inbox.md'), 'utf8') + inbox);   // 本物の inbox.md（書き方の例つき）から始める
+  // 本物の inbox.md の書き方の部分（例つき）から始める。実際の項目は入れない（「まだ」の項目があると、どのテストも起動しなくなった。HAR-009）
+  writeFileSync(join(dir, 'docs/loops/inbox.md'), readFileSync(join(ROOT, 'docs/loops/inbox.md'), 'utf8').split(/^## \d{4}-\d\d-\d\d /m)[0] + inbox);
   writeFileSync(join(dir, 'docs/loops/prompt.md'), '項目：{{ITEM}}\n');
   writeFileSync(join(dir, '.claude/settings.json'), settings ?? JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'python3 .claude/hooks/loop-guard.py' }] }] } }));
   writeFileSync(join(dir, 'scripts/harness-stamp.mjs'), `process.exit(${stampsBad ? 1 : 0});\n`);
@@ -132,7 +133,7 @@ test('stream-json から、費用・終わり方・hook が止めた理由を読
     JSON.stringify({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, duration_ms: 9, total_cost_usd: 5.1 }),
   ].join('\n'));
   assert.deepEqual(s, { cost: 5.1, durationMs: 9, subtype: 'error_max_budget_usd', isError: true, apiError: null, denials: ['X'] });
-  // Stop の hook に止められて続けた回：result が 2 回。費用は通算（最後の値）、時間は足す（HAR-008）
+  // バックグラウンドの確認の知らせで続けた回：result が 2 回。費用は通算（最後の値）、時間は足す（HAR-008）
   const two = parseStream([
     JSON.stringify({ type: 'result', subtype: 'success', duration_ms: 1000, total_cost_usd: 0.9 }),
     JSON.stringify({ type: 'result', subtype: 'success', duration_ms: 14, total_cost_usd: 1.1 }),

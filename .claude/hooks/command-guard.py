@@ -203,9 +203,21 @@ def pgrep_full_into_kill(command):
     return bool(re.search(full + r"[^|;&\n]*\|\s*xargs\s+(?:-\S+\s+)*kill\b", body))
 
 
+def pgrep_full_in_wait(command):
+    """while・until の条件に pgrep -f を書いた待ち（HAR-009）。pgrep -f はコマンドの文面で探すので、待っている
+    シェル自身（条件に同じ文字列を含む）に当たり、待つ相手が終わっても抜けない。ループの回が 9〜18 分むだに待った。
+    パターンに [ ] を含む書き方（pgrep -f '[m]utation'）は自分に当たらないので通す。heredoc の中は数えない"""
+    body = strip_heredocs(command)
+    for m in re.finditer(r"(?:^|[\s;&|(])(?:while|until)\b(.*?)(?:;|\n)\s*do\b", body, re.S):
+        for p in re.finditer(r"pgrep\s+((?:\S+\s+)*?-[a-zA-Z]*f[a-zA-Z]*\s+(\S+))", m.group(1)):
+            if "[" not in p.group(2):
+                return True
+    return False
+
+
 def main():
     data = json.load(sys.stdin)
-    if data.get("tool_name") != "Bash":
+    if data.get("tool_name") not in ("Bash", "Monitor"):   # Monitor も command をシェルで動かす（HAR-009）
         return
     command = (data.get("tool_input") or {}).get("command", "")
     cwd = data.get("cwd") or os.getcwd()
@@ -220,6 +232,15 @@ def main():
     if pgrep_full_into_kill(command):
         decide("deny", "pgrep -f の結果をそのまま kill に渡すと、このコマンドを動かしているシェル（文面に同じ文字列を含む）"
                        "にも当たります（HAR-003）。先に pgrep -fa で番号を確かめ、別のコマンドで kill <番号> としてください"
+                       "（.claude/hooks/command-guard.py が止めています）。")
+        return
+
+    if pgrep_full_in_wait(command):
+        decide("deny", "while・until の条件に pgrep -f を書くと、待っているシェル自身（文面に同じ文字列を含む）に当たり、"
+                       "待つ相手が終わってもいつまでも抜けません（HAR-009。ループの回が 9〜18 分むだに待った）。"
+                       "長いコマンドは run_in_background で流して終わりの知らせを待ってください（見張りは要りません）。"
+                       "どうしても待つなら、結果のファイルの終わりの行（grep -q '印を書いた' など）で待つか、"
+                       "pgrep -f '[m]utation-check' のようにパターンの 1 文字を [ ] で囲みます"
                        "（.claude/hooks/command-guard.py が止めています）。")
         return
 
