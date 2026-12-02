@@ -11,7 +11,9 @@ import {
   isGoArray, isGoStruct, copyValue, assignInPlace,
 } from './values.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
-import { sprint, sprintln, sprintf } from './fmt.js';
+import { sprint, sprintln, sprintf, quoteString } from './fmt.js';
+import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
+import { GoPanic } from './errors.js';
 import { arrayOf } from './types.js';
 import { noteHeapWrite } from './write-tracking.js';
 
@@ -240,17 +242,31 @@ export function callPackage(name, args, ctx) {
 
     // ── strconv ──
     case 'strconv.Itoa': return String(args[0]);
-    case 'strconv.Atoi': {
-      const s = args[0];
-      if (/^[+-]?\d+$/.test(s)) {
-        const b = BigInt(s);
-        if (b > (1n << 63n) - 1n || b < -(1n << 63n)) {
-          return tuple([b > 0n ? norm((1n << 63n) - 1n) : norm(-(1n << 63n)), newError(`strconv.Atoi: parsing ${JSON.stringify(decodeString(s))}: value out of range`)]);
-        }
-        return tuple([norm(b), null]);
-      }
-      return tuple([0, newError(`strconv.Atoi: parsing ${quoteGo(s)}: invalid syntax`)]);
+    case 'strconv.Atoi': case 'strconv.ParseInt': {
+      const [s, base, bits] = name === 'strconv.Atoi' ? [args[0], 10, 0] : [args[0], Number(args[1]), Number(args[2])];
+      const r = parseInt(s, base, bits);
+      return tuple([norm(r.n), r.why ? numError(name, s, r) : null]);
     }
+    case 'strconv.ParseFloat': {
+      const r = parseFloat(args[0], Number(args[1]));
+      return tuple([r.f, r.why ? numError(name, args[0], r) : null]);
+    }
+    case 'strconv.ParseBool': {
+      const b = parseBool(args[0]);
+      return tuple([b === true, b === null ? numError(name, args[0], { why: 'syntax' }) : null]);
+    }
+    case 'strconv.FormatInt': {
+      const base = Number(args[1]);
+      if (base < 2 || base > 36) {
+        const en = 'strconv: illegal AppendInt/FormatInt base';
+        const p = new GoPanic('custom', `strconv.FormatInt の基数は 2〜36 です（${base} は使えません）`, ctx.loc, `panic: ${en}`);
+        p.value = box(encodeString(en), T.string);
+        throw p;
+      }
+      return BigInt(args[0]).toString(base);
+    }
+    case 'strconv.FormatFloat': return formatFloat(args[0], String.fromCharCode(Number(args[1])), Number(args[2]), Number(args[3]));
+    case 'strconv.Quote': return quoteString(args[0]);
 
     // ── math ──
     case 'math.Sqrt': return Math.sqrt(args[0]);
@@ -354,9 +370,11 @@ function swapElems(s, i, j) {
   }
 }
 
-/** strconv.Quote の簡単なもの（エラーの文面の "abc"） */
-function quoteGo(s) {
-  return JSON.stringify(decodeString(s));
+/** strconv の *NumError の文面（strconv.ParseInt: parsing "12a": invalid syntax） */
+function numError(name, s, r) {
+  const why = r.why === 'syntax' ? 'invalid syntax' : r.why === 'range' ? 'value out of range'
+    : r.why === 'base' ? `invalid base ${r.base}` : `invalid bit size ${r.bits}`;
+  return newError(`${name}: parsing ${quoteString(s)}: ${why}`);
 }
 
 export { runeToString };

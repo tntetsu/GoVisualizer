@@ -60,6 +60,12 @@ export const PACKAGES = {
   strconv: {
     Itoa: { type: f([T.int], [T.string]) },
     Atoi: { type: f([T.string], [T.int, ERROR]) },
+    ParseInt: { type: f([T.string, T.int, T.int], [T.int64, ERROR]) },
+    ParseFloat: { type: f([T.string, T.int], [T.float64, ERROR]) },
+    ParseBool: { type: f([T.string], [T.bool, ERROR]) },
+    FormatInt: { type: f([T.int64, T.int], [T.string]) },
+    FormatFloat: { type: f([T.float64, T.byte, T.int, T.int], [T.string]) },
+    Quote: { type: f([T.string], [T.string]) },
   },
   math: {
     Sqrt: { type: f([T.float64], [T.float64]) },

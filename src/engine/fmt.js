@@ -314,7 +314,10 @@ function quoteChar(r, q) {
   if (esc[r]) return esc[r];
   if (r === q.charCodeAt(0)) return `\\${q}`;
   if (r < 0x20 || r === 0x7f) return `\\x${r.toString(16).padStart(2, '0')}`;
-  if (r >= 0x80 && r < 0xa0) return `\\u${r.toString(16).padStart(4, '0')}`;
+  // 表示できない文字（本物の unicode.IsPrint：文字・記号・数字・句読点と ASCII の空白のほか）は \u・\U で
+  if (r >= 0x80 && !/[\p{L}\p{M}\p{N}\p{P}\p{S}]/u.test(String.fromCodePoint(r))) {
+    return r < 0x10000 ? `\\u${r.toString(16).padStart(4, '0')}` : `\\U${r.toString(16).padStart(8, '0')}`;
+  }
   return runeToString(r);
 }
 
