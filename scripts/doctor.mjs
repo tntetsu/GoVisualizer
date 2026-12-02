@@ -35,6 +35,12 @@ check(`Delve（dlv）${dlvVer ?? '（ない）'}（変数の状態の比較）`,
 check('python3（hooks）', !!sh('python3', ['--version']), 'sudo apt install -y python3');
 const nodeMajor = Number(process.versions.node.split('.')[0]);
 check(`Node.js ${process.versions.node}（22 以上。CI と同じ）`, nodeMajor >= 22, 'Node.js 22 を入れる');
+// ループ（scripts/loop.mjs）が使う claude。古いと既定のモデルを API が断る（HAR-006。2.1.142 で断られた）
+const CLAUDE_MIN = [2, 1, 280];
+const claudeVer = sh('claude', ['--version'])?.match(/^(\d+)\.(\d+)\.(\d+)/);
+const cv = claudeVer ? claudeVer.slice(1).map(Number) : null;
+const claudeOk = !!cv && (cv[0] - CLAUDE_MIN[0] || cv[1] - CLAUDE_MIN[1] || cv[2] - CLAUDE_MIN[2]) >= 0;
+check(`claude ${cv ? cv.join('.') : '（ない）'}（${CLAUDE_MIN.join('.')} 以上。ループの既定のモデル）`, claudeOk, 'claude update');
 
 // 依存（package.json の file: 参照と、兄弟の worktree）
 const claude = readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8');

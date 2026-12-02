@@ -40,6 +40,22 @@ if (hasGo() && hasDlv) {
   }));
 }
 
+/** AST の中に map を range で回す所があるか（型の検査が rangeKind を書く） */
+function rangesOverMap(node, seen = new Set()) {
+  if (!node || typeof node !== 'object' || seen.has(node)) return false;
+  seen.add(node);
+  if (node.rangeKind === 'map') return true;
+  return Object.values(node).some(v => rangesOverMap(v, seen));
+}
+
+// 本物の Go は map を回す順序を毎回ばらばらにする。名前に頼っていたら 04_maps.go が漏れ、CI でたまに落ちた（HAR-007）
+test('map を range で回す例は、名前に _nostate を付けて状態の比較から外す', () => {
+  assert.equal(rangesOverMap(runGo('package main\nfunc main() {\n\tm := map[int]int{1: 1}\n\tfor k := range m {\n\t\t_ = k\n\t}\n}\n').ast), true);
+  assert.equal(rangesOverMap(runGo('package main\nfunc main() {\n\tfor k := range []int{1} {\n\t\t_ = k\n\t}\n}\n').ast), false);
+  const bad = files.filter(f => rangesOverMap(runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 }).ast));
+  assert.deepEqual(bad, [], 'map を range で回している。名前に _nostate を付けるか、その部分を別の例に分ける');
+});
+
 for (const f of files) {
   test(`変数の状態の変化：${f}`, { skip: !hasDlv && 'dlv がない' }, () => {
     const expected = results.get(f);

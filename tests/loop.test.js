@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseProgress, setAttempts, onlyCheckboxChanged, openInbox, parseStream, requiredStamps, denialKey } from '../scripts/loop.mjs';
+import { parseProgress, setAttempts, onlyCheckboxChanged, openInbox, parseStream, requiredStamps, denialKey, parseArgs } from '../scripts/loop.mjs';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
 const LOOP = join(ROOT, 'scripts/loop.mjs');
@@ -49,6 +49,9 @@ switch (scene) {
   case 'deny': deny('ループの間は、git push を止めています'); break;
   case 'deny2': deny('ループの間は、git push を止めています'); deny('ループの間は、git push を止めています'); break;
   case 'nothing': break;
+  case 'api-error':   // claude の版が古いと、モデルを使えずにこう終わる（HAR-006）
+    out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 400, result: 'API Error: 400 Claude Code 2.1.142 does not support this model', total_cost_usd: 0 });
+    process.exit(0);
 }
 out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, total_cost_usd: 0.01 });
 `;
@@ -119,7 +122,34 @@ test('stream-json から、費用・終わり方・hook が止めた理由を読
     JSON.stringify({ type: 'system', subtype: 'hook_response', output: JSON.stringify({ hookSpecificOutput: { permissionDecision: 'ask', permissionDecisionReason: 'Y' } }) }),
     JSON.stringify({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, duration_ms: 9, total_cost_usd: 5.1 }),
   ].join('\n'));
-  assert.deepEqual(s, { cost: 5.1, durationMs: 9, subtype: 'error_max_budget_usd', isError: true, denials: ['X'] });
+  assert.deepEqual(s, { cost: 5.1, durationMs: 9, subtype: 'error_max_budget_usd', isError: true, apiError: null, denials: ['X'] });
+  const e = parseStream(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, api_error_status: 400, result: 'API Error:\n 400 old' }));
+  assert.equal(e.apiError, '400 API Error: 400 old');
+});
+
+test('知らない引数・値のない引数では起動しない（--help で本当に起動しかけた。HAR-006）', (t) => {
+  assert.deepEqual(parseArgs(['--items', '3', '--dry-run']), { items: 3, budget: 5, hours: 2, model: 'claude-opus-5-5', dryRun: true });
+  assert.equal(parseArgs(['--help']).unknown, '--help');
+  assert.match(parseArgs(['--items']).unknown, /値がない/);
+  const dir = fixture(t);
+  const r = loop(dir, ['probe-ok', 'done'], ['--help']);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /知らない引数 --help/);
+  assert.equal(existsSync(join(dir, '.loop/fake-count')), false);   // claude を 1 回も呼んでいない
+});
+
+test('API が断ったら：確かめの回は「hook が効いていない」でなくそう言う。項目の回は試した回数を上げずに人に返す（HAR-006）', (t) => {
+  let r = loop(fixture(t), ['api-error']);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /API が断った（400 .*does not support this model/);
+  assert.doesNotMatch(r.stdout, /hook が効いていない/);
+  r = loop(fixture(t), ['probe-ok', 'api-error', 'done']);
+  assert.equal(r.status, 2);
+  assert.equal(r.items[0].attempts, 0);
+  assert.equal(r.items[0].done, false);
+  assert.match(r.inbox, /項目 P2-001（状態: まだ）[\s\S]*API が断った/);
+  assert.equal(r.runs.length, 1);
+  assert.equal(r.tree, '');
 });
 
 // ── 起動の前の確かめ（start-plan.md 4 節の 1） ──

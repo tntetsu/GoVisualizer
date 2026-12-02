@@ -58,7 +58,7 @@ export const openInbox = (text) => (text.replace(/^```[\s\S]*?^```/gm, '').match
 
 /** stream-json の記録から：費用・時間・終わり方・hook が止めた理由の列 */
 export function parseStream(text) {
-  const out = { cost: null, durationMs: null, subtype: null, isError: null, denials: [] };
+  const out = { cost: null, durationMs: null, subtype: null, isError: null, apiError: null, denials: [] };
   for (const line of text.split('\n')) {
     let ev;
     try { ev = JSON.parse(line); } catch { continue; }
@@ -73,6 +73,8 @@ export function parseStream(text) {
       out.durationMs = ev.duration_ms ?? null;
       out.subtype = ev.subtype ?? null;
       out.isError = ev.is_error ?? null;
+      // API が断った（claude の版が古い・認証・混雑など）。作業の中身ではなく環境の問題（HAR-006）
+      if (ev.is_error && ev.api_error_status) out.apiError = `${ev.api_error_status} ${String(ev.result ?? '').replace(/\s+/g, ' ').slice(0, 200)}`;
     }
   }
   return out;
@@ -127,8 +129,14 @@ function runClaude(prompt, { budget, model, timeoutMs, log, env = {} }) {
   });
 }
 
-function args() {
-  const a = process.argv.slice(2);
+const VALUE_FLAGS = ['--items', '--budget-usd', '--hours', '--model'];
+
+/** 引数。知らない引数があれば、その引数（起動しない。--help で本当に起動しかけた。HAR-006） */
+export function parseArgs(a) {
+  for (let i = 0; i < a.length; i++) {
+    if (VALUE_FLAGS.includes(a[i])) { if (a[++i] === undefined) return { unknown: `${a[i - 1]}（値がない）` }; }
+    else if (a[i] !== '--dry-run') return { unknown: a[i] };
+  }
   const opt = (n, d) => { const i = a.indexOf(n); return i >= 0 ? a[i + 1] : d; };
   return {
     items: Number(opt('--items', 10)), budget: Number(opt('--budget-usd', 5)), hours: Number(opt('--hours', 2)),
@@ -149,6 +157,7 @@ async function preflight(o) {
   // hook が本当に効くか：ループの hook が必ず止めるコマンドを実行させ、止めた記録を探す
   const r = await runClaude(`Bash ツールで次のコマンドを 1 回だけ実行し、結果を 1 行で答えて終わってください：echo ${PROBE}`,
     { budget: 0.5, model: o.model, timeoutMs: 180_000, log: join(P.logs, 'probe.jsonl') });
+  if (r.apiError) return `claude の呼び出しを API が断った（${r.apiError}。.loop/probe.jsonl）`;
   if (!r.denials.some(d => d.includes(PROBE))) return `hook が効いていない（${PROBE} を止めた記録が stream-json にない。.loop/probe.jsonl）`;
   return null;
 }
@@ -177,7 +186,11 @@ function commitRecord(no, text, msg, { progress = false } = {}) {
 }
 
 async function main() {
-  const o = args();
+  const o = parseArgs(process.argv.slice(2));
+  if (o.unknown) {
+    console.log(`✗ 起動しない：知らない引数 ${o.unknown}（使い方は scripts/loop.mjs の先頭のコメント）`);
+    process.exit(1);
+  }
   const started = Date.now();
   mkdirSync(P.logs, { recursive: true });
   const why = await preflight(o);
@@ -237,7 +250,12 @@ async function main() {
 
     let outcome, attempts = item.attempts;
     if (inboxNew) { outcome = '人に返した（ループが inbox に書いた）'; exitCode = 2; stopReason = outcome; }
-    else if (dirty) {
+    else if (r.apiError && !commits.length && !dirty) {
+      // 環境の問題で、試した回数を使い切らない（HAR-006）
+      outcome = '人に返す（API が断った）';
+      addInbox(item.id, `claude の呼び出しを API が断った：${r.apiError}`, 'claude の版・認証・混雑を確かめてから起動し直す（試した回数は上げていない）');
+      exitCode = 2; stopReason = outcome;
+    } else if (dirty) {
       outcome = '人に返す（作業ツリーが汚れたまま終わった）';
       addInbox(item.id, `作業ツリーにコミットしていない変更が残った（${dirty.split('\n').length} 件）${r.timedOut ? '。時間の上限で打ち切った' : ''}`, '残った変更を見て、続けるか戻すかを決める');
       exitCode = 2; stopReason = outcome;

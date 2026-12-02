@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。Phase 1 は済み。CI の失敗を直した（HAR-005、4559af2。push はまだ）。段階 L の部品ができた。最初の起動の前）
+## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の部品は push 済み。最初の起動は、手元の claude が古くて API に断られ、止まっている（HAR-006））
 
 ### 今の状態
 
@@ -13,7 +13,7 @@
   （`ptr` を右端に。左端だとヒープへの矢印が `len`・`cap` を横切った）、`ptr` から元の配列のマスへ矢印、元の配列の下に範囲の帯（`len` まで実線・`cap` まで点線・右に名前）。
   箱の中のスライス（`[][]int` の行・構造体のフィールド）は `len 2 cap 2` と矢印だけで帯なし。`cap` 0 は箱の見出しを指す
   - 作業ブランチ（コミット d330afb・タグ `multilang-2026.12.02`。**push 済み**）：メモリのビュー（valueModel の省略できる `slice(v)` を使う。持たない言語は HTML が今と同じ）・`web/style.css`・言語プロファイルの型の説明（lang の index.js に `slice` を足した）
-  - GoVisualizer（コミット f20b1d0。**push 済み**。CI の run 46820410311 は**失敗**：画面のテストがサイトをビルドするのに、CI が画面の依存を入れていなかった。HAR-005 で直した。**直しの push はまだ**）：`src/lang/go.js` に `slice(v)`。テスト `tests/adr-examples.test.js`（ADR-006 例 1〜6）・`tests/ui-memory.test.js`（画面の 5 本）。わざと壊す確認に 1 通り
+  - GoVisualizer（コミット f20b1d0。CI の失敗は HAR-005 で直し、2c9e772 まで **push 済み**）：`src/lang/go.js` に `slice(v)`。テスト `tests/adr-examples.test.js`（ADR-006 例 1〜6）・`tests/ui-memory.test.js`（画面の 5 本）。わざと壊す確認に 1 通り
 - **深さの上限を 3,000 → 1,000 段に下げた**（田中さんが選んだ）。Cpp の HAR-033 を写したテスト `tests/ui-deep-recursion.test.js` で、Go も 3,000 段近くで画面が
   `Maximum call stack size exceeded` で止まると確かめた（2,000 段は動く。直す先は作業ブランチの呼び出しツリー、台帳 XR-021）。XR-021 が直ったら 3,000 段に戻す
 - ハーネス：Cpp-HAR-033 まで反映。`scripts/check-siblings.mjs`・`scripts/lib/js-dom-compare.mjs`・`sibling-select.mjs` を写し、C 版・C++ 版とも比べるようにした
@@ -32,10 +32,13 @@
 
 ### 次にやること
 
-1. 段階 L の部品はコミットした（5f35905）。本物のリポジトリで `--dry-run` を試したら、inbox.md の書き方の例を「まだの項目」と数えて起動しなかった（テストの偽の inbox に例がなかった）。直した（例を数えない・テストは本物の inbox.md から始める）。あわせて、`scripts/loop.mjs` を変えたらわざと壊す確認を求める（印の対象・コミットの hook）、3 か所の対象の一覧が同じことをテストにした。この直しもコミットした（coverage・わざと壊す確認 63 通りが通った）。`--dry-run` の結果はこの下の 2 に
-2. `node scripts/loop.mjs --dry-run` は通った（コミット 76b03b1 のあと。次の項目は P2-001）。田中さんに確かめる：push（CI の直し 4559af2 と段階 L）、進捗ファイルの Phase 2 の 12 項目、最初の起動（`node scripts/loop.mjs --items 3`。1 回あたり 5 ドルまで）
-3. 最初の起動の結果を見て、段階 L を「済み」にする（開発計画の表）。07 章への書き方は、最初の起動の後（start-plan.md 6 節の 7）
-4. 深さの上限を 3,000 段に戻すのは、作業ブランチの呼び出しツリーが直ってから（XR-021）
+1. 12-02 田中さんが決めた：push する（2c9e772 まで push した）・Phase 2 の 12 項目はこのまま・最初の起動は `--items 3`
+2. 最初の起動は**止まっている**：手元の `claude`（`/usr/bin/claude`、root の npm で入れた 2.1.142）が古く、既定のモデルを API が断った（2.1.280 以上が要る。費用 0 ドル）。
+   起動スクリプトはそれを「hook が効いていない」と誤って報告した → HAR-006 で直した（API の断りを読み分ける・項目の回では試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる）。
+   **田中さんが** `sudo npm i -g @anthropic-ai/claude-code`（または `claude update`）で更新し、`npm run doctor` の claude が ✓ になったら、`node scripts/loop.mjs --items 3` を起動する
+3. push の後の CI（run 46828968276）が `tests/line-state.test.js` の 04_maps.go でたまに落ちた（map を回す順序）→ HAR-007 で直した（AST から map を回す例を見つけ、`_nostate` がなければ失敗。例を分けた）。HAR-006・007 の直しのコミットは push していない（田中さんの許可を取る）
+4. 最初の起動の結果を見て、段階 L を「済み」にする（開発計画の表）。07 章への書き方は、最初の起動の後（start-plan.md 6 節の 7）
+5. 深さの上限を 3,000 段に戻すのは、作業ブランチの呼び出しツリーが直ってから（XR-021）
 
 ### 利用者とのやり取りで決まっていること
 

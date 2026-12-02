@@ -1,21 +1,13 @@
 package main
 
-import (
-	"fmt"
-	"sort"
-)
+import "fmt"
 
+// map を range で回す部分は 30_map_range_nostate.go（本物は回す順序が毎回違うので、状態の比較から外す）
 func main() {
 	ages := map[string]int{"alice": 30, "bob": 25}
 	ages["carol"] = 35
 	ages["bob"]++
 	fmt.Println(ages, len(ages))
-	keys := []string{}
-	for k := range ages {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	fmt.Println(keys)
 	v, ok := ages["dave"]
 	fmt.Println(v, ok)
 	delete(ages, "alice")
