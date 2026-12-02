@@ -132,9 +132,35 @@ class Checker {
     this.errors.push(e);
   }
 
-  /** 文などを 1 つ検査し、エラーなら記録して続ける */
-  guard(fn) {
-    try { fn(); } catch (e) { this.report(e); }
+  /**
+   * 文などを 1 つ検査し、エラーなら記録して続ける。
+   * node を渡すと、誤りで途中で止まったとき、その中の「パッケージ.名前」の import を使ったことにする
+   * （本物の types2 も、誤りのあとの式を調べて使ったことにする。同じ文の import を「使っていない」と先に言わない。P2-014）
+   */
+  guard(fn, node = null, env = null) {
+    try { fn(); } catch (e) {
+      if (node) this.useImports(node, env);
+      this.report(e);
+    }
+  }
+
+  /** node の中のセレクタ（str.ToLower）・型（str.Builder）の import を使ったことにする。名前だけの str は数えない（本物と同じ） */
+  useImports(node, env) {
+    const seen = new Set();
+    const use = name => {
+      if (env?.lookup(name)) return;   // ローカルの変数などが同じ名前を隠している
+      const imp = this.imports.get(name);
+      if (imp) imp.used = true;
+    };
+    const walk = n => {
+      if (!n || typeof n !== 'object' || seen.has(n)) return;
+      seen.add(n);
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.type === 'MemberExpression' && !n.computed && n.object?.type === 'Identifier') use(n.object.name);
+      if (n.type === 'TypeExpr' && n.kind === 'qualified') use(n.name.split('.')[0]);
+      for (const [k, v] of Object.entries(n)) if (k !== 'ref' && k !== 'loc' && k !== 'sig') walk(v);
+    };
+    walk(node);
   }
 
   run() {
@@ -554,7 +580,7 @@ class Checker {
   // ── 文 ──
 
   stmts(list, env) {
-    for (const s of list) this.guard(() => this.stmt(s, env));
+    for (const s of list) this.guard(() => this.stmt(s, env), s, env);
   }
 
   stmt(s, env) {
@@ -575,16 +601,16 @@ class Checker {
       }
       case 'IfStatement': {
         const e = new Env(env);
-        if (s.init) this.guard(() => this.stmt(s.init, e));
-        this.guard(() => this.condition(s.test, e, 'if statement'));
+        if (s.init) this.guard(() => this.stmt(s.init, e), s.init, e);
+        this.guard(() => this.condition(s.test, e, 'if statement'), s.test, e);
         this.guard(() => this.stmt(s.consequent, e));
         if (s.alternate) this.guard(() => this.stmt(s.alternate, e));
         return;
       }
       case 'ForStatement': {
         const e = new Env(env);
-        if (s.init) this.guard(() => this.stmt(s.init, e));
-        if (s.test) this.guard(() => this.condition(s.test, e, 'for statement'));
+        if (s.init) this.guard(() => this.stmt(s.init, e), s.init, e);
+        if (s.test) this.guard(() => this.condition(s.test, e, 'for statement'), s.test, e);
         if (s.update) {
           if (s.update.type === 'VariableDeclaration') throw this.error('for の 3 つ目には := を書けません', s.update, 'cannot declare in post statement of for loop');
           this.stmt(s.update, e);

@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜013 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜014 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,13 +20,18 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-014 同じ文の中の import の別名）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  文（ブロックの中の文・if／for の初期化の文と条件）が誤りで止まったとき、その文の中のセレクタ（`str.ToLower`）と型（`str.Builder`）の import を使ったことにする
+  （check.js の `guard` に node を渡すと `useImports` が働く。ローカルの名前が隠しているときは数えない。名前だけの `str` は数えない＝本物と同じ）。
+  例は `tests/compile-errors/139〜142_recover_import_alias_*.go`（呼び出しの引数・二項演算・if の条件・名前だけの `str` は従来どおり「使っていない」）。
+  残り：誤りの文の中の**変数**は数えていない（P2-017 の switch と合わせて扱うか、人が決める）。`str.Builder`（別名の付いたパッケージの型）は「まだ対応していない」になる
 - **4 回目の起動の回（P2-013 パッケージを値として使ったとき）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   英語の文面を本物（go1.27）の `use of package fmt not in selector` にした（check.js の `single`）。あわせて、セレクタの外の `fmt` を「使った」と数えないようにした（本物の types2 と同じ。
   `x := fmt` だけのプログラムは、本物の最初のエラーが `"fmt" imported and not used`（3 行目）になる）。例は `tests/compile-errors/136〜138_package_as_value_*.go`（引数・`:=`・`var`）
 - **4 回目の起動の回（P2-012 エラーのあとの立ち直り方）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   `var` の宣言（`:=` でないもの。関数の中・パッケージ）が誤りで止まっても、本物（types2）と同じく、その変数を型の分からない変数（`T.invalid`）として登録する（check.js の `varDecl`）。
   あとの文で使っても「使っていない」「undefined」と言わない。例は `tests/compile-errors/135_recover_array_len_var.go`（本物と同じ `invalid array length n` だけ）。
-  残り（今回は手を付けない）：1 つの文の中で先の式が誤りだと、同じ文の後ろの式（呼び出しの引数など）を調べず、そこで使った変数・import を「使っていない」と数えうる（P2-014・P2-017 で扱う）
+  残り（今回は手を付けない）：1 つの文の中で先の式が誤りだと、同じ文の後ろの式（呼び出しの引数など）を調べず、そこで使った変数・import を「使っていない」と数えうる（import は P2-014 で直した。変数・switch は P2-017 で扱う）
 - **ハーネスの直し**（すべて push 済み）：HAR-006（API の断り）・007（map の順序）・008（実行中の印・ログの書き足し）・009（見張りが自分に当たる・わざと壊す確認を 4 つ並べて流す）。
   HAR-009 は台帳 XR-022 で、正の CppVisualizer に戻して Java・Py に写す
 - 07 章（agentic-coding-notes）の 2.5 節に、最初の起動・2 回目の起動・HAR-009 を書いた（18e96ee まで push 済み）
