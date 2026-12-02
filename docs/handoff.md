@@ -36,7 +36,7 @@
 2. 最初の起動は**止まっている**：手元の `claude`（`/usr/bin/claude`、root の npm で入れた 2.1.142）が古く、既定のモデルを API が断った（2.1.280 以上が要る。費用 0 ドル）。
    起動スクリプトはそれを「hook が効いていない」と誤って報告した → HAR-006 で直した（API の断りを読み分ける・項目の回では試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる）。
    **田中さんが** `sudo npm i -g @anthropic-ai/claude-code`（または `claude update`）で更新し、`npm run doctor` の claude が ✓ になったら、`node scripts/loop.mjs --items 3` を起動する
-3. push の後の CI（run 46828968276）が `tests/line-state.test.js` の 04_maps.go でたまに落ちた（map を回す順序）→ HAR-007 で直した（AST から map を回す例を見つけ、`_nostate` がなければ失敗。例を分けた）。HAR-006・007 の直しのコミットは push していない（田中さんの許可を取る）
+3. push の後の CI（run 46828968276）が `tests/line-state.test.js` の 04_maps.go でたまに落ちた（map を回す順序）→ HAR-007 で直した（AST から map を回す例を見つけ、`_nostate` がなければ失敗。例を分けた）。HAR-006・007 の直しはコミット d5e965d（coverage・わざと壊す確認 67 通りが通った）。**push はまだ**（田中さんの許可を取る）
 4. 最初の起動の結果を見て、段階 L を「済み」にする（開発計画の表）。07 章への書き方は、最初の起動の後（start-plan.md 6 節の 7）
 5. 深さの上限を 3,000 段に戻すのは、作業ブランチの呼び出しツリーが直ってから（XR-021）
 
