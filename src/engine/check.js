@@ -354,8 +354,21 @@ class Checker {
   }
 
   varDecl(d, env, global = false) {
-    const ids = d.declarations.map(x => x.id);
     if (d.kind === ':=') return this.shortVarDecl(d, env);
+    try {
+      this.varDecl0(d, env, global);
+    } catch (e) {
+      // 本物（types2）は、誤りのある宣言の変数も「型の分からない変数」として登録し、あとの文も調べる。
+      // 後の文で使えば「使っていない」とも「undefined」とも言わない（phase1-report.md 3 節）
+      for (const { id } of d.declarations) {
+        if (id.name !== '_' && !env.names.has(id.name)) this.declareVar(env, id, T.invalid, global);
+      }
+      throw e;
+    }
+  }
+
+  varDecl0(d, env, global) {
+    const ids = d.declarations.map(x => x.id);
     const declType = d.typeExpr ? this.resolveType(d.typeExpr, env) : null;
     const values = d.values;
     let types;
