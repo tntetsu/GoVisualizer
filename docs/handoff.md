@@ -29,6 +29,10 @@
   実行は `interpreter.js` の `methodExprValue`・`methodExprRecv`（値のレシーバは写す。`(*T).M` に nil を渡すと本物と同じ `value method main.T.M called using nil *T pointer`）。
   `(*T)` を括弧の中の型として読めるように、`unary` で `*` の型の判定を `single` の前にした。例 `tests/cases/36・37`、エラー `tests/compile-errors/118〜122`。
   残した（直していない）：インターフェースのメソッドの式（`Stringer.String`）は「まだ対応していません」のまま
+  P2-006 `init` 関数は済み。検査（`check.js` の `declareFunc`）は init を名前に登録しない（呼ぶ・値として使うと本物と同じ `undefined: init`。日本語は「main の前に自動で呼ばれます」）。
+  引数・戻り値があると `func init must have no arguments and no return values`、パッケージの変数・定数・型の名前にすると `cannot declare init - must be func`（`initNotFunc`）。
+  実行（`interpreter.js` の `runProgram`）はパッケージの変数の後、main の前に書いた順に呼ぶ。表示の名前は本物と同じ `init.0`・`init.1`（パニックの `main.init.1()`・Delve の名前とそろう）。
+  例 `tests/cases/38_init.go`（クロージャ・メソッドの init・main の中の変数 init も）・`39_panic_init.go`、エラー `tests/compile-errors/123〜129`
 - **ハーネスの直し**（起動の前後に起きた失敗）
   - HAR-006（push 済み）：古い claude を API が断ったのを「hook が効いていない」と報告した → 読み分ける・試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる
   - HAR-007（push 済み）：状態の比較が map を回す順序に頼って CI でたまに落ちた → AST から見つけて `_nostate` を求める。`04_maps.go` を分けた

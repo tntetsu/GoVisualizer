@@ -1362,8 +1362,10 @@ function nameClosures(n, prefix, counter, top, seen = new WeakSet()) {
 
 /** 関数・クロージャの表示の名前（本物のスタックトレースと同じく main・(*Point).Move・main.func1） */
 export function nameFunctions(ast) {
+  let initCount = 0;
   for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
     if (d.recv) d.displayName = d.ptrRecv ? `(*${d.recvType.elem.name}).${d.id.name}` : `${d.recvType.name}.${d.id.name}`;
+    else if (d.id.name === 'init') d.displayName = `init.${initCount++}`;   // 本物と同じく init.0・init.1（書いた順）
     else d.displayName = d.id.name;
     nameClosures(d.body, d.displayName, { k: 0 }, true);
   }
@@ -1372,9 +1374,13 @@ export function nameFunctions(ast) {
 
 function* runProgram(node, env, rt, d, cd) {
   nameFunctions(node);
-  for (const item of node.body) if (item.type === 'FunctionDeclaration' && !item.recv) rt.functions.set(item.id.name, item);
+  for (const item of node.body) if (item.type === 'FunctionDeclaration' && !item.recv && item.id.name !== 'init') rt.functions.set(item.id.name, item);
   // パッケージの変数（main の前に、書いた順に初期化）
   for (const item of node.body) if (item.type === 'VariableDeclaration') yield evaluate(item, rt.global, rt, d, cd);
+  // init 関数（変数の初期化の後、main の前に、書いた順に呼ぶ）
+  for (const item of node.body) {
+    if (item.type === 'FunctionDeclaration' && !item.recv && item.id.name === 'init') yield callFunction(item, [], rt, d, cd, item.loc);
+  }
   const main = rt.functions.get('main');
   yield callFunction(main, [], rt, d, cd, main.loc);
   rt.exitCode = 0;

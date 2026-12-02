@@ -1,0 +1,6 @@
+package main
+
+type init struct{}
+
+func main() {
+}

@@ -158,11 +158,12 @@ class Checker {
     // 型の名前を先に登録する（互いに参照する型のため）
     const typeDecls = ast.body.filter(d => d.type === 'TypeDeclaration');
     for (const d of typeDecls) {
+      if (d.id.name === 'init') { this.report(this.initNotFunc(d.id)); continue; }
       if (this.pkg.names.has(d.id.name)) { this.report(this.redeclared(d.id)); continue; }
       const t = d.alias ? null : named(d.id.name);
       this.pkg.names.set(d.id.name, { kind: 'type', name: d.id.name, type: t, decl: d });
     }
-    for (const d of typeDecls) this.guard(() => this.resolveTypeDecl(d, this.pkg));
+    for (const d of typeDecls) if (d.id.name !== 'init') this.guard(() => this.resolveTypeDecl(d, this.pkg));
     // 関数の宣言（シグネチャ）とメソッド
     for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
       this.guard(() => this.declareFunc(d));
@@ -194,6 +195,11 @@ class Checker {
       this.errors.sort((a, b) => (a.loc?.line ?? 0) - (b.loc?.line ?? 0) || (a.loc?.column ?? 0) - (b.loc?.column ?? 0));
       throw this.errors[0];
     }
+  }
+
+  /** パッケージの init は関数にだけ使える名前（本物：cannot declare init - must be func） */
+  initNotFunc(id) {
+    return this.error('init は、main の前に自動で呼ばれる関数の名前です。変数・定数・型の名前には使えません', id, 'cannot declare init - must be func');
   }
 
   redeclared(id) {
@@ -313,7 +319,14 @@ class Checker {
       d.qualifiedName = `${T0.name}.${d.id.name}`;
       return;
     }
-    if (d.id.name === 'init') throw new GoUnsupportedError('init 関数', d.loc, 'init functions');
+    if (d.id.name === 'init') {
+      // init は何個でも書ける。名前は登録しない（呼ぶ・値として使うと undefined: init）
+      d.qualifiedName = 'init';
+      if (d.params.length || d.results.length) {
+        throw this.error('init 関数には、引数も戻り値も書きません', d.id, 'func init must have no arguments and no return values');
+      }
+      return;
+    }
     if (this.pkg.names.has(d.id.name)) throw this.redeclared(d.id);
     this.pkg.names.set(d.id.name, { kind: 'func', name: d.id.name, type: sig.type, decl: d });
     d.qualifiedName = d.id.name;
@@ -328,6 +341,7 @@ class Checker {
   declareVar(env, id, type, global = false) {
     id.gtype = type;
     if (id.name === '_') return null;
+    if (global && id.name === 'init') throw this.initNotFunc(id);
     if (env.names.has(id.name) && env.kind !== 'universe') throw this.redeclared(id);
     const v = { kind: 'var', name: id.name, type, decl: id, used: false, global, fnNode: global ? null : this.fnNode };
     env.names.set(id.name, v);
@@ -448,6 +462,7 @@ class Checker {
         if (declType) this.assign(x, declType, 'constant declaration');
         id.gtype = x.type;
         if (id.name === '_') return;
+        if (env === this.pkg && id.name === 'init') throw this.initNotFunc(id);
         if (env.names.has(id.name)) throw this.redeclared(id);
         env.names.set(id.name, { kind: 'const', name: id.name, type: x.type, val: x.val, decl: id });
       });
@@ -1087,6 +1102,7 @@ class Checker {
       // パッケージを別名で import したのに、もとの名前で書いた（import str "strings" で strings.ToUpper）
       const alias = [...this.imports.values()].find(i => i.path.split('/').pop() === n.name);
       if (alias) throw this.error(`${n.name} が見つかりません（"${alias.path}" は別名 ${alias.name} で import しています。${alias.name}.… と書きます）`, n, `undefined: ${n.name}`);
+      if (n.name === 'init') throw this.error('init 関数は、main の前に自動で呼ばれます。プログラムの中から呼んだり、値として使ったりはできません', n, 'undefined: init');
       throw this.error(`${n.name} が見つかりません（宣言していない名前です）`, n, `undefined: ${n.name}`);
     }
     n.ref = e;
