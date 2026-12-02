@@ -2,11 +2,21 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
-## 2026-12-02（4 回目の起動の回：P2-012・P2-013。引継ぎの 80 行に収めるために移した）
+## 2026-12-02（4 回目の起動の回：P2-012〜P2-015。引継ぎの 80 行に収めるために移した）
 
 - **4 回目の起動の回（P2-013 パッケージを値として使ったとき）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   英語の文面を本物（go1.27）の `use of package fmt not in selector` にした（check.js の `single`）。あわせて、セレクタの外の `fmt` を「使った」と数えないようにした（本物の types2 と同じ。
   `x := fmt` だけのプログラムは、本物の最初のエラーが `"fmt" imported and not used`（3 行目）になる）。例は `tests/compile-errors/136〜138_package_as_value_*.go`（引数・`:=`・`var`）
+- **4 回目の起動の回（P2-015 関数の値を受ける引数の状態の比較）は済み**（npm test（389 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
+  原因は、関数の最初の文で受け取った関数を呼ぶ形（`func run(f func()) { f() … }`）で、Delve がその行の `f` を読めない（unreadable：read out of bounds。
+  値はもうスタックに写してあるが、DWARF の位置がまだレジスタを指す）のを、`dlvRepr` が `nil` と書いていたこと（`v := f(x)` のように代入の文なら読める）。
+  比べ方（`tests/tools/dlv-states.js` の冒頭のコメント）：読めない変数は、その停止では列に「保留」の場所だけを取り、同じフレームで次に読めた値をそこに入れる。
+  エンジンは変えていない。例は `tests/cases/49_func_args.go`（メソッドの値・クロージャ・`nil` の関数・引数 2 つ・関数を返す関数）
+- **4 回目の起動の回（P2-014 同じ文の中の import の別名）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  文（ブロックの中の文・if／for の初期化の文と条件）が誤りで止まったとき、その文の中のセレクタ（`str.ToLower`）と型（`str.Builder`）の import を使ったことにする
+  （check.js の `guard` に node を渡すと `useImports` が働く。ローカルの名前が隠しているときは数えない。名前だけの `str` は数えない＝本物と同じ）。
+  例は `tests/compile-errors/139〜142_recover_import_alias_*.go`（呼び出しの引数・二項演算・if の条件・名前だけの `str` は従来どおり「使っていない」）。
+  残り：誤りの文の中の**変数**は数えていない（switch の条件・default は P2-017 で直した。ほかの文の中の変数は、人が決める）。`str.Builder`（別名の付いたパッケージの型）は「まだ対応していない」になる
 - **4 回目の起動の回（P2-012 エラーのあとの立ち直り方）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   `var` の宣言（`:=` でないもの。関数の中・パッケージ）が誤りで止まっても、本物（types2）と同じく、その変数を型の分からない変数（`T.invalid`）として登録する（check.js の `varDecl`）。
   あとの文で使っても「使っていない」「undefined」と言わない。例は `tests/compile-errors/135_recover_array_len_var.go`（本物と同じ `invalid array length n` だけ）。

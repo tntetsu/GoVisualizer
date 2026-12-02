@@ -69,11 +69,26 @@ export function exprString(n) {
     case 'SliceExpression': out = `${s(n.object)}[${s(n.low)}:${s(n.high)}${n.full ? `:${s(n.max)}` : ''}]`; break;
     case 'TypeAssertion': out = `${s(n.expression)}.(${typeExprString(n.typeExpr)})`; break;
     case 'CompositeLiteral': out = `${n.typeExpr ? typeExprString(n.typeExpr) : ''}{${n.elements.length ? '…' : ''}}`; break;
-    case 'FunctionExpression': out = '(func literal)'; break;
+    case 'FunctionExpression': out = `func${signatureString(n.params, n.results)} ${n.body.body.length ? '{…}' : '{}'}`; break;
     case 'TypeExpr': out = typeExprString(n); break;
     default: out = '?';
   }
   return n.paren ? `(${out})` : out;
+}
+
+/** 書いたとおりの引数の並び（func(a, b int) int。同じ型にまとめた名前は、まとめたまま書く） */
+function signatureString(params, results) {
+  const list = (ps) => {
+    const groups = [];
+    for (const p of ps) {
+      const g = groups[groups.length - 1];
+      if (g && g.typeExpr === p.typeExpr && p.name && !p.unnamed) g.names.push(p.name);
+      else groups.push({ typeExpr: p.typeExpr, names: p.name && !p.unnamed ? [p.name] : [], variadic: p.variadic });
+    }
+    return groups.map(g => (g.names.length ? `${g.names.join(', ')} ` : '') + (g.variadic ? '...' : '') + typeExprString(g.typeExpr)).join(', ');
+  };
+  const rs = results.length === 0 ? '' : results.length === 1 && !results[0].name ? ` ${typeExprString(results[0].typeExpr)}` : ` (${list(results)})`;
+  return `(${list(params)})${rs}`;
 }
 
 function typeExprString(te) {
@@ -85,7 +100,7 @@ function typeExprString(te) {
     case 'array': return `[${te.len ? exprString(te.len) : '...'}]${typeExprString(te.elem)}`;
     case 'map': return `map[${typeExprString(te.key)}]${typeExprString(te.elem)}`;
     case 'struct': return 'struct{…}';
-    case 'func': return 'func(…)';
+    case 'func': return `func${signatureString(te.params, te.results)}`;
     case 'iface': return 'interface{…}';
   }
   return '?';
@@ -321,7 +336,8 @@ class Checker {
     }
     if (variadic) ps[ps.length - 1].type = sliceOf(ps[ps.length - 1].type);
     const rs = results.map(r => ({ name: r.name, type: this.resolveType(r.typeExpr, env), loc: r.loc }));
-    return { type: funcOf(ps.map(p => p.type), rs.map(r => r.type), variadic), params: ps, results: rs };
+    const names = { params: params.map(p => (p.unnamed ? null : p.name)), results: results.map(r => r.name ?? null) };
+    return { type: funcOf(ps.map(p => p.type), rs.map(r => r.type), variadic, names), params: ps, results: rs };
   }
 
   declareFunc(d) {

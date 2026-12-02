@@ -61,7 +61,8 @@ export const mapOf = (key, elem) => new GoType('map', { key, elem });
 export const pointerTo = (elem) => new GoType('pointer', { elem });
 /** fields：[{ name, type, embedded }] */
 export const structOf = (fields) => new GoType('struct', { fields });
-export const funcOf = (params, results, variadic = false) => new GoType('func', { params, results, variadic });
+/** names：引数・結果の名前（{ params, results }。null は名前なし）。型が同じかには関わらず、エラーの文面の書き方にだけ使う（本物の types2 と同じ） */
+export const funcOf = (params, results, variadic = false, names = null) => new GoType('func', { params, results, variadic, names });
 /** methods：[{ name, type }] */
 export const ifaceOf = (methods) => new GoType('iface', { methods });
 export const tupleOf = (types) => new GoType('tuple', { types });
@@ -152,8 +153,11 @@ export function typeString(t, qualified = false) {
     case 'pointer': return `*${s(t.elem)}`;
     case 'struct': return `struct{${t.fields.map(f => (f.embedded ? s(f.type) : `${f.name} ${s(f.type)}`)).join('; ')}}`;
     case 'func': {
-      const ps = t.params.map((p, i) => (t.variadic && i === t.params.length - 1 ? `...${s(p.elem)}` : s(p))).join(', ');
-      const rs = t.results.length === 0 ? '' : t.results.length === 1 ? ` ${s(t.results[0])}` : ` (${t.results.map(s).join(', ')})`;
+      // 名前つきの引数・結果（func(a int, b int) int）は、%T（qualified）では書かない（reflect と同じ）
+      const pn = !qualified && t.names?.params.some(n => n) ? t.names.params : null;
+      const rn = !qualified && t.names?.results.some(n => n) ? t.names.results : null;
+      const ps = t.params.map((p, i) => (pn ? `${pn[i]} ` : '') + (t.variadic && i === t.params.length - 1 ? `...${s(p.elem)}` : s(p))).join(', ');
+      const rs = t.results.length === 0 ? '' : t.results.length === 1 && !rn ? ` ${s(t.results[0])}` : ` (${t.results.map((r, i) => (rn ? `${rn[i]} ` : '') + s(r)).join(', ')})`;
       return `func(${ps})${rs}`;
     }
     case 'iface':

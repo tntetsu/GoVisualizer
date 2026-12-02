@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜019 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜020 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,6 +20,12 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-020 関数リテラルを違う関数の型に渡したときの英語の文面）は済み**（npm test（408 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
+  関数の型に引数・結果の名前を持たせた（types.js の `funcOf` の `names`。型が同じかには関わらない）。エラーの文面では本物の types2 と同じく `func(a int, b int) int`・`(n int, err error)` と書き、
+  %T・パニックの文面（`typeString(t, true)`）では従来どおり名前を書かない（reflect と同じ）。宣言した関数・メソッドの値（`P{}.Get`）の型も名前つきになる（本物と同じ）。
+  関数リテラルの式は `func(a, b int) int {…}`（書いたとおりにまとめる。本体が空なら `{}`）、型の式の `func(…)` も書いたとおりにした（check.js の `signatureString`）。
+  例は `tests/compile-errors/152〜156_func_*.go`。
+  残り（今回は手を付けない）：メソッドの引数が違う型を代入すると、本物は `(wrong type for method M)`、エンジンは `(missing method M)`
 - **4 回目の起動の回（P2-019 インターフェースのメソッドの式）は済み**（npm test（403 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。引継ぎが 80 行を超えたので P2-012・013 の段落を履歴に移した。ローカルにコミット。push はしていない）：
   `Stringer.String`・`fmt.Stringer.String`・`error.Error`・引数のあるメソッド（`Shape.Scale`）を、最初の引数（インターフェースの値）の動的な型のメソッドを呼ぶ関数の値にした
   （check.js の `methodExpr` に `iface` の印、interpreter.js の `funcCall` が `ifaceCall` に回す）。`fmt.Stringer` を型として足した（packages.js）。
@@ -43,17 +49,7 @@
   例は `tests/compile-errors/143〜146_iface_untyped_*.go`（`v + 1`・`2.5 * v`・`v += 'a'`・`error` と `== 1`）。
   残り（今回は手を付けない）：`v < 1`（any との大小の比較）が通ってしまう（本物は `operator < not defined on interface`）／
   `var e error; _ = e + "a"`（空でないインターフェースと文字列・真偽の定数）の本物の文面は `cannot convert "a" (untyped string constant) to type interface{Error() string}`（エンジンは mismatched types）
-- **4 回目の起動の回（P2-015 関数の値を受ける引数の状態の比較）は済み**（npm test（389 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
-  原因は、関数の最初の文で受け取った関数を呼ぶ形（`func run(f func()) { f() … }`）で、Delve がその行の `f` を読めない（unreadable：read out of bounds。
-  値はもうスタックに写してあるが、DWARF の位置がまだレジスタを指す）のを、`dlvRepr` が `nil` と書いていたこと（`v := f(x)` のように代入の文なら読める）。
-  比べ方（`tests/tools/dlv-states.js` の冒頭のコメント）：読めない変数は、その停止では列に「保留」の場所だけを取り、同じフレームで次に読めた値をそこに入れる。
-  エンジンは変えていない。例は `tests/cases/49_func_args.go`（メソッドの値・クロージャ・`nil` の関数・引数 2 つ・関数を返す関数）
-- **4 回目の起動の回（P2-014 同じ文の中の import の別名）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
-  文（ブロックの中の文・if／for の初期化の文と条件）が誤りで止まったとき、その文の中のセレクタ（`str.ToLower`）と型（`str.Builder`）の import を使ったことにする
-  （check.js の `guard` に node を渡すと `useImports` が働く。ローカルの名前が隠しているときは数えない。名前だけの `str` は数えない＝本物と同じ）。
-  例は `tests/compile-errors/139〜142_recover_import_alias_*.go`（呼び出しの引数・二項演算・if の条件・名前だけの `str` は従来どおり「使っていない」）。
-  残り：誤りの文の中の**変数**は数えていない（switch の条件・default は P2-017 で直した。ほかの文の中の変数は、人が決める）。`str.Builder`（別名の付いたパッケージの型）は「まだ対応していない」になる
-- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
+- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
 - **ハーネスの直し**（すべて push 済み）：HAR-006（API の断り）・007（map の順序）・008（実行中の印・ログの書き足し）・009（見張りが自分に当たる・わざと壊す確認を 4 つ並べて流す）。
   HAR-009 は台帳 XR-022 で、正の CppVisualizer に戻して Java・Py に写す
 - 07 章（agentic-coding-notes）の 2.5 節に、最初の起動・2 回目の起動・HAR-009 を書いた（18e96ee まで push 済み）
