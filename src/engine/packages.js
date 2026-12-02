@@ -4,12 +4,20 @@
  * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・sort・unicode の一部。
  * 型は、ふつうの関数の型（funcOf）で書く。fmt の Println などは ...any を受け取る。
  */
-import { T, ANY, ERROR, sliceOf, funcOf } from './types.js';
+import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named } from './types.js';
 
 const f = (params, results, variadic = false) => funcOf(params, results, variadic);
 const anys = sliceOf(ANY);
 
-/** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数） */
+/** sort.Interface（Len・Less・Swap を持つインターフェース） */
+const SORT_INTERFACE = named('sort.Interface', ifaceOf([
+  { name: 'Len', type: f([], [T.int]) },
+  { name: 'Less', type: f([T.int, T.int], [T.bool]) },
+  { name: 'Swap', type: f([T.int, T.int], []) },
+]));
+const lessFunc = f([T.int, T.int], [T.bool]);
+
+/** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型） */
 export const PACKAGES = {
   fmt: {
     Println: { type: f([anys], [T.int, ERROR], true) },
@@ -81,6 +89,10 @@ export const PACKAGES = {
     Ints: { type: f([sliceOf(T.int)], []) },
     Strings: { type: f([sliceOf(T.string)], []) },
     Float64s: { type: f([sliceOf(T.float64)], []) },
+    Slice: { type: f([ANY, lessFunc], []) },
+    SliceStable: { type: f([ANY, lessFunc], []) },
+    Sort: { type: f([SORT_INTERFACE], []) },
+    Interface: { isType: true, type: SORT_INTERFACE },
   },
   unicode: {
     IsUpper: { type: f([T.rune], [T.bool]) },

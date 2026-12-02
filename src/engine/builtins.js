@@ -2,13 +2,15 @@
  * builtins.js — 標準パッケージの関数の動き（型は packages.js）
  *
  * 引数は評価器の値（values.js）。...any の引数はインターフェースの値（{ t, v }）のスライス。
- * ctx：{ write(s)・callMethod(v, t, name)・panic(kind, ja, en)・rt・loc }
+ * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
 import { ExitSignal } from './errors.js';
 import { T, ERROR_STRING, sliceOf, under } from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
+  isGoArray, isGoStruct, copyValue, assignInPlace,
 } from './values.js';
+import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf } from './fmt.js';
 import { arrayOf } from './types.js';
 import { noteHeapWrite } from './write-tracking.js';
@@ -195,6 +197,29 @@ export function callPackage(name, args, ctx) {
       return undefined;
     }
 
+    case 'sort.Slice': case 'sort.SliceStable': {
+      const s = swapperSlice(args[0], ctx);
+      const less = args[1];
+      const data = {
+        less: (i, j) => ctx.callFunc(less, [i, j]),
+        swap: (i, j) => swapElems(s, i, j),
+      };
+      if (name === 'sort.Slice') pdqsort(data, 0, s.len, bitsLen(s.len));
+      else stable(data, s.len);
+      return undefined;
+    }
+    case 'sort.Sort': {
+      const iv = args[0];
+      const n = Number(ctx.callIfaceMethod(iv, 'Len', []));
+      if (n <= 1) return undefined;
+      const data = {
+        less: (i, j) => ctx.callIfaceMethod(iv, 'Less', [i, j]),
+        swap: (i, j) => { ctx.callIfaceMethod(iv, 'Swap', [i, j]); },
+      };
+      pdqsort(data, 0, n, bitsLen(n));
+      return undefined;
+    }
+
     // ── unicode ──
     case 'unicode.IsUpper': { const c = String.fromCodePoint(Number(args[0])); return c !== c.toLowerCase() && c === c.toUpperCase(); }
     case 'unicode.IsLower': { const c = String.fromCodePoint(Number(args[0])); return c !== c.toUpperCase() && c === c.toLowerCase(); }
@@ -205,6 +230,39 @@ export function callPackage(name, args, ctx) {
     case 'unicode.ToLower': return String.fromCodePoint(Number(args[0])).toLowerCase().codePointAt(0);
   }
   throw ctx.panic('other', `${name} はまだ対応していません`, `${name} is not supported yet`);
+}
+
+/** reflect の種類の名前（reflect.Kind の String()） */
+const KIND_NAMES = { array: 'array', map: 'map', pointer: 'ptr', struct: 'struct', func: 'func', iface: 'interface', string: 'string', bool: 'bool' };
+
+/**
+ * sort.Slice・sort.SliceStable の最初の引数（any）のスライス。本物は reflectlite.Swapper で取り出し、スライスでなければパニック。
+ * nil のスライスは長さ 0 として扱う
+ */
+function swapperSlice(iv, ctx) {
+  const empty = { array: [], offset: 0, len: 0 };
+  if (iv === null) throw ctx.errorPanic('sort.Slice の最初の引数が nil です（スライスを渡します）', 'reflect: call of Swapper on zero Value');
+  const u = under(iv.t);
+  if (u.kind !== 'slice') {
+    const kind = u.kind === 'basic' ? u.name : KIND_NAMES[u.kind] ?? u.kind;
+    throw ctx.errorPanic(`sort.Slice にはスライスを渡します（${kind} は並べられません）`, `reflect: call of Swapper on ${kind} Value`);
+  }
+  return iv.v ?? empty;
+}
+
+/** スライスの i 番目と j 番目を入れ替える（構造体・配列の要素は中身を写す。要素を指すポインタは場所を指したまま） */
+function swapElems(s, i, j) {
+  const a = s.array, x = s.offset + i, y = s.offset + j;
+  noteHeapWrite();
+  const vx = a[x], vy = a[y];
+  if (isGoArray(vx) || isGoStruct(vx)) {
+    const tmp = copyValue(vx);
+    assignInPlace(vx, vy);
+    assignInPlace(vy, tmp);
+  } else {
+    a[x] = vy;
+    a[y] = vx;
+  }
 }
 
 /** strconv.Quote の簡単なもの（エラーの文面の "abc"） */

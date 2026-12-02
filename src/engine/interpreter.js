@@ -804,15 +804,7 @@ function* prepareCall(node, env, rt, d, cd) {
       }
       rt.recorder.exit(tok, f);
       const args = yield argValues(node, env, rt, d, cd);
-      if (m.kind === 'imethod') {
-        if (recv === null) throw nilPanic(node.loc, `nil のインターフェースのメソッド ${callee.property.name} を呼ぼうとしました`);
-        const found = findMethod(recv.t, callee.property.name);
-        if (found?.builtin) return { kind: 'errorMethod', recv: recv.v, args };
-        if (!found) throw new GoPanic('other', `${typeString(recv.t)} にはメソッド ${callee.property.name} がありません`, node.loc, `panic: method ${callee.property.name} not found`);
-        const r = found.ptrRecv ? recv.v : (isGoPtr(recv.v) ? copyValue(ptrLoad(recv.v)) : copyValue(recv.v));
-        if (!found.ptrRecv && isGoPtr(recv.v) && recv.v === null) throw nilPanic(node.loc);
-        return { kind: 'user', fn: found.decl, recv: r, args, node };
-      }
+      if (m.kind === 'imethod') return ifaceCall(recv, callee.property.name, args, node);
       if (!m.ptrRecv) {
         if (isGoPtr(recv)) recv = ptrLoad(recv);
         else if (recv === null && isPointer(callee.object.gtype)) throw nilPanic(node.loc);
@@ -825,17 +817,33 @@ function* prepareCall(node, env, rt, d, cd) {
       const f = callee.type === 'Identifier' && callee.ref?.kind === 'func' ? fnValue(callee.ref.decl, rt) : yield val(callee);
       rt.recorder.exit(tok, f);
       const args = yield argValues(node, env, rt, d, cd);
-      if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
-      if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
-      if (f.methodExpr) {
-        const [first, ...rest] = args;
-        return { kind: 'user', fn: f.decl, recv: methodExprRecv(f.methodExpr, first, node.loc), args: rest, node };
-      }
-      // メソッドの値：値のレシーバは、呼ぶたびに覚えた値を写して渡す（呼んだ先で変えても、次の呼び出しに残らない）
-      const recv = f.recv !== undefined && !f.decl.ptrRecv ? copyValue(f.recv) : f.recv;
-      return { kind: 'user', fn: f.decl, closureEnv: f.env, recv, args, node };
+      return funcCall(f, args, node);
     }
   }
+}
+
+/** インターフェースの値 iv のメソッド name を呼ぶ準備（動的な型のメソッドを選ぶ。nil ならパニック） */
+function ifaceCall(iv, name, args, node) {
+  if (iv === null) throw nilPanic(node.loc, `nil のインターフェースのメソッド ${name} を呼ぼうとしました`);
+  const found = findMethod(iv.t, name);
+  if (found?.builtin) return { kind: 'errorMethod', recv: iv.v, args };
+  if (!found) throw new GoPanic('other', `${typeString(iv.t)} にはメソッド ${name} がありません`, node.loc, `panic: method ${name} not found`);
+  const r = found.ptrRecv ? iv.v : (isGoPtr(iv.v) ? copyValue(ptrLoad(iv.v)) : copyValue(iv.v));
+  if (!found.ptrRecv && isGoPtr(iv.v) && iv.v === null) throw nilPanic(node.loc);
+  return { kind: 'user', fn: found.decl, recv: r, args, node };
+}
+
+/** 関数の値 f を呼ぶ準備（クロージャ・メソッドの値・メソッドの式） */
+function funcCall(f, args, node) {
+  if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
+  if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
+  if (f.methodExpr) {
+    const [first, ...rest] = args;
+    return { kind: 'user', fn: f.decl, recv: methodExprRecv(f.methodExpr, first, node.loc), args: rest, node };
+  }
+  // メソッドの値：値のレシーバは、呼ぶたびに覚えた値を写して渡す（呼んだ先で変えても、次の呼び出しに残らない）
+  const recv = f.recv !== undefined && !f.decl.ptrRecv ? copyValue(f.recv) : f.recv;
+  return { kind: 'user', fn: f.decl, closureEnv: f.env, recv, args, node };
 }
 
 /** 埋め込んだフィールドの中のレシーバをたどる */
@@ -899,7 +907,16 @@ function pkgCtx(node, rt, d, cd) {
     rt, node, loc: node?.loc,
     write: (s) => rt.write(s),
     callMethod: (v, t, name) => drive(callMethodOf(v, t, name, rt, d, cd, node?.loc)),
+    // sort.Slice の less・sort.Sort の Less・Swap・Len（利用者の関数を、パッケージの関数の中から呼ぶ）
+    callFunc: (f, args) => drive(invoke(funcCall(f, args, node), null, rt, d, cd)),
+    callIfaceMethod: (iv, name, args) => drive(invoke(ifaceCall(iv, name, args, node), null, rt, d, cd)),
     panic: (kind, ja, en) => runtimePanic(kind, ja, en, node?.loc),
+    // runtime error: の付かないパニック（値は error。sort.Slice の reflect: call of Swapper …）
+    errorPanic: (ja, en) => {
+      const p = new GoPanic('other', ja, node?.loc, `panic: ${en}`);
+      p.value = box({ __type__: 'GoError', msg: en }, ERROR_STRING);
+      return p;
+    },
   };
 }
 

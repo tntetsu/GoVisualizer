@@ -33,6 +33,13 @@
   引数・戻り値があると `func init must have no arguments and no return values`、パッケージの変数・定数・型の名前にすると `cannot declare init - must be func`（`initNotFunc`）。
   実行（`interpreter.js` の `runProgram`）はパッケージの変数の後、main の前に書いた順に呼ぶ。表示の名前は本物と同じ `init.0`・`init.1`（パニックの `main.init.1()`・Delve の名前とそろう）。
   例 `tests/cases/38_init.go`（クロージャ・メソッドの init・main の中の変数 init も）・`39_panic_init.go`、エラー `tests/compile-errors/123〜129`
+  P2-007 `sort.Slice`・`sort.SliceStable`・`sort.Sort` は済み。並べ方は本物の Go の sort パッケージの zsortfunc.go（pdqsort・stable）を 1 行ずつ写した `src/engine/gosort.js`。
+  less・Less・Swap を呼ぶ順序と回数が本物と同じ（安定でない並べ方の同じ値の並び・less の中で数えた回数・Delve の状態の比較も一致）。
+  利用者の関数は、`pkgCtx` の `callFunc`・`callIfaceMethod` で入れ子に駆動して呼ぶ（ADR-005 の決定の 4。`prepareCall` から `funcCall`・`ifaceCall` を切り出した）。
+  `sort.Interface` はパッケージの型として `packages.js` に置き（`isType`）、型の位置の `sort.Interface` も読める。スライスでない値は本物と同じ `reflect: call of Swapper on array Value`（runtime error: の付かないパニック。`errorPanic`）。
+  例 `tests/cases/40_sort.go`・`41_panic_sort_swapper.go`・`42_sort_paths.go`（ヒープソート・breakPatterns・逆順などの道を通す）、エラー `tests/compile-errors/130・132〜134`。
+  見つけた（直していない）：(1) 関数リテラルを違う関数の型に渡したときの英語の文面が本物と違う（本物は `func(a, b int) int {…}`・`func(a int, b int) int` と引数の名前つきで書く。こちらは `(func literal)`・`func(int, int) int`）。
+  (2) `strings.Repeat` の負の回数のパニックに `runtime error:` が付く（本物は付かない。`errorPanic` を使えば直る）。(3) `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッドを `sort.Sort` から呼ぶのは未対応
 - **ハーネスの直し**（起動の前後に起きた失敗）
   - HAR-006（push 済み）：古い claude を API が断ったのを「hook が効いていない」と報告した → 読み分ける・試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる
   - HAR-007（push 済み）：状態の比較が map を回す順序に頼って CI でたまに落ちた → AST から見つけて `_nostate` を求める。`04_maps.go` を分けた

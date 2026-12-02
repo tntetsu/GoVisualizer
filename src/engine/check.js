@@ -222,8 +222,11 @@ class Checker {
       }
       case 'qualified': {
         // パッケージの型（strings.Builder）：import は使ったことにする（使っていない import のエラーを先に出さない）
-        const imp = this.imports.get(te.name.split('.')[0]);
+        const [pkgName, member] = te.name.split('.');
+        const imp = this.imports.get(pkgName);
         if (imp) imp.used = true;
+        const m = imp && PACKAGES[imp.path][member];
+        if (m?.isType) return m.type;   // sort.Interface
         throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
       }
       case 'pointer': return pointerTo(this.resolveType(te.elem, env));
@@ -1321,6 +1324,7 @@ class Checker {
         const m = PACKAGES[e.path][name];
         if (!m) throw this.error(`パッケージ ${e.name} に ${name} はありません（まだ対応していない関数かもしれません）`, n.property, `undefined: ${e.name}.${name}`);
         n.pkgMember = `${e.path}.${name}`;
+        if (m.isType) return { mode: 'type', type: m.type };
         if (m.const) {
           if (m.kind === 'float') return { mode: 'const', type: U.float, val: Rat.parse(m.value) };
           return { mode: 'const', type: U.int, val: m.value };
