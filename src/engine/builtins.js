@@ -26,6 +26,13 @@ const anyArgs = (s) => sliceElems(s).map(x => (isGoIface(x) ? [x.v, x.t] : [null
 /** errors.New・fmt.Errorf の値（本物は *errors.errorString） */
 const newError = (msg) => box({ __type__: 'GoError', msg }, ERROR_STRING);
 
+/** 文字列を値にするパニック（本物の panic("…")。runtime error: は付かず、recover の値は string） */
+function stringPanic(ja, en, ctx) {
+  const p = new GoPanic('custom', ja, ctx.loc, `panic: ${en}`);
+  p.value = box(encodeString(en), T.string);
+  return p;
+}
+
 /** fmt.Errorf（本物と同じ：%w がなければ *errors.errorString・1 つなら *fmt.wrapError・2 つ以上なら *fmt.wrapErrors） */
 function errorf(args, ctx) {
   const raw = sliceElems(args[1]);
@@ -237,7 +244,8 @@ export function callPackage(name, args, ctx) {
       return args[0].slice(a, b);
     }
     case 'strings.Repeat': {
-      if (args[1] < 0) throw ctx.panic('other', 'strings.Repeat の回数が負の数です', 'strings: negative Repeat count');
+      // 本物は panic("strings: negative Repeat count")（値は string。runtime error: は付かない）
+      if (args[1] < 0) throw stringPanic('strings.Repeat の回数が負の数です', 'strings: negative Repeat count', ctx);
       return args[0].repeat(Number(args[1]));
     }
     case 'strings.Replace': {
@@ -350,10 +358,7 @@ export function callPackage(name, args, ctx) {
     case 'strconv.FormatInt': {
       const base = Number(args[1]);
       if (base < 2 || base > 36) {
-        const en = 'strconv: illegal AppendInt/FormatInt base';
-        const p = new GoPanic('custom', `strconv.FormatInt の基数は 2〜36 です（${base} は使えません）`, ctx.loc, `panic: ${en}`);
-        p.value = box(encodeString(en), T.string);
-        throw p;
+        throw stringPanic(`strconv.FormatInt の基数は 2〜36 です（${base} は使えません）`, 'strconv: illegal AppendInt/FormatInt base', ctx);
       }
       return BigInt(args[0]).toString(base);
     }

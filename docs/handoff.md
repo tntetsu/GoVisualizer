@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜020 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜021 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,6 +20,9 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-021 `strings.Repeat` の負の回数のパニック）は済み**（npm test（409 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
+  本物は `panic("strings: negative Repeat count")` で、値は **string**（項目の題の `errorPanic` ではない。recover すると `%T` は `string`、`r.(error)` は false）。
+  strconv の基数のパニックと同じ形にし、builtins.js の `stringPanic` にまとめた。例は `tests/cases/53_panic_strings_repeat.go`（recover した値の型と、最後の止まり方）
 - **4 回目の起動の回（P2-020 関数リテラルを違う関数の型に渡したときの英語の文面）は済み**（npm test（408 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
   関数の型に引数・結果の名前を持たせた（types.js の `funcOf` の `names`。型が同じかには関わらない）。エラーの文面では本物の types2 と同じく `func(a int, b int) int`・`(n int, err error)` と書き、
   %T・パニックの文面（`typeString(t, true)`）では従来どおり名前を書かない（reflect と同じ）。宣言した関数・メソッドの値（`P{}.Get`）の型も名前つきになる（本物と同じ）。
