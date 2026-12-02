@@ -63,7 +63,7 @@ def guarded_of_path(path, cwd):
 
 
 def command_words(command):
-    for seg in re.split(r"&&|\|\||;|\||\n", command):
+    for seg in load_protect().split_segments(command):   # 引用符の中では区切らない（HAR-010）
         try:
             words = shlex.split(seg)
         except ValueError:

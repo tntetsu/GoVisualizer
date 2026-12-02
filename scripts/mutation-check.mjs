@@ -27,7 +27,11 @@ const MUTATIONS = [
   { name: 'hook：運用中のリポジトリの Edit を止めない', file: '.claude/hooks/protect-production.py',
     from: '        if name:\n            deny(REASON.format(name=name))\n        return', to: '        return', test: 'tests/harness.test.js' },
   { name: 'hook：heredoc の中身をコマンドと読む', file: '.claude/hooks/protect-production.py',
-    from: 'for seg in re.split(r"&&|\\|\\||;|\\||\\n", strip_heredocs(command)):', to: 'for seg in re.split(r"&&|\\|\\||;|\\||\\n", command):', test: 'tests/harness.test.js' },
+    from: 'for seg in split_segments(strip_heredocs(command)):', to: 'for seg in split_segments(command):', test: 'tests/harness.test.js' },
+  { name: 'hook：引用符の中の文字をリダイレクト・区切りと読む（HAR-010）', file: '.claude/hooks/protect-production.py',
+    from: '            else:\n                out.append("_")', to: '            else:\n                out.append(ch)', test: 'tests/loop.test.js' },
+  { name: 'hook：引用符の中の ; ・ | で区切る（HAR-010）', file: '.claude/hooks/protect-production.py',
+    from: 'for m in re.finditer(r"&&|\\|\\||;|\\||\\n", masked):', to: 'for m in re.finditer(r"&&|\\|\\||;|\\||\\n", command):', test: 'tests/loop.test.js' },
   { name: 'hook：兄弟のタグの一覧を止める', file: '.claude/hooks/protect-production.py',
     from: 'if sub == "tag" and (not rest', to: 'if False and (not rest', test: 'tests/harness.test.js' },
   // 危ないコマンド（Cpp-HAR-005・029）

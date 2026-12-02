@@ -60,7 +60,12 @@ test('運用中のリポジトリを書き換えるコマンドは止める', ()
     // heredoc で書く先は止める（中身は調べない。Cpp-HAR-026）
     "cat > ../JSVisualizer/x.txt <<'EOF'\nhello\nEOF",
     "echo hi\ncd ../JSVisualizer && git commit -m x",   // 改行で区切った 2 つ目のコマンド
+    'echo x > "../JSVisualizer/a b.txt"',   // 引用符で囲んだ書き込み先（HAR-010）
   ]) assert.equal(bash(h, c), 'deny', c);
+  // 引用符の中の > ・ ; ・ | は、リダイレクト・区切りではない（HAR-010）
+  for (const c of ["grep -n 'a > ../JSVisualizer/x' notes.md", 'echo "x; cd ../JSVisualizer && git commit -m x; y"', 'node -e "f(x=>../JSVisualizer/a)"']) {
+    assert.equal(bash(h, c), null, c);
+  }
   // その中で動いているシェルからの書き換え
   assert.equal(bash(h, 'git commit -am x', join(PROJECTS, 'JSVisualizer')), 'deny');
 });

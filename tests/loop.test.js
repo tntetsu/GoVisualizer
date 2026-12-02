@@ -315,6 +315,20 @@ test('ループの hook：リポジトリの外とハーネス・ループの仕
   }
 });
 
+test('ループの hook：引用符の中の > ・ | ・ ; を、リダイレクト・区切りと読まない（HAR-010）', () => {
+  // 0015 の回で実際に止めた形（node -e の中のアロー関数と正規表現を、/^(maybe への書き込みと読んだ）
+  for (const c of [
+    `node -e "\nimport('./tests/tools/dlv-states.js').then(async m=>{const r=await m.dlvChanges(require('fs').readFileSync('a.go','utf8'));console.log(r.changes.filter(c=>/^(maybe|run|runN):/.test(c)).join(' '))})"; npm test > /tmp/claude-1/test.log 2>&1`,
+    `grep -n 'a > /etc/x' notes.md`,
+    `echo "x; gh pr create; y"`,
+    `echo 'a | claude -p hi | b'`,
+  ]) assert.equal(sh(c), null, c);
+  // 引用符で囲んだ書き込み先・引用符の外の区切りは、これまでどおり止める
+  for (const c of [`echo x > "../CppVisualizer/a b.txt"`, `echo "a;b" ; gh pr create`, `node -e "1" > ../CppVisualizer/x`]) {
+    assert.equal(sh(c), 'deny', c);
+  }
+});
+
 test('ループの hook を、設定（.claude/settings.json）が Edit・Write・Bash の前に登録している', () => {
   const s = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8'));
   const entry = s.hooks.PreToolUse.find(e => JSON.stringify(e).includes('loop-guard.py'));
