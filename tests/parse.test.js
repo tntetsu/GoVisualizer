@@ -88,12 +88,27 @@ test('`@lezer/go` が誤りにしない所の構文エラー（自動のセミ�
   assert.deepEqual(err('package main\n\nfunc main() {\n\tx := []int{1, 2, 3\n\t}\n\t_ = x\n}\n'), [4, 'syntax error: unexpected newline in composite literal; possibly missing comma or }']);
 });
 
-test('まだ対応していない構文は、そう説明する（ゴルーチン・チャネル・ジェネリクス・型 switch）', () => {
+test('まだ対応していない構文は、そう説明する（ゴルーチン・チャネル・select・ジェネリクス）', () => {
   const msg = (body) => { try { parse(`package main\n\nfunc main() {\n\t${body}\n}\n`); } catch (e) { return e.message; } return null; };
   assert.match(msg('go f()'), /ゴルーチン.*まだ対応していません/);
   assert.match(msg('ch := make(chan int)'), /チャネル.*まだ対応していません/);
-  assert.match(msg('switch v := x.(type) {\n\t}'), /型 switch.*まだ対応していません/);
+  assert.match(msg('select {\n\t}'), /select 文.*まだ対応していません/);
   assert.throws(() => parse('package main\n\nfunc Map[T any](x T) T { return x }\n\nfunc main() {}\n'), /型パラメータ/);
+});
+
+test('型 switch は SwitchStatement に typeSwitch を付ける（変数・初期化の文・case nil・複数の型・default）', () => {
+  const sw = (head, body = 'case nil, int:\n\tdefault:') => parse(`package main\n\nfunc main() {\n\t${head} {\n\t${body}\n\t}\n}\n`).body[0].body.body[0];
+  const a = sw('switch v := x.(type)');
+  assert.equal(a.type, 'SwitchStatement');
+  assert.equal(a.typeSwitch.binding.name, 'v');
+  assert.equal(a.typeSwitch.expression.name, 'x');
+  assert.equal(a.init, null);
+  assert.deepEqual(a.cases.map(c => [c.default, c.types.map(t => t?.name ?? null), c.typeNodes.map(t => t.text)]), [[false, [null, 'int'], ['nil', 'int']], [true, [], []]]);
+  const b = sw('switch y := f(); y.p.(type)', 'case []int:');
+  assert.equal(b.typeSwitch.binding, null);
+  assert.equal(b.init.type, 'VariableDeclaration');
+  assert.equal(b.typeSwitch.expression.type, 'MemberExpression');
+  assert.equal(b.cases[0].types[0].kind, 'slice');
 });
 
 test('import の別名は名前を覚える。. の import はまだ対応していない', () => {

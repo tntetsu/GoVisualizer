@@ -660,7 +660,7 @@ function* elided(n, et, env, rt, d, cd) {
 
 function typeAssert(v, node, commaOk) {
   const t = node.assertType;
-  const ok = v !== null && (isIface(t) ? implementsAt(v.t, t) : identical(v.t, t) || typeString(v.t, true) === typeString(t, true));
+  const ok = v !== null && dynamicTypeIs(v, t);
   if (commaOk) return tuple([ok ? (isIface(t) ? v : v.v) : zeroValue(t), ok]);
   if (!ok) {
     const it = typeString(node.expression.gtype, true);
@@ -671,6 +671,11 @@ function typeAssert(v, node, commaOk) {
     throw p;
   }
   return isIface(t) ? v : copyValue(v.v);
+}
+
+/** インターフェースの値（nil でない）の動的な型が t か（t がインターフェースなら、それを満たすか） */
+function dynamicTypeIs(v, t) {
+  return isIface(t) ? implementsAt(v.t, t) : identical(v.t, t) || typeString(v.t, true) === typeString(t, true);
 }
 
 function implementsAt(dyn, it) {
@@ -1277,10 +1282,15 @@ function* rangeStmt(node, env, rt, d, cd) {
 function* switchStmt(node, env, rt, d, cd) {
   const senv = new GoScope(env, 'block');
   if (node.init) yield evaluate(node.init, senv, rt, d, cd);
-  const tag = node.discriminant ? yield value(node.discriminant, senv, rt, d, cd) : true;
+  const ts = node.typeSwitch;
+  const tag = ts ? yield value(ts.expression, senv, rt, d, cd) : node.discriminant ? yield value(node.discriminant, senv, rt, d, cd) : true;
   let idx = -1;
   for (let i = 0; i < node.cases.length && idx < 0; i++) {
     const c = node.cases[i];
+    if (ts) {
+      if (c.typeList.some(t => (t === null ? tag === null : tag !== null && dynamicTypeIs(tag, t)))) idx = i;
+      continue;
+    }
     for (const t of c.tests) {
       if (valuesEqual(yield value(t, senv, rt, d, cd), tag)) { idx = i; break; }
     }
@@ -1290,6 +1300,8 @@ function* switchStmt(node, env, rt, d, cd) {
   for (let k = idx; k < node.cases.length; k++) {
     const c = node.cases[k];
     const cenv = new GoScope(senv, 'block');
+    // 型 switch の変数：case の型が具体的な型なら中の値を写す。インターフェース・nil・複数の型・default なら x の値のまま
+    if (ts?.binding) declareVar(cenv, ts.binding.name, c.bindType, isIface(c.bindType) ? tag : copyValue(tag.v), rt);
     // 当てはまった case（ラベルの位置）で止まる（JavaVisualizer の CaseMatch と同じ）
     rt.recorder.record({ type: 'CaseMatch', loc: c.head.loc, end: c.head.end }, cenv, d, cd, () => tag);
     let fell = false;
@@ -1307,7 +1319,7 @@ function* switchStmt(node, env, rt, d, cd) {
 // ── プログラム ─────────────────────────────────────────────────────────────────
 
 /** AST の子をたどるときに飛ばすプロパティ（型・参照・位置） */
-const SKIP = new Set(['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'litType', 'assertType', 'convType', 'makeType', 'newType', 'method',
+const SKIP = new Set(['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'litType', 'assertType', 'typeList', 'bindType', 'staticType', 'convType', 'makeType', 'newType', 'method',
   'opType', 'cmpType', 'recvType', 'constValue', 'resultVars', 'head', 'closeLoc', 'bodyEnd']);
 
 /** n の中の関数リテラルに名前を付ける（本物と同じく、関数 F の中は F.func1・F.func2、その中は F.func1.1） */

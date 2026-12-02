@@ -14,7 +14,7 @@
  *
  * AST に足した Go のノード（ADR-001 の表）：SliceExpression・CompositeLiteral・TypeAssertion・DeferStatement・
  * TypeDeclaration・ConstDeclaration・FallthroughStatement・LabeledStatement、型を書いた所の TypeExpr。
- * `for … range` は ForOfStatement、`a, b = b, a` は AssignmentExpression（left・right の代わりに targets・values）
+ * 型 switch は SwitchStatement に typeSwitch を付けたもの。`for … range` は ForOfStatement、`a, b = b, a` は AssignmentExpression（left・right の代わりに targets・values）
  */
 import { parser as goParser } from '@lezer/go';
 import { GoSyntaxError, GoUnsupportedError } from './errors.js';
@@ -387,7 +387,7 @@ class Converter {
       case 'GoStatement': throw this.unsupported('ゴルーチン（go 文）', n, 'goroutines (go statements)');
       case 'SelectStatement': throw this.unsupported('select 文', n, 'select statements');
       case 'SendStatement': throw this.unsupported('チャネル', n, 'channels');
-      case 'TypeSwitchStatement': throw this.unsupported('型 switch', n, 'type switches');
+      case 'TypeSwitchStatement': return [this.typeSwitchStmt(n)];
     }
     throw this.unsupported(`文（${n.name}）`, n, `statement (${n.name})`);
   }
@@ -490,6 +490,36 @@ class Converter {
       }
     }
     return this.node('SwitchStatement', n.from, n.to, { init, discriminant, cases });
+  }
+
+  /**
+   * 型 switch（switch v := x.(type) { case int: … }）。SwitchStatement に typeSwitch（binding・expression）を付け、
+   * case には値（tests）の代わりに型の並び（types。case nil は null）を付ける。当てはまった case で止まるのは値の switch と同じ
+   */
+  typeSwitchStmt(n) {
+    const all = this.all(n);
+    const blockNode = all.find(k => k.name === 'SwitchBlock');
+    const semi = all.findIndex(k => k.name === ';');
+    const init = semi >= 0 ? this.simpleStmt(all.slice(0, semi).find(k => /^[A-Z]/.test(k.name))) : null;
+    const rest = all.slice(semi + 1, all.findIndex(k => k.name === '.' && all[all.indexOf(k) + 2]?.name === 'type'));
+    const def = rest.find(k => k.name === 'DefName');
+    const exprNode = rest.filter(k => /^[A-Z]/.test(k.name) && k.name !== 'DefName').pop();
+    const binding = def ? this.ident(def) : null;
+    const expression = this.expr(exprNode);
+    const cases = [];
+    let cur = null;
+    for (const c of this.kids(blockNode)) {
+      if (c.name === 'Case') {
+        const isDefault = this.all(c)[0].name === 'default';
+        const types = isDefault ? [] : this.kids(c).map(k => (k.name === 'TypeName' && this.text(k) === 'nil' ? null : this.type(k)));
+        const typeNodes = isDefault ? [] : this.kids(c).map(k => ({ loc: this.pm.loc(k.from), text: this.text(k) }));
+        cur = this.node('SwitchCase', c.from, c.to, { default: isDefault, tests: [], types, typeNodes, test: null, consequent: [], head: { loc: this.pm.loc(c.from), end: this.pm.end(c.to) } });
+        cases.push(cur);
+      } else if (cur) {
+        cur.consequent.push(...this.stmt(c));
+      }
+    }
+    return this.node('SwitchStatement', n.from, n.to, { init, discriminant: null, typeSwitch: { binding, expression }, cases });
   }
 
   // ── 式 ──

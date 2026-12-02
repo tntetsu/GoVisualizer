@@ -755,6 +755,7 @@ class Checker {
   }
 
   switchStmt(s, env) {
+    if (s.typeSwitch) return this.typeSwitchStmt(s, env);
     const e = new Env(env);
     if (s.init) this.stmt(s.init, e);
     let tagT = T.bool;
@@ -801,6 +802,68 @@ class Checker {
         this.stmts(c.consequent, ce);
       });
     }, env, false);
+  }
+
+  /** 型 switch（switch v := x.(type)）。v は case ごとの変数で、どの case でも使わなければエラー（本物と同じ） */
+  typeSwitchStmt(s, env) {
+    const e = new Env(env);
+    if (s.init) this.stmt(s.init, e);
+    const { binding, expression } = s.typeSwitch;
+    if (binding?.name === '_') throw this.error(':= の左に _ だけを書くことはできません（新しい変数がありません）', binding, 'no new variable on left side of :=');
+    const x = this.expr(expression, e);
+    this.single(x, expression);
+    // インターフェースでなくても、case の中は続けて調べる（中で使った名前を「使っていない」と数えない。本物と同じ）
+    const notIface = !isIface(x.type);
+    if (notIface) {
+      this.report(this.error(`${exprString(expression)} はインターフェースではありません（型 switch はインターフェースの値にだけ使えます）`, expression,
+        `${exprString(expression)} (${this.desc(x)}) is not an interface`));
+    }
+    if (s.cases.filter(c => c.default).length > 1) {
+      const [d1, d2] = s.cases.filter(c => c.default);
+      this.report(this.error('default が 2 つあります', d2, `multiple defaults (first at ./main.go:${d1.loc.line}:${d1.loc.column})`));
+    }
+    const seen = [];   // { type（nil は null）, loc }
+    const vars = [];
+    this.loop(s, () => {
+      for (const c of s.cases) {
+        c.typeList = [];
+        c.types.forEach((te, i) => this.guard(() => {
+          const at = c.typeNodes[i];
+          const t = te ? this.resolveType(te, e) : null;
+          const prev = seen.find(p => (p.type === null ? t === null : t !== null && identical(p.type, t)));
+          if (prev) {
+            throw this.error(`case ${at.text} が 2 回あります（同じ型の case は 1 つだけ書けます）`, { loc: at.loc },
+              `duplicate case ${at.text} in type switch\n\t./main.go:${prev.loc.line}:${prev.loc.column}: previous case`);
+          }
+          seen.push({ type: t, loc: at.loc });
+          if (t && !isIface(t) && !notIface) {
+            const miss = missingMethod(t, x.type);
+            if (miss) {
+              throw this.error(`${exprString(expression)} の型 ${typeString(x.type)} は、${at.text} の値を持てません（${at.text} にはメソッド ${miss.name} が${miss.ptrRecv ? 'ありません（ポインタのレシーバのメソッドです）' : 'ありません'}）`, { loc: at.loc },
+                `impossible type switch case: ${at.text}\n\t${exprString(expression)} (${this.desc(x)}) cannot have dynamic type ${at.text} (${miss.ptrRecv ? `method ${miss.name} has pointer receiver` : `missing method ${miss.name}`})`);
+            }
+          }
+          c.typeList.push(t);
+        }));
+        const ce = new Env(e);
+        if (binding) {
+          // case の型が 1 つなら v はその型。nil・複数の型・default では x と同じ型
+          const t = c.typeList.length === 1 && c.typeList[0] !== null && c.types.length === 1 ? c.typeList[0] : x.type;
+          const v = { kind: 'var', name: binding.name, type: t, decl: binding, used: false, global: false, fnNode: this.fnNode };
+          ce.names.set(binding.name, v);
+          c.bindType = t;
+          vars.push(v);
+        }
+        const last = c.consequent[c.consequent.length - 1];
+        if (last?.type === 'FallthroughStatement') this.report(this.error('型 switch では fallthrough を使えません', last, 'cannot fallthrough in type switch'));
+        this.stmts(c.consequent.filter(st => st !== last || last.type !== 'FallthroughStatement'), ce);
+      }
+    }, env, false);
+    s.typeSwitch.staticType = x.type;
+    if (binding && !vars.some(v => v.used)) {
+      this.report(this.error(`変数 ${binding.name} を宣言しましたが、どの case でも使っていません（使わないなら switch ${exprString(expression)}.(type) と書きます）`, binding,
+        `${binding.name} declared and not used`));
+    }
   }
 
   returnStmt(s, env) {

@@ -20,6 +20,11 @@
   - ループが見つけた（直していない）：(1) パッケージを値として使う（`fmt.Println(fmt)`）の英語の文面が本物（`use of package fmt not in selector`）と違う（`check.js` の single）。
     (2) 同じ文に別のエラーがあると、別名を「使っていない」と数える（エラーのあとの立ち直り方。P2-012 と同じ課題）。(3) Delve は関数の値の引数を関数の最初の行で `nil` と読み、
     状態の比較が食い違う（例では関数を引数に渡さずに書いた）。→ 田中さんの判断で、3 つとも進捗ファイルの P2-013〜015 にしてループに任せた
+- **2 回目の起動の回（ループが書く）**：P2-004 型 switch は済み。AST は新しい型を足さず `SwitchStatement` に `typeSwitch`（binding・expression）を付け、case は `types`（`case nil` は null）。
+  例 `tests/cases/35_type_switch.go`、エラー `tests/compile-errors/109〜117`（使わない v は本物どおり `v declared and not used`。インターフェースでない値・default が 2 つでも case の中を続けて調べる）。
+  見つけた（直していない）：(1) `any` の値と型のない定数の演算（`v + 1`）の英語の文面が本物（`mismatched types any and untyped int`）と違う（`int` と出す）。
+  (2) 値の switch で default が 2 つ・条件が nil のとき、throw するので後の case を調べず、`fmt` を「使っていない」と先に出す（P2-012 と同じ立ち直り方の課題）。
+  (3) 状態の比較で、同じ時点に 2 つの変数が現れると並び順が Delve と違うことがある（`switch y := a; t := y.(type)`。例では init を代入にした）
 - **ハーネスの直し**（起動の前後に起きた失敗）
   - HAR-006（push 済み）：古い claude を API が断ったのを「hook が効いていない」と報告した → 読み分ける・試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる
   - HAR-007（push 済み）：状態の比較が map を回す順序に頼って CI でたまに落ちた → AST から見つけて `_nostate` を求める。`04_maps.go` を分けた
