@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜016 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜017 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,6 +20,10 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-017 値の switch の条件・default の誤りのあとの立ち直り方）は済み**（npm test（397 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  値の switch（check.js の `switchStmt`）で、条件が `nil`・条件の式が誤り（`undefined: zz` など）・`default` が 2 つのとき、そこで止めずに記録して、後の case の値と中の文を調べる（本物の types2 と同じ）。
+  条件が誤りのときは、case の値は調べるが、条件の型とは合わせない（本物も case の値の型のエラーを出さない）。条件の中の import は P2-014 と同じく使ったことにする。
+  例は `tests/compile-errors/147〜150_switch_*.go`（147〜149 は直す前は `declared and not used: y` が先に出ていた）。型 switch は前から同じ立ち直り方
 - **4 回目の起動の回（P2-016 インターフェースと型のない定数の演算）は済み**（npm test（393 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
   本物（go1.27 の types2）は、インターフェースの値と型の決まっていない**数**の定数（int・rune・float）の演算を、定数を既定の型にせずに
   `mismatched types any and untyped int` と言う（文字列・真偽の定数は既定の型 `string`・`bool` で言う。こちらは前から同じ）。比べる演算（`==`・`<` など）で相手が空のインターフェース（`any`）のときだけ、従来どおり既定の型にする。
@@ -36,7 +40,7 @@
   文（ブロックの中の文・if／for の初期化の文と条件）が誤りで止まったとき、その文の中のセレクタ（`str.ToLower`）と型（`str.Builder`）の import を使ったことにする
   （check.js の `guard` に node を渡すと `useImports` が働く。ローカルの名前が隠しているときは数えない。名前だけの `str` は数えない＝本物と同じ）。
   例は `tests/compile-errors/139〜142_recover_import_alias_*.go`（呼び出しの引数・二項演算・if の条件・名前だけの `str` は従来どおり「使っていない」）。
-  残り：誤りの文の中の**変数**は数えていない（P2-017 の switch と合わせて扱うか、人が決める）。`str.Builder`（別名の付いたパッケージの型）は「まだ対応していない」になる
+  残り：誤りの文の中の**変数**は数えていない（switch の条件・default は P2-017 で直した。ほかの文の中の変数は、人が決める）。`str.Builder`（別名の付いたパッケージの型）は「まだ対応していない」になる
 - **4 回目の起動の回（P2-013 パッケージを値として使ったとき）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   英語の文面を本物（go1.27）の `use of package fmt not in selector` にした（check.js の `single`）。あわせて、セレクタの外の `fmt` を「使った」と数えないようにした（本物の types2 と同じ。
   `x := fmt` だけのプログラムは、本物の最初のエラーが `"fmt" imported and not used`（3 行目）になる）。例は `tests/compile-errors/136〜138_package_as_value_*.go`（引数・`:=`・`var`）

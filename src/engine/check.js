@@ -815,18 +815,23 @@ class Checker {
     if (s.typeSwitch) return this.typeSwitchStmt(s, env);
     const e = new Env(env);
     if (s.init) this.stmt(s.init, e);
+    // 条件・default の誤りは記録して、後の case も調べる（中で使った変数・import を「使っていない」と先に言わない。本物の types2 と同じ。P2-017）
     let tagT = T.bool;
-    let tag = null;
+    let tagBad = false;   // 条件が誤り（nil など）。case の値は調べるが、条件の型とは合わせない
     if (s.discriminant) {
-      tag = this.expr(s.discriminant, e);
-      this.single(tag, s.discriminant);
-      if (tag.mode === 'nil') throw this.error('switch に nil は書けません', s.discriminant, 'use of untyped nil in switch expression');
-      this.convertUntyped(tag, defaultType(tag.type), 'switch');
-      tagT = tag.type;
+      this.guard(() => {
+        tagBad = true;
+        const tag = this.expr(s.discriminant, e);
+        this.single(tag, s.discriminant);
+        if (tag.mode === 'nil') throw this.error('switch に nil は書けません', s.discriminant, 'use of untyped nil in switch expression');
+        this.convertUntyped(tag, defaultType(tag.type), 'switch');
+        tagT = tag.type;
+        tagBad = false;
+      }, s.discriminant, e);
     }
     if (s.cases.filter(c => c.default).length > 1) {
       const [d1, d2] = s.cases.filter(c => c.default);
-      throw this.error('default が 2 つあります', d2, `multiple defaults (first at ./main.go:${d1.loc.line}:${d1.loc.column})`);
+      this.report(this.error('default が 2 つあります', d2, `multiple defaults (first at ./main.go:${d1.loc.line}:${d1.loc.column})`));
     }
     this.loop(s, () => {
       s.cases.forEach((c, ci) => {
@@ -834,6 +839,7 @@ class Checker {
           this.guard(() => {
             const x = this.expr(t, e);
             this.single(x, t);
+            if (tagBad) return;
             if (!s.discriminant) {
               if (!isBoolean(x.type)) throw this.error('条件を書かない switch の case には、真か偽になる式を書きます', t, `invalid case ${exprString(t)} in switch (mismatched types ${typeString(x.type)} and bool)`);
               this.convertUntyped(x, T.bool, 'switch');
