@@ -50,7 +50,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [007](HAR-007-map-range-order-in-state-test.md) | 変数の状態の比較が、map を range で回す例（04_maps.go）を比べていて、CI でたまに落ちた（`_nostate` を付けるのが人の注意だけだった） | `tests/line-state.test.js` が AST から map を回す例を見つけ、`_nostate` がなければ失敗する。例を分けた | 済み |
 | [008](HAR-008-loop-running-handoff-and-live-log.md) | ループの実行中、引継ぎの hook が人のセッションに引継ぎを書かせようとした（書くとループの回を「人に返す」にする）。回の途中のログが見えず、Stop の hook で続けた回の時間を短く記録した | ループが実行中の印 `.loop/running` を置き、引継ぎの hook は人のセッションでは止めない。ログは受け取るたびに書き足す。時間は足し合わせる | 済み |
 | [009](HAR-009-pgrep-wait-self-match.md) | 確認の終わりを待つ見張り（`while pgrep -f …`）が自分に当たって抜けず、ループの回が 9〜18 分むだに待った。わざと壊す確認は 1 つずつ順に流して 11 分以上かかっていた | hook `command-guard.py` が待ちの条件の `pgrep -f` を止める（Monitor にも）。1 回分の指示に待ち方を書く。わざと壊す確認を 4 つ並べて流す | 済み |
-| [010](HAR-010-quoted-redirect-misread.md) | ループの hook が、`node -e "…c=>/^(maybe|run):/…"` の引用符の中の `=>` と `/` を、リポジトリの外（`/^(maybe`）への書き込みと読んで止めた（0015） | 書き込み先と区切りを読む `protect-production.py` が、引用符の中の `>`・`|`・`;` を数えない（ループの hook も同じ読み方を使う） | 済み |
+| [010](HAR-010-quoted-redirect-misread.md) | ループの hook が、`node -e "…c=>/^(maybe\|run):/…"` の引用符の中の `=>` と `/` を、リポジトリの外（`/^(maybe`）への書き込みと読んで止めた（0015） | 書き込み先と区切りを読む `protect-production.py` が、引用符の中の `>`・`\|`・`;` を数えない（ループの hook も同じ読み方を使う） | 済み |
 
 ## エージェントが使う道具
 
