@@ -25,6 +25,10 @@
   見つけた（直していない）：(1) `any` の値と型のない定数の演算（`v + 1`）の英語の文面が本物（`mismatched types any and untyped int`）と違う（`int` と出す）。
   (2) 値の switch で default が 2 つ・条件が nil のとき、throw するので後の case を調べず、`fmt` を「使っていない」と先に出す（P2-012 と同じ立ち直り方の課題）。
   (3) 状態の比較で、同じ時点に 2 つの変数が現れると並び順が Delve と違うことがある（`switch y := a; t := y.(type)`。例では init を代入にした）
+  P2-005 メソッドの式は済み。`T.M`・`(*T).M` の検査は `check.js` の `methodExpr`（レシーバを最初の引数に足した関数の型。埋め込みのメソッドも）、
+  実行は `interpreter.js` の `methodExprValue`・`methodExprRecv`（値のレシーバは写す。`(*T).M` に nil を渡すと本物と同じ `value method main.T.M called using nil *T pointer`）。
+  `(*T)` を括弧の中の型として読めるように、`unary` で `*` の型の判定を `single` の前にした。例 `tests/cases/36・37`、エラー `tests/compile-errors/118〜122`。
+  残した（直していない）：インターフェースのメソッドの式（`Stringer.String`）は「まだ対応していません」のまま
 - **ハーネスの直し**（起動の前後に起きた失敗）
   - HAR-006（push 済み）：古い claude を API が断ったのを「hook が効いていない」と報告した → 読み分ける・試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる
   - HAR-007（push 済み）：状態の比較が map を回す順序に頼って CI でたまに落ちた → AST から見つけて `_nostate` を求める。`04_maps.go` を分けた

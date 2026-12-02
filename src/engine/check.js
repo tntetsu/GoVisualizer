@@ -1262,9 +1262,9 @@ class Checker {
       return { mode: 'value', type: pointerTo(x.type) };
     }
     const x = this.expr(n.argument, env);
+    if (op === '*' && x.mode === 'type') return { mode: 'type', type: pointerTo(x.type) };
     this.single(x, n.argument);
     if (op === '*') {
-      if (x.mode === 'type') return { mode: 'type', type: pointerTo(x.type) };
       if (x.mode === 'nil') throw this.error('nil の指す先は読めません', n, 'invalid operation: cannot indirect nil');
       if (!isPointer(x.type)) throw this.error(`${exprString(n.argument)} はポインタではありません（* はポインタの指す先を読みます）`, n, `invalid operation: cannot indirect ${exprString(n.argument)} (${this.desc(x)})`);
       return { mode: 'var', type: under(x.type).elem };
@@ -1311,12 +1311,9 @@ class Checker {
         }
         return { mode: 'value', type: m.type, pkgFunc: n.pkgMember };
       }
-      if (e?.kind === 'type') {
-        // メソッドの式（T.Method）は Phase 0 では扱わない
-        throw new GoUnsupportedError('メソッドの式（型.メソッド）', n.loc, 'method expressions');
-      }
     }
     const x = this.expr(n.object, env);
+    if (x.mode === 'type') return this.methodExpr(n, x.type);
     this.single(x, n.object);
     const t = x.type;
     const m = lookupMember(t, name);
@@ -1347,6 +1344,34 @@ class Checker {
     }
     if (n.methodValue) return { mode: 'value', type: m.method.type };
     return { mode: 'value', type: m.method.type, method: true };
+  }
+
+  /**
+   * メソッドの式 T.M・(*T).M：レシーバを最初の引数に足した関数の値（func(T, 引数…) 戻り値）。
+   * 値のレシーバのメソッドは T でも *T でも取れ、ポインタのレシーバのメソッドは *T からだけ取れる
+   */
+  methodExpr(n, t) {
+    const name = n.property.name;
+    if (isIface(t)) throw new GoUnsupportedError('インターフェースのメソッドの式（インターフェース.メソッド）', n.loc, 'method expressions on interface types');
+    const m = lookupMember(t, name);
+    if (m?.kind === 'field') {
+      throw this.error(`${name} はフィールドです。型 ${typeString(t)} から取り出せるのはメソッドだけです（フィールドは値から取り出します）`, n, `operand for field selector ${name} must be value of type ${typeString(t)}`);
+    }
+    if (!m || m.kind !== 'method') {
+      throw this.error(`${typeString(t)} には ${name} というメソッドがありません`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
+    }
+    if (m.ptrRecv && !isPointer(t) && !isPointer(this.typeAt(t, m.path))) {
+      const T0 = typeString(t);
+      throw this.error(`${name} はポインタのレシーバのメソッドなので、${T0}.${name} ではなく (*${T0}).${name} と書きます`, n.property,
+        `invalid method expression ${exprString(n)} (needs pointer receiver (*${T0}).${name})`);
+    }
+    const ft = under(m.method.type);
+    n.methodExpr = {
+      decl: m.method.decl, path: m.path, ptrRecv: m.ptrRecv, viaPtr: isPointer(t),
+      name: isPointer(t) ? `(*${typeString(under(t).elem)}).${name}` : `${typeString(t)}.${name}`,
+      panicName: `${typeString(m.recvType, true)}.${name}`, recvTypeName: typeString(t),
+    };
+    return { mode: 'value', type: funcOf([t, ...ft.params], ft.results, ft.variadic) };
   }
 
   /** 型 t から埋め込みのフィールドの列 path をたどった型 */

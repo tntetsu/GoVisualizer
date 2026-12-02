@@ -301,6 +301,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     case 'MemberExpression': {
       if (node.pkgMember) return node.constValue;
       if (node.methodValue) return yield methodValue(node, env, rt, d, callDepth);
+      if (node.methodExpr) return methodExprValue(node.methodExpr);
       const p = yield place(node, env, rt, d, callDepth);
       if (node.commaOk) return tuple([p.get(), p.has()]);   // v, ok := m[k]
       return p.get();
@@ -733,6 +734,26 @@ function* methodValue(node, env, rt, d, cd) {
   return boundMethod(decl, { recv });
 }
 
+/** メソッドの式 T.M・(*T).M の関数の値（呼ぶと、最初の引数をレシーバにする） */
+function methodExprValue(me) {
+  const v = { __type__: 'JSFunction', name: me.name, params: [me.decl.recv?.name ?? '_', ...me.decl.params.map(p => p.name)] };
+  Object.defineProperty(v, 'decl', { value: me.decl, enumerable: false });
+  Object.defineProperty(v, 'methodExpr', { value: me, enumerable: false });
+  return v;
+}
+
+/** メソッドの式で呼ぶときのレシーバ（値のレシーバは写す。(*T).M で nil を渡すと、本物と同じパニック） */
+function methodExprRecv(me, arg, loc) {
+  if (arg === null && me.viaPtr && (me.path.length > 0 || !me.ptrRecv)) {
+    if (me.path.length > 0) throw nilPanic(loc);
+    throw new GoPanic('other', `nil のポインタで、値のレシーバのメソッド ${me.panicName} を呼ぼうとしました（ポインタが nil です）`, loc,
+      `panic: value method ${me.panicName} called using nil ${me.recvTypeName} pointer`);
+  }
+  const recv = embeddedRecv(arg, me.path, me.ptrRecv);
+  if (me.ptrRecv) return recv;
+  return copyValue(isGoPtr(recv) ? ptrLoad(recv) : recv);
+}
+
 /** レシーバを決めたメソッドの関数の値（画面には関数として見せる。レシーバは見せない） */
 function boundMethod(decl, { recv, errorMsg }) {
   const v = { __type__: 'JSFunction', name: decl.displayName ?? decl.id?.name, params: decl.params.map(p => p.name) };
@@ -806,6 +827,10 @@ function* prepareCall(node, env, rt, d, cd) {
       const args = yield argValues(node, env, rt, d, cd);
       if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
       if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
+      if (f.methodExpr) {
+        const [first, ...rest] = args;
+        return { kind: 'user', fn: f.decl, recv: methodExprRecv(f.methodExpr, first, node.loc), args: rest, node };
+      }
       // メソッドの値：値のレシーバは、呼ぶたびに覚えた値を写して渡す（呼んだ先で変えても、次の呼び出しに残らない）
       const recv = f.recv !== undefined && !f.decl.ptrRecv ? copyValue(f.recv) : f.recv;
       return { kind: 'user', fn: f.decl, closureEnv: f.env, recv, args, node };
