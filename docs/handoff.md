@@ -18,11 +18,14 @@
 - push（田中さんの許可）：JSInterpreter の `feature/interp-core`（b39951c）とタグ `multilang-core-2026.12.01`、GoVisualizer の main（8bfebc2）、agentic-coding-notes（3ebe328。共有のリポジトリで、ほかのセッションの未 push の 1 コミット 38b6960「XR-015 を済みに」も一緒に出た）。GoVisualizer の CI は成功（run 46629370096、約 4 分）
 - push：書き込みの追跡（5b14985）。CI は成功（run 46645019869、約 4 分）
 - **書き込みの追跡は後日に共通コアへ移す**（田中さん。Python（ADR-015）・C/C++（ADR-016）も評価器をトランポリンにし、同じ時間の 2 乗に当たっている。台帳 XR-018・XR-019）。手順・各言語の評価器の約束・確かめ方は [write-tracking-core-plan.md](write-tracking-core-plan.md)
-- 利用者の確認待ち：(1) 台帳 XR-019 から記録の文書を指す（XR-019 は PyVisualizer のセッションが書いている途中で未コミット。向こうがコミットした後に足す）、(3) Python・Java・C/C++ の CI の参照を新しいタグに上げる（各リポジトリのセッションで。台帳 XR-016 の残り）、(4) Phase 1 の作業ブランチの変更と台帳の登録
+- 台帳 XR-019 に、GoVisualizer で直したやり方と記録の文書の置き場を書いた（agentic-coding-notes のコミット ee30508。CppVisualizer のセッションの push で一緒に出た）。記録の文書は push 済み（f743022）
+- ハーネス：CppVisualizer の HAR-031・032 を写した（`npm test` 279 件・わざと壊す確認 48 通り）。031：わざと壊す確認の表を export し、`tests/harness.test.js` が「どの壊し方も壊す場所がちょうど 1 か所ある」を数秒で確かめる（写したとたん、印を上げたことで古くなった壊し方を 1 つ見つけた）。032：共有のリポジトリの push をほかのコマンドとつなぐと hook が止め、push だけなら出ていくコミットを見せる（12-01 の私の失敗と同じ形。CppVisualizer の側は 12-02 に私の ee30508 を一緒に push した。台帳はそれで push 済み）
+- Python・Java・C/C++ の CI の参照は、それぞれのセッションが `multilang-core-2026.12.01` に上げた（XR-016 の残りは各セッションで閉じる）
+- 利用者の確認待ち：(1) このハーネスの写しのコミットの push、(2) Phase 1 の作業ブランチの変更と台帳の登録
 
 ### 次にやること
 
-1. 台帳 XR-019 がコミットされたら、「GoVisualizer で直したやり方は docs/write-tracking-core-plan.md」と追記する。共通コアへ移すのは、田中さんが決めた日に、その文書の 4 節の手順で
+1. 共通コアへ移すのは、田中さんが決めた日に、[write-tracking-core-plan.md](write-tracking-core-plan.md) の 4 節の手順で
 2. Phase 2 の課題：スライスの上限（暫定 2^20 個）の値と文面を決める
 3. **Phase 1（土台の調整）**：スライスの見せ方（報告書 3.3 節）。`../JSVisualizer-multilang` を変えるので、許可を取り、台帳に載せる。`check-siblings.mjs` を写す
 4. 段階 L → ループの最初の起動

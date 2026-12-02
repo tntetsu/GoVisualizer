@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-030 -->
+<!-- 反映済み: Cpp-HAR-032 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -17,6 +17,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | push・タグの push・公開・リポジトリの作成と設定につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask` と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
 | `pkill -f`・`killall`・`pgrep -f` の結果をそのまま `kill` に渡す形を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005・HAR-003） | `tests/harness.test.js` |
 | 共有のリポジトリ（agentic-coding-notes・作業ブランチの worktree）で、ほかのセッションの未コミットの変更を自分のコミットに入れない | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（Cpp-HAR-029、台帳 XR-013） | `tests/harness.test.js` |
+| 共有のリポジトリで、ほかのセッションのまだ push していないコミットを push しない | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（Cpp-HAR-032。GoVisualizer も 12-01 に同じ失敗をした） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |

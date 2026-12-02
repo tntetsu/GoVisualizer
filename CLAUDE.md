@@ -36,7 +36,7 @@
 
 Visualizer のファミリーの一覧と依存の関係は、[../agentic-coding-notes/docs/projects-map.md](../agentic-coding-notes/docs/projects-map.md)（非公開）。ここには写さない。
 
-**他のリポジトリの参照と更新**（正は地図の同じ名前の節）：他のリポジトリの内容は自由に参照してよい。更新は田中さんが許可したときだけ行い、push・公開はそのたびに確認を取る。授業で稼働中の JSVisualizer・JSInterpreter・BhvVisualizer の main は、学期中は許可があっても更新しない（hook `.claude/hooks/protect-production.py` が止める）。作業ブランチの worktree（`../JSVisualizer-multilang`・`../JSInterpreter-core`）・agentic-coding-notes は、ほかのセッションも同じ作業ツリーを使う。コミットするときは `git -C <リポジトリ> status --short` を見て、自分が変えたファイルだけを名指しして `git add` する（`git add -A`・`git commit -a` は hook `command-guard.py` が止める。Cpp-HAR-029）。
+**他のリポジトリの参照と更新**（正は地図の同じ名前の節）：他のリポジトリの内容は自由に参照してよい。更新は田中さんが許可したときだけ行い、push・公開はそのたびに確認を取る。授業で稼働中の JSVisualizer・JSInterpreter・BhvVisualizer の main は、学期中は許可があっても更新しない（hook `.claude/hooks/protect-production.py` が止める）。作業ブランチの worktree（`../JSVisualizer-multilang`・`../JSInterpreter-core`）・agentic-coding-notes は、ほかのセッションも同じ作業ツリーを使う。コミットするときは `git -C <リポジトリ> status --short` を見て、自分が変えたファイルだけを名指しして `git add` する（`git add -A`・`git commit -a` は hook `command-guard.py` が止める。Cpp-HAR-029）。push の前は `git -C <リポジトリ> log --oneline @{u}..HEAD` で出ていくコミットが自分のものだけかを見て、push だけのコマンドで行う（ほかのコマンドとつなぐと hook が止める。Cpp-HAR-032）。
 
 ## 作業上の注意
 

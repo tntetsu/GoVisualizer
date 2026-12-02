@@ -94,6 +94,22 @@ test('運用中のリポジトリを読むだけのコマンド・作業ブラ�
 
 // ── 危ないコマンド（Cpp-HAR-005）・確認を取る操作 ──
 
+test('共有のリポジトリの push は、ほかのコマンドとつなげない。push だけなら、出ていくコミットを見せて確かめる（Cpp-HAR-032）', () => {
+  const h = 'command-guard.py';
+  for (const c of [
+    // 2026-12-01 に GoVisualizer が実行したもの：出ていくコミットを見る前に push まで進み、ほかのセッションのコミットを push した
+    'cd /home/tanaka/projects/GoVisualizer && git push origin main 2>&1 | tail -1; cd /home/tanaka/projects/agentic-coding-notes && git status -sb | head -1 && git push 2>&1 | tail -1',
+    'cd ../agentic-coding-notes && git pull -q --rebase && git push',
+    'git -C ../agentic-coding-notes commit -m x && git -C ../agentic-coding-notes push',
+    'git -C ../JSVisualizer-multilang push origin multilang-x && echo done',
+  ]) assert.equal(bash(h, c), 'deny', c);
+  for (const c of ['git -C ../agentic-coding-notes push', 'cd ../agentic-coding-notes && git push']) {
+    assert.equal(bash(h, c), 'ask', c);
+  }
+  // このリポジトリの push は、これまでどおり確かめるだけ（つないでもよい）
+  assert.equal(bash(h, 'git push 2>&1 | tail -1'), 'ask');
+});
+
 test('pkill -f・killall は止める（自分のシェルにも当たる。Cpp-HAR-005）', () => {
   const h = 'command-guard.py';
   assert.equal(bash(h, 'pkill -f "capture-js-dom.mjs /x"'), 'deny');
@@ -590,3 +606,15 @@ test('Cpp-HAR-025：画面の取り込みは、?code= のサンプルを読み�
   await waitForCode(p, `${base}/never`, { timeout: 1 });
 });
 
+test('Cpp-HAR-031：わざと壊す確認の、どの壊し方も、壊す場所がファイルにちょうど 1 か所ある（ソースを変えて古くなったら、全体を流す前にここで分かる）', async () => {
+  const { MUTATIONS } = await import('../scripts/mutation-check.mjs');
+  const stale = [];
+  for (const m of MUTATIONS) {
+    if (m.from === null) continue;   // ファイルを新しく作る壊し方
+    let text;
+    try { text = readFileSync(join(ROOT, m.file), 'utf8'); } catch { stale.push(`${m.name}：${m.file} がない`); continue; }
+    const n = text.split(m.from).length - 1;
+    if (n !== 1) stale.push(`${m.name}：${m.file} に ${n} か所`);
+  }
+  assert.deepEqual(stale, []);
+});

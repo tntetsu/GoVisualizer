@@ -31,6 +31,8 @@ const MUTATIONS = [
   { name: 'hook：兄弟のタグの一覧を止める', file: '.claude/hooks/protect-production.py',
     from: 'if sub == "tag" and (not rest', to: 'if False and (not rest', test: 'tests/harness.test.js' },
   // 危ないコマンド（Cpp-HAR-005・029）
+  { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない（Cpp-HAR-032）', file: '.claude/hooks/command-guard.py',
+    from: '    if other_push and other_push[1]:', to: '    if False:', test: 'tests/harness.test.js' },
   { name: 'hook：pkill -f を止めない', file: '.claude/hooks/command-guard.py', from: '           for w in commands_of(command)):', to: '           for w in []):', test: 'tests/harness.test.js' },
   { name: 'hook：pgrep -f の結果をそのまま kill に渡す形を止めない（HAR-003）', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_into_kill(command):', to: '    if False:', test: 'tests/harness.test.js' },
@@ -79,7 +81,7 @@ const MUTATIONS = [
   { name: '文書：agentic-coding-notes のファイルを、このリポジトリのファイルとして探す', file: 'tests/docs.test.js',
     from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
   { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR より古い', file: 'docs/harness/README.md',
-    from: '<!-- 反映済み: Cpp-HAR-030 -->', to: '<!-- 反映済み: Cpp-HAR-029 -->', test: 'tests/docs.test.js' },
+    from: '<!-- 反映済み: Cpp-HAR-032 -->', to: '<!-- 反映済み: Cpp-HAR-031 -->', test: 'tests/docs.test.js' },
   // ── エンジン（Phase 0。ADR-001〜004） ──
   // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
   { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',
@@ -131,63 +133,69 @@ const MUTATIONS = [
     from: '    if (!(first || leaving || newLine || returned)) continue;', to: '    if (!first) continue;', test: 'tests/line-state.test.js' },
 ];
 
-const only = process.argv.slice(2);
-const hashAtStart = hashOf('mutation');   // 確かめるソース（途中で変わったら印を書かない。HAR-004）
-const targets = MUTATIONS.filter(m => !only.length || only.some(o => m.name.includes(o)));
+// 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。Cpp-HAR-031）
+export { MUTATIONS };
+if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main();
 
-// 一時的な作業ツリー：HEAD に、今の作業中の変更（追跡中・未追跡）を重ねる
-const dir = mkdtempSync(join(tmpdir(), 'gov-mutation-'));
-const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
-git('worktree', 'add', '--detach', dir, 'HEAD');
-process.on('exit', () => { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } });
-const overlay = overlayFiles(ROOT);
-for (const f of overlay.copy) {
-  mkdirSync(dirname(join(dir, f)), { recursive: true });
-  cpSync(join(ROOT, f), join(dir, f));
-}
-for (const f of overlay.remove) rmSync(join(dir, f), { force: true });
-symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
-if (existsSync(join(ROOT, 'tests/.cache'))) cpSync(join(ROOT, 'tests/.cache'), join(dir, 'tests/.cache'), { recursive: true });
+function main() {
+  const only = process.argv.slice(2);
+  const hashAtStart = hashOf('mutation');   // 確かめるソース（途中で変わったら印を書かない。HAR-004）
+  const targets = MUTATIONS.filter(m => !only.length || only.some(o => m.name.includes(o)));
 
-/**
- * テストを流し、通ったか。時間切れは 'timeout'（見つけたことにしない。HAR-002）。
- * node --test は SIGTERM を自分で受け止めるので、忙しいと止まらない（40 分以上止まらなかった）。SIGKILL で止める
- */
-function passes(test) {
-  const r = spawnSync('node', ['--test', test], { cwd: dir, encoding: 'utf8', timeout: 600_000, killSignal: 'SIGKILL' });
-  if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return 'timeout';
-  return r.status === 0;
-}
-
-// 壊す前に、使うテストがすべて通ることを確かめる（もともと失敗していたら、見つけたことにならない）
-for (const t of new Set(targets.map(m => m.test))) {
-  if (passes(t) !== true) { console.log(`✗ 壊す前から ${t} が失敗している（先に直す）`); process.exit(1); }
-}
-
-let missed = 0;
-for (const m of targets) {
-  const p = join(dir, m.file);
-  const orig = m.from === null ? null : readFileSync(p, 'utf8');
-  if (orig !== null && orig.split(m.from).length !== 2) {
-    console.log(`? ${m.name}：壊す場所が見つからない（${m.file}。ソースが変わったら、ここを直す）`);
-    missed++;
-    continue;
+  // 一時的な作業ツリー：HEAD に、今の作業中の変更（追跡中・未追跡）を重ねる
+  const dir = mkdtempSync(join(tmpdir(), 'gov-mutation-'));
+  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
+  git('worktree', 'add', '--detach', dir, 'HEAD');
+  process.on('exit', () => { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } });
+  const overlay = overlayFiles(ROOT);
+  for (const f of overlay.copy) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    cpSync(join(ROOT, f), join(dir, f));
   }
-  writeFileSync(p, orig === null ? m.to : orig.replace(m.from, m.to));
-  const r = passes(m.test);
-  const caught = r === false;
-  if (orig === null) rmSync(p); else writeFileSync(p, orig);
-  console.log(`${caught ? '✓' : '✗'} ${m.name}${caught ? '' : r === 'timeout' ? `：${m.test} が 10 分で終わらない（時間切れ。テストの書き方を直す。HAR-002）` : `：${m.test} が見逃した`}`);
-  if (!caught) missed++;
-}
-console.log(missed ? `\n${targets.length} 通りのうち ${missed} 通りを見逃した（テストを直す）` : `\n${targets.length} 通りすべてを、テストが見つけた`);
-// 全部を流して見逃しがなければ、印を書く（テスト・hook を変えたコミットの前に、hook が照らし合わせる）
-if (!missed && !only.length) {
-  if (hashOf('mutation') === hashAtStart) {
-    writeStamp('mutation', { mutations: targets.length }, hashAtStart);
-    console.log('印を書いた（.harness/mutation.json）');
-  } else {
-    console.log('確かめている途中でソースが変わったので、印は書かない（もう一度流す）');
+  for (const f of overlay.remove) rmSync(join(dir, f), { force: true });
+  symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+  if (existsSync(join(ROOT, 'tests/.cache'))) cpSync(join(ROOT, 'tests/.cache'), join(dir, 'tests/.cache'), { recursive: true });
+
+  /**
+   * テストを流し、通ったか。時間切れは 'timeout'（見つけたことにしない。HAR-002）。
+   * node --test は SIGTERM を自分で受け止めるので、忙しいと止まらない（40 分以上止まらなかった）。SIGKILL で止める
+   */
+  function passes(test) {
+    const r = spawnSync('node', ['--test', test], { cwd: dir, encoding: 'utf8', timeout: 600_000, killSignal: 'SIGKILL' });
+    if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return 'timeout';
+    return r.status === 0;
   }
+
+  // 壊す前に、使うテストがすべて通ることを確かめる（もともと失敗していたら、見つけたことにならない）
+  for (const t of new Set(targets.map(m => m.test))) {
+    if (passes(t) !== true) { console.log(`✗ 壊す前から ${t} が失敗している（先に直す）`); process.exit(1); }
+  }
+
+  let missed = 0;
+  for (const m of targets) {
+    const p = join(dir, m.file);
+    const orig = m.from === null ? null : readFileSync(p, 'utf8');
+    if (orig !== null && orig.split(m.from).length !== 2) {
+      console.log(`? ${m.name}：壊す場所が見つからない（${m.file}。ソースが変わったら、ここを直す）`);
+      missed++;
+      continue;
+    }
+    writeFileSync(p, orig === null ? m.to : orig.replace(m.from, m.to));
+    const r = passes(m.test);
+    const caught = r === false;
+    if (orig === null) rmSync(p); else writeFileSync(p, orig);
+    console.log(`${caught ? '✓' : '✗'} ${m.name}${caught ? '' : r === 'timeout' ? `：${m.test} が 10 分で終わらない（時間切れ。テストの書き方を直す。HAR-002）` : `：${m.test} が見逃した`}`);
+    if (!caught) missed++;
+  }
+  console.log(missed ? `\n${targets.length} 通りのうち ${missed} 通りを見逃した（テストを直す）` : `\n${targets.length} 通りすべてを、テストが見つけた`);
+  // 全部を流して見逃しがなければ、印を書く（テスト・hook を変えたコミットの前に、hook が照らし合わせる）
+  if (!missed && !only.length) {
+    if (hashOf('mutation') === hashAtStart) {
+      writeStamp('mutation', { mutations: targets.length }, hashAtStart);
+      console.log('印を書いた（.harness/mutation.json）');
+    } else {
+      console.log('確かめている途中でソースが変わったので、印は書かない（もう一度流す）');
+    }
+  }
+  process.exit(missed ? 1 : 0);
 }
-process.exit(missed ? 1 : 0);
