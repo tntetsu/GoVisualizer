@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜017 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜018 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,6 +20,11 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-018 初期化の文のある型 switch の状態の比較）は済み**（npm test（399 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
+  食い違いは並び順でなく時点だった。Delve は `switch y := a; t := y.(type)` の `y` を switch の行で、`t` を case の中の最初の行で読む（`t` の有効範囲は case の中の文から）。
+  エンジンは当てはまった case の行（CaseMatch）で `t` を見せるので、比べる列では `y` と `t` が同じ停止に名前の順（t・y）で並んでいた。
+  比べ方（`tests/tools/state-changes.js` の `caseBindings`）：CaseMatch の停止で新しく現れた変数は記録せず、次の停止に回す。エンジン・画面は変えていない（case の行で t を見せるのはそのまま）。
+  両側の名前の順をやめて宣言の順にする案は、ほかの 5 例（`n, err :=` など）が崩れたのでやめた。例は `tests/cases/50_switch_init_binding.go`（関数の中・main・中に文のない case・for の中）
 - **4 回目の起動の回（P2-017 値の switch の条件・default の誤りのあとの立ち直り方）は済み**（npm test（397 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   値の switch（check.js の `switchStmt`）で、条件が `nil`・条件の式が誤り（`undefined: zz` など）・`default` が 2 つのとき、そこで止めずに記録して、後の case の値と中の文を調べる（本物の types2 と同じ）。
   条件が誤りのときは、case の値は調べるが、条件の型とは合わせない（本物も case の値の型のエラーを出さない）。条件の中の import は P2-014 と同じく使ったことにする。

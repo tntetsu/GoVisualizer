@@ -53,6 +53,21 @@ function callsAgainOnLine(trace, i) {
   return false;
 }
 
+/**
+ * i が型 switch の当てはまった case（CaseMatch）なら、その case が宣言した変数（switch v := x.(type) の v）の名前。
+ * エンジンは case の行で v を見せるが、本物の v の有効範囲は case の中の文からで、Delve は case の行では読まない（P2-018）。
+ * case の行で記録すると、switch の初期化の文の変数（switch y := a; t := y.(type) の y）と同じ停止に並び、名前の順で
+ * t・y となって、Delve の y（switch の行）→ t（case の中の最初の行）と食い違った。case の行では記録せず、次の停止に回す
+ * （case の中に文がなければ、v は見えなくなって記録されない。Delve も読まない）
+ */
+function caseBindings(trace, i) {
+  if (trace[i].nodeType !== 'CaseMatch') return new Set();
+  let j = i - 1;
+  while (j >= 0 && trace[j].nodeType === 'CaseMatch') j--;
+  const before = j >= 0 && trace[j].callStack.at(-1)?.callId === trace[i].callStack.at(-1)?.callId ? (trace[j].frameEnvs.at(-1) ?? {}) : {};
+  return new Set(Object.keys(trace[i].frameEnvs.at(-1) ?? {}).filter(k => !(k in before)));
+}
+
 /** GoDebugger のトレースから、変数の状態の変化の列を作る */
 export function stateChanges(trace) {
   const changes = [];
@@ -83,8 +98,9 @@ export function stateChanges(trace) {
     const vars = ev.frameEnvs[ev.frameEnvs.length - 1] ?? {};
     const old = prev.get(key) ?? {};
     const cur = { ...old };
+    const later = caseBindings(trace, i);
     for (const k of Object.keys(vars).sort()) {
-      if (k === '_') continue;
+      if (k === '_' || later.has(k)) continue;
       const s = srepr(vars[k]);
       if (old[k] !== s) changes.push(`${frame.name}:${k}=${s}`);
       cur[k] = s;
