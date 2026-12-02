@@ -2,12 +2,16 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜007 は済み。3 回目の起動（`--items 5`、P2-008〜012）を実行中。HAR-009・台帳 XR-022 は push 済み）
+## 0. 最新（2026-12-02。P2-001〜008 は済み。3 回目の起動（`--items 5`、P2-008〜012）を実行中。HAR-009・台帳 XR-022 は push 済み）
 
 ### 今の状態
 
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・Phase 1・段階 L は済み（開発計画の表）。ADR-001〜006。Phase 2 はループが進めている（[progress.md](progress.md)）
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
+- **3 回目の起動の回（P2-008 `strings` の残り）は済み**：`LastIndex`・`TrimPrefix`・`TrimSuffix`・`Trim`・`TrimLeft`・`TrimRight`・`SplitN`・`EqualFold`・`IndexByte`・`ContainsRune`・`Title` を
+  `src/engine/packages.js`（型）・`src/engine/builtins.js`（動き）に足した。例は `tests/cases/43_strings_more.go`（本物と出力が一致。UTF-8 の cutset・`SplitN` の 0／負／空の区切り・`Title` の区切り（`'`・`_`・全角の空白・記号））。
+  npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った。
+  残り（今回は手を付けない）：`Title` は大文字（`ToUpper` 相当）で、本物のタイトル文字（`ǆ` → `ǅ`）とは違う。`EqualFold` は JS の大文字・小文字の変換で比べる（本物の単純な畳み込みと、まれな文字で違いうる）
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
 - **ループの起動**（記録は `docs/loops/runs/`、各回の詳しい中身は各回のコミットと記録）
   | 起動 | 回 | 項目 | 時間 | 費用 | hook が止めた |

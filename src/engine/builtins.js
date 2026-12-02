@@ -35,6 +35,48 @@ const isSpace = (c) => c === 32 || (c >= 9 && c <= 13) || c === 0x85 || c === 0x
 /** 文字列を Unicode の大文字・小文字に（UTF-8 のまま） */
 const mapCase = (s, upper) => encodeString(upper ? decodeString(s).toUpperCase() : decodeString(s).toLowerCase());
 
+/** 文字列を rune ごとに分ける → [[rune, 始まり, 終わり], …]（バイトの位置） */
+function runesOf(s) {
+  const out = [];
+  for (let i = 0; i < s.length;) { const [r, n] = decodeRune(s, i); out.push([r, i, i + n]); i += n; }
+  return out;
+}
+
+/** strings.Trim・TrimLeft・TrimRight：cutset に含まれる rune を端から取り除く */
+function trimCutset(s, cutset, left, right) {
+  if (s === '' || cutset === '') return s;
+  const set = new Set(runesOf(cutset).map(([r]) => r));
+  const rs = runesOf(s);
+  let a = 0, b = rs.length;
+  if (left) while (a < b && set.has(rs[a][0])) a++;
+  if (right) while (b > a && set.has(rs[b - 1][0])) b--;
+  return a === b ? '' : s.slice(rs[a][1], rs[b - 1][2]);
+}
+
+/** strings.EqualFold の 1 文字：大文字・小文字を区別しない比較（単純な畳み込み） */
+const foldEq = (x, y) => {
+  if (x === y) return true;
+  const a = String.fromCodePoint(x), b = String.fromCodePoint(y);
+  return a.toLowerCase() === b.toLowerCase() || a.toUpperCase() === b.toUpperCase();
+};
+
+/** strings.Title の区切り（本物の isSeparator と同じ） */
+function isTitleSep(r) {
+  if (r <= 0x7f) {
+    if ((r >= 48 && r <= 57) || (r >= 97 && r <= 122) || (r >= 65 && r <= 90) || r === 95) return false;
+    return true;
+  }
+  const c = String.fromCodePoint(r);
+  if (/[\p{L}\p{Nd}]/u.test(c)) return false;
+  return /\s/u.test(c);
+}
+
+/** 1 文字を大文字（タイトル文字）に。1 文字に収まらない変換（ß → SS）はしない（本物の unicode.ToTitle と同じ） */
+function titleRune(r, bytes) {
+  const u = String.fromCodePoint(r).toUpperCase();
+  return [...u].length === 1 ? encodeString(u) : bytes;
+}
+
 /** fmt.Scan：空白で区切った語を 1 つ読む */
 function scanWord(rt, stopAtNewline) {
   const { stdin } = rt;
@@ -148,6 +190,53 @@ export function callPackage(name, args, ctx) {
       return stringSlice(out);
     }
     case 'strings.Join': return sliceElems(args[0]).join(args[1]);
+    case 'strings.LastIndex': return args[0].lastIndexOf(args[1]);
+    case 'strings.TrimPrefix': return args[0].startsWith(args[1]) ? args[0].slice(args[1].length) : args[0];
+    case 'strings.TrimSuffix': return args[1] !== '' && args[0].endsWith(args[1]) ? args[0].slice(0, args[0].length - args[1].length) : args[0];
+    case 'strings.Trim': return trimCutset(args[0], args[1], true, true);
+    case 'strings.TrimLeft': return trimCutset(args[0], args[1], true, false);
+    case 'strings.TrimRight': return trimCutset(args[0], args[1], false, true);
+    case 'strings.SplitN': {
+      const [s, sep] = args;
+      const n = Number(args[2]);
+      if (n === 0) return null;
+      if (n < 0) return callPackage('strings.Split', [s, sep], ctx);
+      const out = [];
+      if (sep === '') {
+        const rs = runesOf(s);
+        for (let k = 0; k < rs.length; k++) {
+          if (out.length === n - 1) { out.push(s.slice(rs[k][1])); break; }
+          out.push(s.slice(rs[k][1], rs[k][2]));
+        }
+        return stringSlice(out);
+      }
+      let pos = 0;
+      while (out.length < n - 1) {
+        const i = s.indexOf(sep, pos);
+        if (i < 0) break;
+        out.push(s.slice(pos, i));
+        pos = i + sep.length;
+      }
+      out.push(s.slice(pos));
+      return stringSlice(out);
+    }
+    case 'strings.EqualFold': {
+      const a = runesOf(args[0]), b = runesOf(args[1]);
+      return a.length === b.length && a.every(([r], i) => foldEq(r, b[i][0]));
+    }
+    case 'strings.IndexByte': return args[0].indexOf(String.fromCharCode(Number(args[1])));
+    case 'strings.ContainsRune': {
+      const r = Number(args[1]);
+      return runesOf(args[0]).some(([x]) => x === r);   // 不正なバイトは U+FFFD として数える（本物と同じ）
+    }
+    case 'strings.Title': {
+      let prev = 32, out = '';
+      for (const [r, i, j] of runesOf(args[0])) {
+        out += isTitleSep(prev) ? titleRune(r, args[0].slice(i, j)) : args[0].slice(i, j);
+        prev = r;
+      }
+      return out;
+    }
 
     // ── strconv ──
     case 'strconv.Itoa': return String(args[0]);
