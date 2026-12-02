@@ -15,6 +15,11 @@
  * - 1 行で書いた関数（func (d Dog) Sound() string { return … }）は、本物の止まり方が呼び方（インターフェース経由・fmt の中から）
  *   で変わるので比べない（state-changes.js も、そのフレームを記録しない）
  * - 値の書き方は srepr（state-changes.js と同じ）：スライスは len/cap と要素、map はキーの順、ポインタは <ptr>・nil
+ * - 関数の値を受ける引数（func run(f func()) { f() … }）は、関数の最初の文の行で Delve が読めない（unreadable。値はもう
+ *   スタックに写してあるが、DWARF の位置がまだレジスタを指し、そこから関数の値をたどって read out of bounds になる）。
+ *   これを nil と書くと、nil → <func> と 2 回変わったことになって食い違った（P2-015）。読めない変数は、その停止では
+ *   列に「保留」の場所だけを取り（その停止の中の名前の順のまま）、同じフレームで次に読めた値をその場所に入れる。
+ *   読めないまま関数を出たら、保留を捨てる（nil の関数を渡したときも、次の停止で nil と読めて同じ扱いになる）
  *
  * 結果は tests/.cache/ に、このファイル・Go の版・ソース・入力のハッシュで残す。
  */
@@ -165,6 +170,8 @@ const CFG = { FollowPointers: true, MaxVariableRecurse: 3, MaxStringLen: 1000, M
 async function trace(call, funcLines, maxLine) {
   const changes = [];
   const prev = new Map();   // フレーム（深さと関数の名前）→ 最後に記録した値
+  const pending = new Map();   // フレーム → 読めなかった変数の名前 → 列の中の保留の場所（上のコメント）
+  const done = (error) => ({ changes: changes.filter(c => c !== null), error });
   await call('CreateBreakpoint', { Breakpoint: { FunctionName: 'main.main' } });
   let st = (await call('Command', { name: 'continue' })).result?.State;
   const file = st?.currentThread?.file;
@@ -193,7 +200,7 @@ async function trace(call, funcLines, maxLine) {
       continue;
     }
     const name = frameName(fn);
-    if (!funcLines.has(name)) return { changes, error: `関数 ${name} の宣言の行が分からない（名前の付け方が本物と違う）` };
+    if (!funcLines.has(name)) return done(`関数 ${name} の宣言の行が分からない（名前の付け方が本物と違う）`);
     const stack = (await call('Stacktrace', { Id: -1, Depth: 100, Full: false })).result?.Locations ?? [];
     const key = `${stack.length}:${name}`;
     // 関数に入った：前の停止よりスタックが深いか、main.go の外（fmt の中など）から関数の行に来た（fmt が String() を続けて
@@ -203,6 +210,7 @@ async function trace(call, funcLines, maxLine) {
     outside = false;
     if (entering) {
       prev.delete(key);
+      pending.delete(key);
       panicking.delete(key);
     }
     if (entering && th.line === info.line) {
@@ -215,16 +223,30 @@ async function trace(call, funcLines, maxLine) {
       const fstart = info.line;
       const closure = /\.func\d+(\.\d+)*$/.test(fn);
       const vars = {};
+      const unreadable = new Set();
       for (const v of [...args, ...locals]) {
         if (v.name.startsWith('~') || v.name === '_' || v.name.startsWith('&')) continue;
         if (closure && ((v.DeclLine && v.DeclLine < fstart) || info.captures.has(v.name))) continue;   // 取り込んだ変数（検査が記録した名前）
         if (v.flags & 4) continue;   // VariableShadowed（内側の同じ名前の変数に隠れた外側の変数）
+        if (v.unreadable) unreadable.add(v.name);   // 関数の最初の文の行の、関数の値の引数（上のコメント）
         vars[v.name] = dlvRepr(v);
       }
       const old = prev.get(key) ?? {};
       const cur = { ...old };
       for (const k of Object.keys(vars).sort()) {
-        if (old[k] !== vars[k]) changes.push(`${name}:${k}=${vars[k]}`);
+        const p = pending.get(key)?.get(k);
+        if (unreadable.has(k)) {
+          // 前に記録した値があれば変わっていないとみなす。まだ値がなければ、場所だけを取る
+          if (!(k in old) && !p) {
+            if (!pending.has(key)) pending.set(key, new Map());
+            pending.get(key).set(k, changes.push(null) - 1);
+          }
+          continue;
+        }
+        if (p !== undefined) {
+          changes[p] = `${name}:${k}=${vars[k]}`;
+          pending.get(key).delete(k);
+        } else if (old[k] !== vars[k]) changes.push(`${name}:${k}=${vars[k]}`);
         cur[k] = vars[k];
       }
       prev.set(key, cur);
@@ -232,9 +254,9 @@ async function trace(call, funcLines, maxLine) {
     last = { key, line: th.line, depth: stack.length };
     if (process.env.DLV_DEBUG) console.error('stop', name, th.line, key);
     const r = await call('Command', { name: 'step' });
-    if (r.error) return { changes, error: `dlv: ${r.error}` };
+    if (r.error) return done(`dlv: ${r.error}`);
     st = r.result.State;
   }
-  if (stops >= MAX_STOPS) return { changes, error: 'dlv: 止まる回数が多すぎる' };
-  return { changes, error: null };
+  if (stops >= MAX_STOPS) return done('dlv: 止まる回数が多すぎる');
+  return done(null);
 }

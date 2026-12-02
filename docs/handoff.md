@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜014 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜015 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,6 +20,11 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-015 関数の値を受ける引数の状態の比較）は済み**（npm test（389 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
+  原因は、関数の最初の文で受け取った関数を呼ぶ形（`func run(f func()) { f() … }`）で、Delve がその行の `f` を読めない（unreadable：read out of bounds。
+  値はもうスタックに写してあるが、DWARF の位置がまだレジスタを指す）のを、`dlvRepr` が `nil` と書いていたこと（`v := f(x)` のように代入の文なら読める）。
+  比べ方（`tests/tools/dlv-states.js` の冒頭のコメント）：読めない変数は、その停止では列に「保留」の場所だけを取り、同じフレームで次に読めた値をそこに入れる。
+  エンジンは変えていない。例は `tests/cases/49_func_args.go`（メソッドの値・クロージャ・`nil` の関数・引数 2 つ・関数を返す関数）
 - **4 回目の起動の回（P2-014 同じ文の中の import の別名）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
   文（ブロックの中の文・if／for の初期化の文と条件）が誤りで止まったとき、その文の中のセレクタ（`str.ToLower`）と型（`str.Builder`）の import を使ったことにする
   （check.js の `guard` に node を渡すと `useImports` が働く。ローカルの名前が隠しているときは数えない。名前だけの `str` は数えない＝本物と同じ）。
