@@ -26,6 +26,10 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   assert.match(fail(main('\tf := I.M\n\t_ = f', 'type I interface {\n\tM()\n}\n')).message, /インターフェースのメソッドの式.*まだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
+  // パッケージの型のメソッドは、呼ぶ形だけ（bufio.Scanner の Scan など）
+  const bufio = 'import (\n\t"bufio"\n\t"os"\n)';
+  assert.match(fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := sc.Scan\n\t_ = f', '', bufio)).message, /bufio\.Scanner のメソッドを呼ばずに使うこと.*まだ対応していません/);
+  assert.match(fail(main('\tf := (*bufio.Scanner).Scan\n\t_ = f', '', 'import "bufio"')).message, /bufio\.Scanner のメソッドの式.*まだ対応していません/);
   assert.match(fail('package foo\n\nfunc main() {\n}\n').message, /パッケージの名前は main にします/);
   assert.match(fail(main('\ts := "\\q"\n\t_ = s')).message, /文字列の中の \\ の後の文字が正しくありません/);
   // main がない（本物はリンクのエラーで、./main.go:行:桁 の形でないので、比べるテストに入れられない）

@@ -2,22 +2,22 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜009 は済み。3 回目の起動（`--items 5`、P2-008〜012）を実行中。HAR-009・台帳 XR-022 は push 済み）
+## 0. 最新（2026-12-02。P2-001〜010 は済み。3 回目の起動（`--items 5`、P2-008〜012）を実行中。HAR-009・台帳 XR-022 は push 済み）
 
 ### 今の状態
 
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・Phase 1・段階 L は済み（開発計画の表）。ADR-001〜006。Phase 2 はループが進めている（[progress.md](progress.md)）
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 3 回目の起動の回 P2-008（`strings` の残り）は済み。残り：`Title` は本物のタイトル文字（`ǆ` → `ǅ`）と違う・`EqualFold` はまれな文字で違いうる
-- **3 回目の起動の回（P2-009 `strconv` の残り）は済み**：`ParseInt`・`ParseFloat`・`ParseBool`・`FormatInt`・`FormatFloat`・`Quote` を足した。
-  本体は新しい `src/engine/strconv.js`（本物の strconv を写す：0 の基数の前置き・下線の位置・あふれたら残りを読まない・inf／nan・16 進の小数（偶数への丸め・非正規化数）・`%b`・`%x`・知らない書式の文字は `%` ＋その文字（`'q'` → `%q`））。
-  エラーは本物の `*NumError` と同じ文面（`invalid syntax`・`value out of range`・`invalid base N`・`invalid bit size N`。引用は `Quote`）。`Atoi` も同じ道に載せた（`"a\tb"` の引用が本物どおりに）。
-  `FormatInt` の基数の誤りは、本物と同じ文字列のパニック。`fmt.js` の引用（`%q` も）で、表示できない文字（U+00A0・U+00AD・U+200B・U+E0001 など）を `\u`・`\U` にした。
-  例は `tests/cases/44_strconv_more.go`・`45_panic_strconv_base.go`（本物と出力が一致。Delve との状態の比較のため、ループでなく小さな関数を呼ぶ形）。
-  npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation。74 通り）が通った。
-  残り（今回は手を付けない）：エラーの値の型は `*errors.errorString` のまま（本物は `*strconv.NumError`。`%T`・`errors.As` で違う）。
-  10 進の `ParseFloat(s, 32)` は double を経てから float32 に丸める（まれに二重の丸めで違いうる）。`fmt.Scan` の小数の読みの文面は今までどおり
-  （構造体のスライスを range する例で、Delve の状態の比較が「ループの前にゼロ値の変数が見える」で食い違った。今回は例の形を変えて避けた）
+- 3 回目の起動の回 P2-009（`strconv` の残り。新しい `src/engine/strconv.js`）は済み。残り：エラーの値の型は `*errors.errorString` のまま（本物は `*strconv.NumError`）。
+  10 進の `ParseFloat(s, 32)` はまれに二重の丸めで違いうる。構造体のスライスを range する例で、Delve の状態の比較が「ループの前にゼロ値の変数が見える」で食い違う（例の形を変えて避けた）
+- **3 回目の起動の回（P2-010 `bufio.Scanner`）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：`bufio.NewScanner(os.Stdin)`・`Scan`・`Text`・`Err` を足した。
+  パッケージの変数（`os.Stdin`。packages.js の `pkgVar`）と、パッケージの型のメソッド（`bufio.Scanner` の `methods` に `native` の名前。評価器はレシーバを先に付けてパッケージの関数として呼ぶ）の仕組みを新しく作った。
+  行の読み方は本物の ScanLines（改行と行末の `\r` を除く・最後の改行のない行も 1 行・終わったら `Text` は空）。ゼロ値の `bufio.Scanner` は本物どおり、1 回目の `Scan` は false（`Err` は `bufio.Scanner: token too long`）、2 回目はパニック。
+  例は `tests/cases/46_bufio_scanner.go`（`.stdin` つき）・`47_panic_bufio_zero.go`。本物と出力が一致。メソッドの値・メソッドの式は「まだ対応していません」（`tests/engine.test.js`）。
+  残り（今回は手を付けない）：`NewScanner` の引数は本物の `io.Reader` でなく `*os.File` だけ（違う型を渡したときの文面が本物と違う）。`Split`・`Bytes`・`bufio.NewReader` は未対応。
+  1 行の上限（64KiB）は見ない。`*sc` を写した Scanner は状態を持たない（ゼロ値と同じに動く）。`fmt.Scan` と混ぜたときの読み込みの順序は本物（先に読みためる）と違う。
+  画面では Scanner・`os.Stdin` は中身のない構造体として見える
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
 - **ループの起動**（記録は `docs/loops/runs/`、各回の詳しい中身は各回のコミットと記録）
   | 起動 | 回 | 項目 | 時間 | 費用 | hook が止めた |

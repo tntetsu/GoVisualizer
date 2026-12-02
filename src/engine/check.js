@@ -1325,6 +1325,7 @@ class Checker {
         if (!m) throw this.error(`パッケージ ${e.name} に ${name} はありません（まだ対応していない関数かもしれません）`, n.property, `undefined: ${e.name}.${name}`);
         n.pkgMember = `${e.path}.${name}`;
         if (m.isType) return { mode: 'type', type: m.type };
+        if (m.pkgVar) { n.pkgVar = n.pkgMember; return { mode: 'value', type: m.type }; }   // os.Stdin
         if (m.const) {
           if (m.kind === 'float') return { mode: 'const', type: U.float, val: Rat.parse(m.value) };
           return { mode: 'const', type: U.int, val: m.value };
@@ -1352,6 +1353,9 @@ class Checker {
     }
     // メソッド。呼ばずに使うと「メソッドの値」（レシーバを決めた関数の値。評価したときにレシーバを写すか、ポインタを覚える）
     n.method = m;
+    if (m.method?.native && !opts.callee) {
+      throw new GoUnsupportedError(`${typeString(m.recvType)} のメソッドを呼ばずに使うこと（メソッドの値）`, n.loc, `method value ${exprString(n)}`);
+    }
     if (!opts.callee) n.methodValue = true;
     if (m.kind === 'method' && m.ptrRecv) {
       // ポインタのレシーバのメソッド：レシーバが値なら & を取る（取れる値でなければエラー）
@@ -1385,6 +1389,7 @@ class Checker {
       throw this.error(`${name} はポインタのレシーバのメソッドなので、${T0}.${name} ではなく (*${T0}).${name} と書きます`, n.property,
         `invalid method expression ${exprString(n)} (needs pointer receiver (*${T0}).${name})`);
     }
+    if (m.method.native) throw new GoUnsupportedError(`${typeString(m.recvType)} のメソッドの式`, n.loc, `method expression ${exprString(n)}`);
     const ft = under(m.method.type);
     n.methodExpr = {
       decl: m.method.decl, path: m.path, ptrRecv: m.ptrRecv, viaPtr: isPointer(t),

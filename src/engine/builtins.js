@@ -8,8 +8,9 @@ import { ExitSignal } from './errors.js';
 import { T, ERROR_STRING, sliceOf, under } from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
-  isGoArray, isGoStruct, copyValue, assignInPlace,
+  isGoArray, isGoStruct, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad,
 } from './values.js';
+import { BUFIO_SCANNER } from './packages.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString } from './fmt.js';
 import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
@@ -117,6 +118,36 @@ function scan(args, ctx, line) {
     n++;
   }
   return tuple([n, null]);
+}
+
+/** bufio.Scanner の中の状態（画面には見せない）。NewScanner で作る。ない（ゼロ値の Scanner）ときは、使うときに作る */
+const scannerState = new WeakMap();
+const scannerOf = (p) => {
+  const sc = ptrLoad(p);
+  if (!scannerState.has(sc)) scannerState.set(sc, { zero: true, token: '', done: false, err: null });
+  return scannerState.get(sc);
+};
+
+/**
+ * bufio.Scanner.Scan：入力から 1 行を読む（本物の ScanLines と同じ：改行を除き、行末の \r も除く。最後の改行のない行も 1 行）。
+ * NewScanner で作っていない（ゼロ値の）Scanner は、本物と同じく、1 回目は false（Err は ErrTooLong）、2 回目は nil の関数を呼んでパニック
+ */
+function scannerScan(p, ctx) {
+  const st = scannerOf(p);
+  if (st.zero) {
+    if (!st.err) { st.err = newError('bufio.Scanner: token too long'); return false; }
+    throw ctx.panic('nil', 'bufio.NewScanner で作っていない Scanner は使えません（読む先と区切り方が nil です）',
+      'invalid memory address or nil pointer dereference');
+  }
+  const { stdin } = ctx.rt;
+  const s = stdin.text;
+  if (st.done || stdin.pos >= s.length) { st.done = true; st.token = ''; return false; }
+  const nl = s.indexOf('\n', stdin.pos);
+  let line = nl < 0 ? s.slice(stdin.pos) : s.slice(stdin.pos, nl);
+  stdin.pos = nl < 0 ? s.length : nl + 1;
+  if (line.endsWith('\r')) line = line.slice(0, -1);
+  st.token = encodeString(line);
+  return true;
 }
 
 /**
@@ -239,6 +270,16 @@ export function callPackage(name, args, ctx) {
       }
       return out;
     }
+
+    // ── bufio ──
+    case 'bufio.NewScanner': {
+      const sc = makeStruct(BUFIO_SCANNER);
+      scannerState.set(sc, { zero: false, token: '', done: false, err: null });
+      return ptrTo(sc);
+    }
+    case 'bufio.Scanner.Scan': return scannerScan(args[0], ctx);
+    case 'bufio.Scanner.Text': return scannerOf(args[0]).token;
+    case 'bufio.Scanner.Err': return scannerOf(args[0]).err;
 
     // ── strconv ──
     case 'strconv.Itoa': return String(args[0]);

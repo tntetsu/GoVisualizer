@@ -1,10 +1,10 @@
 /**
  * packages.js — 対応している標準パッケージの関数・定数の型（検査が引く）。動きは builtins.js
  *
- * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・sort・unicode の一部。
+ * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・sort・unicode・bufio の一部。
  * 型は、ふつうの関数の型（funcOf）で書く。fmt の Println などは ...any を受け取る。
  */
-import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named } from './types.js';
+import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named, structOf, pointerTo } from './types.js';
 
 const f = (params, results, variadic = false) => funcOf(params, results, variadic);
 const anys = sliceOf(ANY);
@@ -17,7 +17,18 @@ const SORT_INTERFACE = named('sort.Interface', ifaceOf([
 ]));
 const lessFunc = f([T.int, T.int], [T.bool]);
 
-/** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型） */
+/** os.File（中身は見せない）。os.Stdin は *os.File */
+export const OS_FILE = named('os.File', structOf([]));
+/**
+ * bufio.Scanner（中身は見せない）。メソッドは評価器の中で動く（native：builtins.js の名前）。
+ * NewScanner の引数は、本物は io.Reader。いまは *os.File（os.Stdin）だけを受け取る
+ */
+export const BUFIO_SCANNER = named('bufio.Scanner', structOf([]));
+for (const [name, type] of [['Scan', f([], [T.bool])], ['Text', f([], [T.string])], ['Err', f([], [ERROR])]]) {
+  BUFIO_SCANNER.methods.set(name, { name, type, ptrRecv: true, native: `bufio.Scanner.${name}` });
+}
+
+/** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
 export const PACKAGES = {
   fmt: {
     Println: { type: f([anys], [T.int, ERROR], true) },
@@ -101,6 +112,11 @@ export const PACKAGES = {
   },
   os: {
     Exit: { type: f([T.int], []) },
+    Stdin: { pkgVar: true, type: pointerTo(OS_FILE) },
+  },
+  bufio: {
+    NewScanner: { type: f([pointerTo(OS_FILE)], [pointerTo(BUFIO_SCANNER)]) },
+    Scanner: { isType: true, type: BUFIO_SCANNER },
   },
   sort: {
     Ints: { type: f([sliceOf(T.int)], []) },

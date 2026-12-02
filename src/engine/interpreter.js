@@ -28,6 +28,7 @@ import {
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
 import { callPackage } from './builtins.js';
+import { OS_FILE } from './packages.js';
 import { resetAddrs } from './fmt.js';
 
 /**
@@ -299,6 +300,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     }
 
     case 'MemberExpression': {
+      if (node.pkgVar) return pkgVarValue(node.pkgVar, rt);
       if (node.pkgMember) return node.constValue;
       if (node.methodValue) return yield methodValue(node, env, rt, d, callDepth);
       if (node.methodExpr) return methodExprValue(node.methodExpr);
@@ -794,6 +796,14 @@ function* prepareCall(node, env, rt, d, cd) {
       // レシーバ（呼ぶ先の式の記録の中で評価する）
       let recv, f;
       const tok = rt.recorder.enter(callee, env, d, cd);
+      if (m.method.native) {
+        // パッケージの型のメソッド（bufio.Scanner の Scan など）：ポインタのレシーバを先に渡して、パッケージの関数として呼ぶ
+        recv = callee.needAddr ? (yield place(callee.object, env, rt, d + 1, cd)).ptr() : yield val(callee.object);
+        rt.recorder.exit(tok, { __type__: 'JSFunction', name: m.method.native, params: [], builtin: true });
+        const args = yield argValues(node, env, rt, d, cd);
+        if (recv === null) throw nilPanic(node.loc);
+        return { kind: 'pkg', name: m.method.native, args: [recv, ...args], node };
+      }
       if (m.kind === 'imethod') {
         recv = yield val(callee.object);
         f = { __type__: 'JSFunction', name: callee.property.name, params: [] };
@@ -820,6 +830,11 @@ function* prepareCall(node, env, rt, d, cd) {
       return funcCall(f, args, node);
     }
   }
+}
+
+/** パッケージの変数の値（いまは os.Stdin だけ。実行ごとに 1 つの *os.File） */
+function pkgVarValue(name, rt) {
+  return (rt.osStdin ??= ptrTo(makeStruct(OS_FILE)));
 }
 
 /** インターフェースの値 iv のメソッド name を呼ぶ準備（動的な型のメソッドを選ぶ。nil ならパニック） */
