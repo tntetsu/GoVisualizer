@@ -618,3 +618,22 @@ test('Cpp-HAR-031：わざと壊す確認の、どの壊し方も、壊す場所
   }
   assert.deepEqual(stale, []);
 });
+
+test('比べる言語の選び方（Cpp の同じテストを写した）：JS 版はいつも、ほかの言語はその言語だけの機能を変更したファイルの（注釈でない）コードが使うときだけ', async () => {
+  const { selectSiblings, distinctiveFeatures } = await import('../scripts/lib/sibling-select.mjs');
+  const index = '/**\n * @property {Function} Debugger x\n * @property {boolean} [padMapping] x\n * @property {(v) => boolean} [onHeap] x\n * @property {(v) => object} [pointer] x\n */\nexport const x = 1;\n';
+  const js = 'export const p = {\n  Debugger: D,\n};\n';
+  const features = {
+    py: distinctiveFeatures(index, 'export const p = {\n  Debugger: D,\n  padMapping: false,\n  en: 1,\n};\n', js),
+    java: distinctiveFeatures(index, 'export const p = {\n  Debugger: D,\n  onHeap: (v) => true,\n};\n', js),
+    c: distinctiveFeatures(index, 'export const p = {\n  Debugger: D,\n  pointer(v) { return null; },\n};\n', js),
+  };
+  assert.deepEqual([...features.py], ['padMapping']);   // 文書にない en は数えない。JS 版にもある Debugger も数えない
+  assert.deepEqual([...features.c], ['pointer']);
+  const pick = (changed) => [...selectSiblings(changed, features).langs].sort();
+  assert.deepEqual(pick([{ path: 'src/views/a.js', text: 'const f = () => vm().onHeap?.(v);' }]), ['java', 'js']);
+  assert.deepEqual(pick([{ path: 'src/views/a.js', text: 'const f = () => vm().pointer?.(v);' }]), ['c', 'js']);
+  assert.deepEqual(pick([{ path: 'src/views/a.js', text: '// onHeap はここでは使わない\nconst y = 1;' }]), ['js']);
+  assert.deepEqual(pick([{ path: 'src/lang/index.js', text: index }]), ['js']);
+  assert.deepEqual(pick([{ path: 'web/index.html', text: '<div></div>' }]), ['c', 'java', 'js', 'py']);
+});

@@ -220,9 +220,19 @@ class Checker {
       }
       case 'array': {
         if (!te.len) throw new GoUnsupportedError('[...] の配列の型', te.loc, '[...] array types outside composite literals');
+        // 本物（types2 の arrayLength）と同じ分け方：名前なら、見つからない・定数でない（名前は使ったことにしない）を先に調べる
+        if (te.len.type === 'Identifier') {
+          const name = te.len.name;
+          const e = env.lookup(name);
+          if (!e) throw this.error(`${name} が見つかりません（宣言していない名前です）`, te.len, `undefined array length ${name} or missing type constraint`);
+          if (e.kind !== 'const' && e.kind !== 'iota') throw this.error(`配列の長さには、定数の整数を書きます（${name} は定数ではありません）`, te.len, `invalid array length ${name}`);
+        }
         const x = this.expr(te.len, env);
-        if (x.mode !== 'const' || !isInteger(x.type) && !(isUntyped(x.type) && Number.isInteger(Number(x.val)))) {
+        if (x.mode !== 'const') {
           throw this.error('配列の長さには、定数の整数を書きます', te.len, `array length ${exprString(te.len)} (${this.desc(x)}) must be constant`);
+        }
+        if (!isInteger(x.type) && !(isUntyped(x.type) && Number.isInteger(Number(x.val)))) {
+          throw this.error('配列の長さには、整数を書きます', te.len, `array length ${exprString(te.len)} (${this.desc(x)}) must be integer`);
         }
         const n = Number(x.val);
         if (n < 0) throw this.error('配列の長さは 0 以上にします', te.len, `invalid array length ${exprString(te.len)}`);

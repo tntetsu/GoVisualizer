@@ -2,8 +2,7 @@
  * lang/go.js — Go の言語プロファイル（JSVisualizer のフロントエンドに渡す）
  *
  * JSVisualizer の src/lang/index.js の LanguageProfile の形。値の持ち方は ADR-002（engine/values.js）。
- * Phase 0 のスパイク：スライス（元の配列・len・cap）・ポインタの見せ方は仮のもの（Phase 1 で画面に足すものを決める。
- * docs/phase0-report.md 3 節）。
+ * メモリのビューのスライスは、ptr・len・cap の 3 マスと、元の配列への矢印・範囲の帯で描く（ADR-006。slice）。
  */
 import { go } from '@codemirror/lang-go';
 import { GoDebugger, ExecutionError } from '../engine/go-debugger.js';
@@ -130,6 +129,15 @@ export const goValueModel = {
   embedded: (v) => isGoArray(v) || isGoStruct(v),
   /** 同じ箱か（トレースの時点ごとに値を複製するので、箱の番号で比べる） */
   sameArray: (a, b) => a?.__g?.id !== undefined && a.__g.id === b?.__g?.id,
+  /**
+   * スライスの中身：{ target（元の配列）, offset, len, cap }。スライスでなければ null。
+   * メモリのビューは、要素の写しの箱を作らず、ptr・len・cap の 3 マスと元の配列への矢印・範囲の帯で描く（ADR-006）
+   */
+  slice(v) {
+    v = unbox(v);
+    if (!isGoSlice(v)) return null;
+    return { target: v.array, offset: v.offset, len: v.len, cap: v.cap };
+  },
   heapOrder: (v) => v?.__g?.id ?? null,
 };
 

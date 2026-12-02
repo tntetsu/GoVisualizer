@@ -35,9 +35,12 @@ import { resetAddrs } from './fmt.js';
  * 記録は、変わっていない写しを前のイベントと共有し（共通コアの ADR-018）、書き込みがなければ外側のフレームを写さない
  * （write-tracking.js）。それでもトレースはイベントごとにフレームの数の長さの配列を持つので、フレームを積むたびに
  * 深さの長さの配列ができ、メモリは深さの 2 乗で増える（sum(3000) 0.6 秒・86 MB、sum(10000) 5 秒・840 MB）。
- * 無限の再帰が 3,000 段で 1.2 秒・105 MB で止まる。画面で扱える大きさに抑える
+ * 無限の再帰が 3,000 段で 1.2 秒・105 MB で止まる。
+ * **今は 1,000 段**：画面（JSVisualizer の作業ブランチの呼び出しツリー）が深さだけ再帰し、3,000 段近くで JS のスタックを使い切る
+ * （CppVisualizer の HAR-033・台帳 XR-021。2,000 段までは手元の Chromium で動くが、Safari・Firefox はスタックが小さいことがある）。
+ * XR-021 が直ったら 3,000 段に戻す（tests/ui-deep-recursion.test.js が、上限の深さで画面が動くことを確かめる）
  */
-const MAX_CALL_DEPTH = 3000;
+export const MAX_CALL_DEPTH = 1000;
 
 /** break・continue（ラベル付きも） */
 class GoBreak extends BreakSignal { constructor(label = null) { super(); this.label = label; } }

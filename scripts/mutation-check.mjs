@@ -33,6 +33,11 @@ const MUTATIONS = [
   // 危ないコマンド（Cpp-HAR-005・029）
   { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない（Cpp-HAR-032）', file: '.claude/hooks/command-guard.py',
     from: '    if other_push and other_push[1]:', to: '    if False:', test: 'tests/harness.test.js' },
+  { name: '評価器：呼び出しの深さの上限を 3000 段にする（画面の呼び出しツリーが JS のスタックを使い切る。Cpp-HAR-033、台帳 XR-021）', file: 'src/engine/interpreter.js',
+    from: 'export const MAX_CALL_DEPTH = 1000;', to: 'export const MAX_CALL_DEPTH = 3000;', test: 'tests/ui-deep-recursion.test.js' },
+  // メモリのビューのスライス（ADR-006）
+  { name: '言語プロファイル：スライスの中身（slice）を返さない（メモリのビューが要素の写しの箱に戻る）', file: 'src/lang/go.js',
+    from: '    if (!isGoSlice(v)) return null;\n    return { target: v.array', to: '    return null;\n    return { target: v.array', test: 'tests/ui-memory.test.js' },
   { name: 'hook：pkill -f を止めない', file: '.claude/hooks/command-guard.py', from: '           for w in commands_of(command)):', to: '           for w in []):', test: 'tests/harness.test.js' },
   { name: 'hook：pgrep -f の結果をそのまま kill に渡す形を止めない（HAR-003）', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_into_kill(command):', to: '    if False:', test: 'tests/harness.test.js' },
@@ -81,7 +86,7 @@ const MUTATIONS = [
   { name: '文書：agentic-coding-notes のファイルを、このリポジトリのファイルとして探す', file: 'tests/docs.test.js',
     from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
   { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR より古い', file: 'docs/harness/README.md',
-    from: '<!-- 反映済み: Cpp-HAR-032 -->', to: '<!-- 反映済み: Cpp-HAR-031 -->', test: 'tests/docs.test.js' },
+    from: '<!-- 反映済み: Cpp-HAR-033 -->', to: '<!-- 反映済み: Cpp-HAR-032 -->', test: 'tests/docs.test.js' },
   // ── エンジン（Phase 0。ADR-001〜004） ──
   // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
   { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',

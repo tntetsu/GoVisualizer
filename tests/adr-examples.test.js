@@ -86,3 +86,51 @@ test('ADR-003 例 4：インターフェースのメソッドを持っていな�
   assert.match(e.message, /Sq は Shape のメソッド Area を持っていません/);
   assert.match(e.go, /Sq does not implement Shape \(missing method Area\)$/);
 });
+
+// ── ADR-006：メモリのビューのスライス（値の段。画面の段は tests/ui-memory.test.js） ──
+
+/** main の最後の時点の変数（言語プロファイルの slice で、元の配列・offset・len・cap を見る） */
+function mainVarsAtEnd(body) {
+  const dbg = new GoDebugger(prog(body));
+  return dbg.trace.filter(ev => ev.callStack.length === 1 && ev.frameEnvs.at(-1)?.end !== undefined).at(-1).frameEnvs.at(-1);
+}
+const range = (sl) => [sl.offset, sl.len, sl.cap];
+
+test('ADR-006 例 1：s := arr[1:3] は arr そのものの 1 番から（len 2・cap 4）。要素の写しは作らない', () => {
+  const v = mainVarsAtEnd('\tarr := [5]int{1, 2, 3, 4, 5}\n\ts := arr[1:3]\n\tend := 0\n\tfmt.Println(s, end)');
+  const sl = vm.slice(v.s);
+  assert.equal(sl.target, v.arr);
+  assert.deepEqual(range(sl), [1, 2, 4]);
+  assert.equal(vm.slice(v.arr), null);
+  assert.equal(vm.slice(null), null);   // nil のスライスは今までどおり nil と書く
+});
+
+test('ADR-006 例 2・3：s[0] = 20 で arr[1] が、cap に収まる append で arr[3] が変わる（同じ配列のまま len が伸びる）', () => {
+  const v = mainVarsAtEnd('\tarr := [5]int{1, 2, 3, 4, 5}\n\ts := arr[1:3]\n\ts[0] = 20\n\ts = append(s, 40)\n\tend := 0\n\tfmt.Println(s, end)');
+  const sl = vm.slice(v.s);
+  assert.equal(sl.target, v.arr);
+  assert.deepEqual(range(sl), [1, 3, 4]);
+  assert.deepEqual([...v.arr], [1, 20, 3, 40, 5]);
+});
+
+test('ADR-006 例 4：cap を超える append で、元の配列が新しい配列（ヒープの側の（元の配列））に変わる', () => {
+  const v = mainVarsAtEnd('\tt := []int{}\n\tt = append(t, 0)\n\tfirst := t\n\tt = append(t, 1)\n\tend := 0\n\tfmt.Println(first, t, end)');
+  assert.notEqual(vm.slice(v.t).target, vm.slice(v.first).target);
+  assert.deepEqual(range(vm.slice(v.t)), [0, 2, 2]);
+  assert.equal(vm.inFrame(vm.slice(v.t).target), false);
+  assert.match(vm.label(vm.slice(v.t).target), /（元の配列）$/);
+});
+
+test('ADR-006 例 5：u := t[:2] のあと append(u, 99) は t と同じ配列に書く（t[2] が 99）', () => {
+  const v = mainVarsAtEnd('\tt := make([]int, 4)\n\tu := t[:2]\n\tu = append(u, 99)\n\tend := 0\n\tfmt.Println(t, u, end)');
+  assert.equal(vm.slice(v.u).target, vm.slice(v.t).target);
+  assert.deepEqual(range(vm.slice(v.u)), [0, 3, 4]);
+  assert.equal(vm.slice(v.t).target[2], 99);
+});
+
+test('ADR-006 例 6：[][]int の各行もスライス（元の配列のマスから行の配列を指す）', () => {
+  const v = mainVarsAtEnd('\tgrid := [][]int{{1, 2}, {3}}\n\tend := 0\n\tfmt.Println(grid, end)');
+  const rows = vm.slice(v.grid).target;
+  assert.deepEqual(rows.map(r => range(vm.slice(r))), [[0, 2, 2], [0, 1, 1]]);
+  assert.deepEqual([...vm.slice(rows[1]).target], [3]);
+});

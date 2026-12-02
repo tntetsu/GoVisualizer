@@ -41,10 +41,11 @@ test('再帰が止まらないと、深くなりすぎたと説明して止ま�
 });
 
 test('深い再帰も動く（評価器はトランポリンなので JS のスタックがあふれない。ADR-005。前は 150〜270 段で止まった）', () => {
-  const src = main('\tfmt.Println(sum(2500))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
+  // 上限は今 1,000 段（画面の呼び出しツリーの都合。台帳 XR-021）。900 段でも、前の評価器（150〜270 段）では止まった深さ
+  const src = main('\tfmt.Println(sum(900))', 'func sum(n int) int {\n\tif n == 0 {\n\t\treturn 0\n\t}\n\treturn n + sum(n-1)\n}\n', 'import "fmt"');
   const r = runGo(src);
-  assert.equal(Buffer.from(r.stdout).toString(), '3126250\n');
-  assert.equal(Math.max(...r.trace.map(e => e.callStack.length)), 2502);   // main + sum が 2501 段（記録は呼び出しの中）
+  assert.equal(Buffer.from(r.stdout).toString(), '405450\n');
+  assert.equal(Math.max(...r.trace.map(e => e.callStack.length)), 902);   // main + sum が 901 段（記録は呼び出しの中）
 });
 
 test('トレース：どの enter も、同じノードの exit と matchIdx で互いを指す（記録を enter・exit に分けた所も。ADR-005）', () => {
