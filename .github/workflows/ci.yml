@@ -64,6 +64,15 @@ jobs:
           go version
           "$(go env GOPATH)/bin/dlv" version | head -2
 
+      # 画面のテスト（tests/ui-*.test.js）がサイトをビルドする。画面（JSVisualizer）の codemirror などの依存と、
+      # JS のプロファイルが読み込む web/interpreter.bundle.js が要る（CppVisualizer の ci.yml と同じ。Cpp-HAR-009）。
+      # Phase 1 で画面のテストを足したとき、この手順がなく CI が落ちた（run 46820410311。HAR-005）
+      - name: Install JSVisualizer dependencies and build its JS engine bundle
+        working-directory: ../JSVisualizer-multilang
+        run: |
+          npm ci
+          npm run build:interp
+
       - name: Install dependencies
         run: npm ci
 

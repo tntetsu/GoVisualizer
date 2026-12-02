@@ -2,33 +2,35 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。Phase 1 は済み。作業ブランチはコミット・手元のタグまで。GoVisualizer はコミット前。push はどれもまだ）
+## 0. 最新（2026-12-02。Phase 1 は済み。CI の失敗を直した（HAR-005。push はまだ）。段階 L を作っている途中）
 
 ### 今の状態
 
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0 は済み。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
-- 台帳 **XR-020** を足した（agentic-coding-notes のコミット f483546。**push はまだ**）
+- 台帳 **XR-020** を足した（agentic-coding-notes のコミット f483546。CppVisualizer のセッションの push で出た。XR-021 には田中さんの判断「上限は 1,000 段のまま、画面は共通モジュール化のときに直す」が追記された）
 - **Phase 1 のスライスの見せ方**：田中さんが 3 案から A を選んだ → [ADR-006](adr/ADR-006-slices-in-memory-view.md)。変数のスライスは `len`・`cap`・`ptr` の 3 マス
   （`ptr` を右端に。左端だとヒープへの矢印が `len`・`cap` を横切った）、`ptr` から元の配列のマスへ矢印、元の配列の下に範囲の帯（`len` まで実線・`cap` まで点線・右に名前）。
   箱の中のスライス（`[][]int` の行・構造体のフィールド）は `len 2 cap 2` と矢印だけで帯なし。`cap` 0 は箱の見出しを指す
-  - 作業ブランチ（**コミット d330afb・手元のタグ `multilang-2026.12.02`。push はまだ**）：メモリのビュー（valueModel の省略できる `slice(v)` を使う。持たない言語は HTML が今と同じ）・`web/style.css`・言語プロファイルの型の説明（lang の index.js に `slice` を足した）
-  - GoVisualizer（**未コミット**）：`src/lang/go.js` に `slice(v)`。テスト `tests/adr-examples.test.js`（ADR-006 例 1〜6）・`tests/ui-memory.test.js`（画面の 5 本）。わざと壊す確認に 1 通り
+  - 作業ブランチ（コミット d330afb・タグ `multilang-2026.12.02`。**push 済み**）：メモリのビュー（valueModel の省略できる `slice(v)` を使う。持たない言語は HTML が今と同じ）・`web/style.css`・言語プロファイルの型の説明（lang の index.js に `slice` を足した）
+  - GoVisualizer（コミット f20b1d0。**push 済み**。CI の run 46820410311 は**失敗**：画面のテストがサイトをビルドするのに、CI が画面の依存を入れていなかった。HAR-005 で直した。**直しの push はまだ**）：`src/lang/go.js` に `slice(v)`。テスト `tests/adr-examples.test.js`（ADR-006 例 1〜6）・`tests/ui-memory.test.js`（画面の 5 本）。わざと壊す確認に 1 通り
 - **深さの上限を 3,000 → 1,000 段に下げた**（田中さんが選んだ）。Cpp の HAR-033 を写したテスト `tests/ui-deep-recursion.test.js` で、Go も 3,000 段近くで画面が
   `Maximum call stack size exceeded` で止まると確かめた（2,000 段は動く。直す先は作業ブランチの呼び出しツリー、台帳 XR-021）。XR-021 が直ったら 3,000 段に戻す
 - ハーネス：Cpp-HAR-033 まで反映。`scripts/check-siblings.mjs`・`scripts/lib/js-dom-compare.mjs`・`sibling-select.mjs` を写し、C 版・C++ 版とも比べるようにした
   （`site-dom-compare.mjs` に 5 番目の引数でサイトを選ぶ）。比べる言語の選び方のテストを `tests/harness.test.js` に写した
-- 配列の長さのエラーの文面を本物（types2）と同じ 4 通りに分けた（`src/engine/check.js`。**未コミット**。カバレッジの抜けから見つけた）。`tests/compile-errors/100〜103_array_len_*.go`
+- 配列の長さのエラーの文面を本物（types2）と同じ 4 通りに分けた（`src/engine/check.js`。カバレッジの抜けから見つけた）。`tests/compile-errors/100〜103_array_len_*.go`
 - 見つけた課題（Phase 2）：エラーのあとの立ち直り方が本物と違う（誤りのある文のあとを調べず、そこで使った変数を「使っていない」と数える）。報告書 3 節
-- Phase 1 の報告書 [phase1-report.md](phase1-report.md) の下書き（**未コミット**。結果は埋めた）
+- Phase 1 の報告書 [phase1-report.md](phase1-report.md) （済み）
 - 確かめたこと：`npm test` 全部・`coverage:check`（通って印を書いた）・作業ブランチの jest 232 件。check-siblings --all は Python 27 本・Java 30 本・C 26 本が同じ。
-  JS 版 3,479 件・C++ 版 33 本も同じで、**印を書いた**。`test:dom`：スライスを使う 7 本のメモリのタブだけが変わった（意図どおり。印を書いた）。**わざと壊す確認（mutation）を流している途中**
+  JS 版 3,479 件・C++ 版 33 本も同じで、**印を書いた**。`test:dom`：スライスを使う 7 本のメモリのタブだけが変わった（意図どおり。印を書いた）。わざと壊す確認（mutation）50 通りがすべて見つかった
 
 ### 次にやること
 
-1. わざと壊す確認（mutation）の結果を見る
-2. GoVisualizer のコミット（CI の参照は `multilang-2026.12.02` に上げた）。push（作業ブランチ・タグ・GoVisualizer・台帳 f483546）は田中さんの許可を取る。タグを push する前に GoVisualizer を push すると CI が落ちる
-3. その後：書き込みの追跡を共通コアへ（田中さんが決めた日）・スライスの上限の値（Phase 2）・段階 L
+1. CI の直し（HAR-005）を push して CI が通ることを確かめる（田中さんの許可が要る）
+2. **段階 L**（田中さん「段階 L を進めてください」）：ループの仕様書 `docs/loops/README.md`・指示 `prompt.md`・`inbox.md`・進捗ファイル `docs/progress.md`（Phase 2 の 12 項目の案。田中さんの確認待ち）・
+   起動スクリプト `scripts/loop.mjs` を書いた（**未コミット**）。ループの hook `loop-guard.py` とテスト（loop.test.js）はスクラッチパッドの stage/ に下書き。
+   残り：hook を登録してテストを通す・わざと壊す確認にループの部品を足す・最初の起動（3 項目。田中さんの許可）
+3. 深さの上限を 3,000 段に戻すのは、作業ブランチの呼び出しツリーが直ってから（XR-021）
 
 ### 利用者とのやり取りで決まっていること
 

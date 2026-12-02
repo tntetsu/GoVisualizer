@@ -38,6 +38,8 @@ const MUTATIONS = [
   // メモリのビューのスライス（ADR-006）
   { name: '言語プロファイル：スライスの中身（slice）を返さない（メモリのビューが要素の写しの箱に戻る）', file: 'src/lang/go.js',
     from: '    if (!isGoSlice(v)) return null;\n    return { target: v.array', to: '    return null;\n    return { target: v.array', test: 'tests/ui-memory.test.js' },
+  { name: 'CI：画面の依存を入れる手順を外す（画面のテストが CI だけで落ちる。HAR-005）', file: '.github/workflows/ci.yml',
+    from: '          npm ci\n          npm run build:interp\n', to: '          echo skip\n', test: 'tests/harness.test.js' },
   { name: 'hook：pkill -f を止めない', file: '.claude/hooks/command-guard.py', from: '           for w in commands_of(command)):', to: '           for w in []):', test: 'tests/harness.test.js' },
   { name: 'hook：pgrep -f の結果をそのまま kill に渡す形を止めない（HAR-003）', file: '.claude/hooks/command-guard.py',
     from: '    if pgrep_full_into_kill(command):', to: '    if False:', test: 'tests/harness.test.js' },

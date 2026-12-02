@@ -637,3 +637,15 @@ test('比べる言語の選び方（Cpp の同じテストを写した）：JS �
   assert.deepEqual(pick([{ path: 'src/lang/index.js', text: index }]), ['js']);
   assert.deepEqual(pick([{ path: 'web/index.html', text: '<div></div>' }]), ['c', 'java', 'js', 'py']);
 });
+
+test('HAR-005：サイトをビルドするテスト（tests/ui-*.test.js）があるなら、CI が画面の依存を入れ、JS のエンジンの bundle を作る', () => {
+  const ui = readdirSync(join(ROOT, 'tests')).filter(f => /^ui-.*\.test\.js$/.test(f));
+  if (!ui.length) return;
+  const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const step = ci.match(/working-directory: \.\.\/JSVisualizer-multilang\n\s+run: \|\n([\s\S]*?)\n\s*\n/);
+  assert.ok(step, `CI に、../JSVisualizer-multilang で依存を入れる手順がない（${ui.join('・')} がサイトをビルドする）`);
+  assert.match(step[1], /npm ci/);
+  assert.match(step[1], /npm run build:interp/);
+  // 依存を入れる手順は、テストを流す手順より前
+  assert.ok(ci.indexOf('working-directory: ../JSVisualizer-multilang') < ci.indexOf('coverage:check'));
+});

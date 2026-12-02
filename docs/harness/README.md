@@ -44,6 +44,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [002](HAR-002-mutation-hung-on-large-diff.md) | わざと壊す確認が、変数の変化の列（数千行）の差分の計算で 40 分以上止まった。テスト 1 つの打ち切り（SIGTERM）も `node --test` が受け止めて効かなかった | `tests/line-state.test.js` は最初に食い違った所の前後だけを比べる。`mutation-check.mjs` は SIGKILL で打ち切り、時間切れを別に表示する | 済み |
 | [003](HAR-003-pgrep-kill-own-shell.md) | `pgrep -f` の結果を確かめずに `kill` に渡し、自分のシェルを止めた（hook は `pkill -f` だけを見ていた） | hook `command-guard.py` が `$(pgrep -f …)` と `kill` の組み合わせ・`pgrep -f … \| xargs kill` も止める | 済み |
 | [004](HAR-004-mutation-caught-only-by-oom.md) | わざと壊す確認で、メモリが足りずに落ちることで見つけていた壊し方（容量が膨らむ）を、写しの共有の後に見逃した（10 分の時間切れ） | スライスの元の配列に暫定の上限（2^20 個）を設け、超えたら説明して止める。出力の違いで見つかる | 済み |
+| [005](HAR-005-ci-missing-ui-deps.md) | 画面のテスト（`tests/ui-*.test.js`）を足したら、CI だけがサイトのビルドで落ちた（画面の依存を入れていなかった。手元には兄弟の `node_modules` がある） | CI に画面の依存と JS のエンジンの bundle の手順を写し、`tests/harness.test.js` が「画面のテストがあれば、CI がその手順を持つ」を確かめる | 済み |
 
 ## エージェントが使う道具
 
