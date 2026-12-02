@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜010 は済み。3 回目の起動（`--items 5`、P2-008〜012）を実行中。HAR-009・台帳 XR-022 は push 済み）
+## 0. 最新（2026-12-02。P2-001〜011 は済み。3 回目の起動（`--items 5`、P2-008〜012）を実行中。HAR-009・台帳 XR-022 は push 済み）
 
 ### 今の状態
 
@@ -11,13 +11,15 @@
 - 3 回目の起動の回 P2-008（`strings` の残り）は済み。残り：`Title` は本物のタイトル文字（`ǆ` → `ǅ`）と違う・`EqualFold` はまれな文字で違いうる
 - 3 回目の起動の回 P2-009（`strconv` の残り。新しい `src/engine/strconv.js`）は済み。残り：エラーの値の型は `*errors.errorString` のまま（本物は `*strconv.NumError`）。
   10 進の `ParseFloat(s, 32)` はまれに二重の丸めで違いうる。構造体のスライスを range する例で、Delve の状態の比較が「ループの前にゼロ値の変数が見える」で食い違う（例の形を変えて避けた）
-- **3 回目の起動の回（P2-010 `bufio.Scanner`）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：`bufio.NewScanner(os.Stdin)`・`Scan`・`Text`・`Err` を足した。
-  パッケージの変数（`os.Stdin`。packages.js の `pkgVar`）と、パッケージの型のメソッド（`bufio.Scanner` の `methods` に `native` の名前。評価器はレシーバを先に付けてパッケージの関数として呼ぶ）の仕組みを新しく作った。
-  行の読み方は本物の ScanLines（改行と行末の `\r` を除く・最後の改行のない行も 1 行・終わったら `Text` は空）。ゼロ値の `bufio.Scanner` は本物どおり、1 回目の `Scan` は false（`Err` は `bufio.Scanner: token too long`）、2 回目はパニック。
-  例は `tests/cases/46_bufio_scanner.go`（`.stdin` つき）・`47_panic_bufio_zero.go`。本物と出力が一致。メソッドの値・メソッドの式は「まだ対応していません」（`tests/engine.test.js`）。
-  残り（今回は手を付けない）：`NewScanner` の引数は本物の `io.Reader` でなく `*os.File` だけ（違う型を渡したときの文面が本物と違う）。`Split`・`Bytes`・`bufio.NewReader` は未対応。
-  1 行の上限（64KiB）は見ない。`*sc` を写した Scanner は状態を持たない（ゼロ値と同じに動く）。`fmt.Scan` と混ぜたときの読み込みの順序は本物（先に読みためる）と違う。
-  画面では Scanner・`os.Stdin` は中身のない構造体として見える
+- 3 回目の起動の回 P2-010（`bufio.Scanner`。パッケージの変数 `pkgVar`・パッケージの型のメソッド `native` の仕組み）は済み。残り：`NewScanner` は `*os.File` だけ・
+  `Split`・`Bytes`・`bufio.NewReader` は未対応・1 行の上限（64KiB）は見ない・`*sc` の写しは状態を持たない・`fmt.Scan` と混ぜたときの読み込みの順序が本物と違う
+- **3 回目の起動の回（P2-011 エラーを包む）は済み**（npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  `fmt.Errorf` の `%w` は本物と同じく、%w が 0 個なら `*errors.errorString`・1 個なら `*fmt.wrapError`・2 個以上なら `*fmt.wrapErrors`（types.js の `WRAP_ERROR`・`WRAP_ERRORS`。
+  値は `GoError` に `wrapped`／`wrappedList`）。error でない引数・nil は `%!w(int=42)`・`%!w(<nil>)`、Errorf の外の `%w` は `%!w(*fmt.wrapError=&{… 0x…})`。
+  `errors.Unwrap`（`Unwrap() error` だけを見る）・`errors.Is`（比べられる target は ==・利用者の `Is(error) bool`・`Unwrap() error`・`Unwrap() []error` をたどる。本物の errors.is と同じ順）を足した。
+  利用者のメソッドの形は pkgCtx の新しい `findMethod` で調べる。例は `tests/cases/48_errors_wrap.go`（本物と出力・Delve の状態が一致）。
+  Delve の状態の比較は、1 行の中で `errors.Is(m, …)` を 3 回呼ぶ形で、本物の止まり方と食い違った（1 行に 1 回の呼び出しに分けて避けた）。
+  残り（今回は手を付けない）：`errors.As`・`errors.Join` は未対応。`*fmt.wrapError` を `interface{ Unwrap() error }` へ型アサーションする・型 switch で調べる形は、本物と違いうる（試していない）
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
 - **ループの起動**（記録は `docs/loops/runs/`、各回の詳しい中身は各回のコミットと記録）
   | 起動 | 回 | 項目 | 時間 | 費用 | hook が止めた |

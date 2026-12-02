@@ -74,6 +74,12 @@ export const ERROR = named('error', ifaceOf([{ name: 'Error', type: funcOf([], [
 ERROR.predeclared = true;
 /** errors.New が返す値の型（本物は *errors.errorString） */
 export const ERROR_STRING = pointerTo(named('errors.errorString', structOf([{ name: 's', type: T.string }])));
+/** fmt.Errorf が %w を 1 つ含むときに返す値の型（本物は *fmt.wrapError。値は { __type__: 'GoError', msg, wrapped }） */
+export const WRAP_ERROR = pointerTo(named('fmt.wrapError', structOf([{ name: 'msg', type: T.string }, { name: 'err', type: ERROR }])));
+/** %w を 2 つ以上含むときの型（本物は *fmt.wrapErrors。値は { __type__: 'GoError', msg, wrappedList }） */
+export const WRAP_ERRORS = pointerTo(named('fmt.wrapErrors', structOf([{ name: 'msg', type: T.string }, { name: 'errs', type: sliceOf(ERROR) }])));
+WRAP_ERROR.builtinError = true;
+WRAP_ERRORS.builtinError = true;
 
 // ── 調べる ─────────────────────────────────────────────────────────────────────
 

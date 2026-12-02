@@ -169,6 +169,23 @@ export function formatValue(v, t, verb, f, ctx, depth = 0) {
   return pad('?', f);
 }
 
+/** 動的な型 t の値 v が error を満たすか（%w に渡せるか。errors.Is などが Error() を持つかを調べる） */
+export function implementsError(v, t) {
+  return !!t && (v?.__type__ === 'GoError' || hasMethod(t, 'Error'));
+}
+
+/** %w の誤り（%!w(型=値)）の値の部分：本物はメソッドを使わずに %v で書く */
+function plainText(v, t) {
+  if (v?.__type__ === 'GoError') {
+    // *errors.errorString は &{文}。*fmt.wrapError・*fmt.wrapErrors は包んだ error を指すアドレスも書く
+    const addr = (e) => (e === null ? '<nil>' : fakeAddress(e.v));
+    if ('wrapped' in v) return ASCII('&{') + v.msg + ASCII(` ${addr(v.wrapped)}}`);
+    if ('wrappedList' in v) return ASCII('&{') + v.msg + ASCII(` [${v.wrappedList.map(addr).join(' ')}]}`);
+    return ASCII('&{') + v.msg + ASCII('}');
+  }
+  return formatValue(v, t, 'v', {}, null);
+}
+
 /** error の値の文字列（errors.New の値・Error() を持つ値）。なければ undefined */
 function errorText(v, t, ctx) {
   if (v?.__type__ === 'GoError') return v.msg;
@@ -339,8 +356,11 @@ export function sprintln(args, ctx) {
   return `${args.map(([v, t]) => formatValue(v, t, 'v', {}, ctx)).join(' ')}\n`;
 }
 
-/** fmt.Sprintf（書式はバイトの列） */
-export function sprintf(format, args, ctx) {
+/**
+ * fmt.Sprintf（書式はバイトの列）
+ * @param {number[]} [wrapped] fmt.Errorf のときだけ渡す。%w の引数の番号を書き足す（本物の p.wrappedErrs）
+ */
+export function sprintf(format, args, ctx, wrapped) {
   let out = '';
   let ai = 0;
   for (let i = 0; i < format.length;) {
@@ -388,6 +408,14 @@ export function sprintf(format, args, ctx) {
     if (verb === '%') { out += '%'; continue; }
     if (ai >= args.length) { out += ASCII(`%!${verb}(MISSING)`); continue; }
     const [v, t] = args[ai++];
+    if (verb === 'w') {
+      // %w：fmt.Errorf の error の引数だけ %v として書く。ほかは %!w(型=値)
+      if (wrapped) wrapped.push(ai - 1);
+      const [dv, dt] = unwrap(v, t);
+      if (wrapped && implementsError(dv, dt)) { out += formatValue(v, t, 'v', f, ctx); continue; }
+      out += dt ? badVerb(verb, dt, plainText(dv, dt), f) : formatValue(v, t, verb, f, ctx);
+      continue;
+    }
     if (verb === 'v') { if (f.plus) { f.plusV = true; f.plus = false; } if (f.sharp) { f.sharpV = true; f.sharp = false; } }
     out += formatValue(v, t, verb, f, ctx);
   }

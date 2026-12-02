@@ -925,6 +925,8 @@ function pkgCtx(node, rt, d, cd) {
     // sort.Slice の less・sort.Sort の Less・Swap・Len（利用者の関数を、パッケージの関数の中から呼ぶ）
     callFunc: (f, args) => drive(invoke(funcCall(f, args, node), null, rt, d, cd)),
     callIfaceMethod: (iv, name, args) => drive(invoke(ifaceCall(iv, name, args, node), null, rt, d, cd)),
+    // 動的な型 t のメソッド（errors.Is が Is・Unwrap の形を調べる）
+    findMethod: (t, name) => findMethod(t, name),
     panic: (kind, ja, en) => runtimePanic(kind, ja, en, node?.loc),
     // runtime error: の付かないパニック（値は error。sort.Slice の reflect: call of Swapper …）
     errorPanic: (ja, en) => {

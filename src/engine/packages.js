@@ -109,6 +109,8 @@ export const PACKAGES = {
   },
   errors: {
     New: { type: f([T.string], [ERROR]) },
+    Is: { type: f([ERROR, ERROR], [T.bool]) },
+    Unwrap: { type: f([ERROR], [ERROR]) },
   },
   os: {
     Exit: { type: f([T.int], []) },

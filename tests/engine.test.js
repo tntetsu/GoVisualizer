@@ -261,3 +261,14 @@ test('正確な定数（Rat）と、割り当ての大きさの区分（大き�
   assert.equal(Rat.parse('1e400').div(Rat.parse('1e399')).toNumber(), 10);
   assert.equal(roundupsize(40000, true), 40960);
 });
+
+test('%w を fmt.Errorf の外で使うと %!w(型=&{…})。包んだ error はアドレスで書く（本物のアドレスは実行ごとに違うので、ここで形を確かめる）', () => {
+  const r = runGo(main([
+    '\te := fmt.Errorf("a: %w", errors.New("x"))',
+    '\tvar n error',
+    '\tfmt.Println(fmt.Sprintf("%w", e))',
+    '\tfmt.Println(fmt.Sprintf("%w", fmt.Errorf("b %w %w", e, e)))',
+    '\tfmt.Println(fmt.Sprintf("%w", fmt.Errorf("c %w", n)))',
+  ].join('\n'), '', 'import (\n\t"errors"\n\t"fmt"\n)'));
+  assert.match(Buffer.from(r.stdout).toString(), /^%!w\(\*fmt\.wrapError=&\{a: x 0x[0-9a-f]+\}\)\n%!w\(\*fmt\.wrapErrors=&\{b a: x a: x \[(0x[0-9a-f]+) \1\]\}\)\n%!w\(\*fmt\.wrapError=&\{c %!w\(<nil>\) <nil>\}\)\n$/);
+});

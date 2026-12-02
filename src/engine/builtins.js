@@ -5,14 +5,14 @@
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
 import { ExitSignal } from './errors.js';
-import { T, ERROR_STRING, sliceOf, under } from './types.js';
+import { T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, sliceOf, under, identical, comparable } from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
-  isGoArray, isGoStruct, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad,
+  isGoArray, isGoStruct, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
 } from './values.js';
 import { BUFIO_SCANNER } from './packages.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
-import { sprint, sprintln, sprintf, quoteString } from './fmt.js';
+import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
 import { GoPanic } from './errors.js';
 import { arrayOf } from './types.js';
@@ -25,6 +25,57 @@ const anyArgs = (s) => sliceElems(s).map(x => (isGoIface(x) ? [x.v, x.t] : [null
 
 /** errors.New・fmt.Errorf の値（本物は *errors.errorString） */
 const newError = (msg) => box({ __type__: 'GoError', msg }, ERROR_STRING);
+
+/** fmt.Errorf（本物と同じ：%w がなければ *errors.errorString・1 つなら *fmt.wrapError・2 つ以上なら *fmt.wrapErrors） */
+function errorf(args, ctx) {
+  const raw = sliceElems(args[1]);
+  const wrapped = [];
+  const msg = sprintf(args[0], anyArgs(args[1]), ctx, wrapped);
+  const asError = (x) => (isGoIface(x) && implementsError(x.v, x.t) ? x : null);
+  if (wrapped.length === 0) return newError(msg);
+  if (wrapped.length === 1) return box({ __type__: 'GoError', msg, wrapped: asError(raw[wrapped[0]]) }, WRAP_ERROR);
+  const nums = [...wrapped].sort((a, b) => a - b);
+  const list = [];
+  nums.forEach((n, i) => { if (i > 0 && nums[i - 1] === n) return; const e = asError(raw[n]); if (e) list.push(e); });
+  return box({ __type__: 'GoError', msg, wrappedList: list }, WRAP_ERRORS);
+}
+
+/** メソッド name が、引数 params・戻り値 results の形をしているか */
+function methodShape(ctx, t, name, params, results) {
+  const m = ctx.findMethod(t, name);
+  if (!m?.type) return false;
+  const ft = m.type;
+  return ft.params.length === params.length && ft.results.length === results.length && !ft.variadic
+    && ft.params.every((p, i) => identical(p, params[i])) && ft.results.every((r, i) => identical(r, results[i]));
+}
+
+/**
+ * err の Unwrap（本物の errors.Unwrap・errors.Is と同じ型の調べ方）。errors.Unwrap は Unwrap() error だけを見る（onlyOne）
+ * @returns {{ one: object|null }|{ many: object[] }|null} Unwrap() error・Unwrap() []error・どちらもない
+ */
+function unwrapError(err, ctx, onlyOne = false) {
+  if (err.v?.__type__ === 'GoError') {
+    if ('wrapped' in err.v) return { one: err.v.wrapped };
+    if ('wrappedList' in err.v) return onlyOne ? null : { many: err.v.wrappedList };
+    return null;
+  }
+  if (methodShape(ctx, err.t, 'Unwrap', [], [ERROR])) return { one: ctx.callIfaceMethod(err, 'Unwrap', []) ?? null };
+  if (!onlyOne && methodShape(ctx, err.t, 'Unwrap', [], [sliceOf(ERROR)])) return { many: sliceElems(ctx.callIfaceMethod(err, 'Unwrap', [])) };
+  return null;
+}
+
+/** errors.Is の繰り返し（本物の errors.is） */
+function errorIs(err, target, targetComparable, ctx) {
+  for (;;) {
+    if (targetComparable && valuesEqual(err, target)) return true;
+    if (methodShape(ctx, err.t, 'Is', [ERROR], [T.bool]) && ctx.callIfaceMethod(err, 'Is', [target])) return true;
+    const u = unwrapError(err, ctx);
+    if (!u) return false;
+    if (u.many) return u.many.some(e => e !== null && errorIs(e, target, targetComparable, ctx));
+    if (u.one === null) return false;
+    err = u.one;
+  }
+}
 
 /** []string のスライスを作る */
 function stringSlice(items) {
@@ -163,7 +214,7 @@ export function callPackage(name, args, ctx) {
     case 'fmt.Sprintf': return sprintf(args[0], anyArgs(args[1]), ctx);
     case 'fmt.Sprint': return sprint(anyArgs(args[0]), ctx);
     case 'fmt.Sprintln': return sprintln(anyArgs(args[0]), ctx);
-    case 'fmt.Errorf': return newError(sprintf(args[0], anyArgs(args[1]), ctx));
+    case 'fmt.Errorf': return errorf(args, ctx);
     case 'fmt.Scan': return scan(args, ctx, false);
     case 'fmt.Scanln': return scan(args, ctx, true);
 
@@ -330,6 +381,12 @@ export function callPackage(name, args, ctx) {
 
     // ── errors・os ──
     case 'errors.New': return newError(args[0]);
+    case 'errors.Unwrap': return args[0] === null ? null : (unwrapError(args[0], ctx, true)?.one ?? null);
+    case 'errors.Is': {
+      const [err, target] = args;
+      if (err === null || target === null) return err === target;
+      return errorIs(err, target, comparable(target.t), ctx);
+    }
     case 'os.Exit': throw new ExitSignal(Number(args[0]));
 
     // ── sort ──
