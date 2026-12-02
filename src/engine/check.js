@@ -219,7 +219,8 @@ class Checker {
         return mapOf(k, this.resolveType(te.elem, env));
       }
       case 'array': {
-        if (!te.len) throw new GoUnsupportedError('[...] の配列の型', te.loc, '[...] array types outside composite literals');
+        // [...] は複合リテラル（[...]int{1, 2}）の型の位置だけで書ける。そこは compositeType が先に長さを数える
+        if (!te.len) throw this.error('[...] は、配列のリテラル（[...]int{1, 2, 3}）の中だけで書けます。型には長さを書きます（[3]int）', te, 'invalid use of [...] array (outside a composite literal)');
         // 本物（types2 の arrayLength）と同じ分け方：名前なら、見つからない・定数でない（名前は使ったことにしない）を先に調べる
         if (te.len.type === 'Identifier') {
           const name = te.len.name;

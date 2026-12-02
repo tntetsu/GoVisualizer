@@ -2,10 +2,13 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の部品は push 済み。最初の起動は、手元の claude が古くて API に断られ、止まっている（HAR-006））
+## 0. 最新（2026-12-02。Phase 1 は済み。段階 L の最初の起動（`--items 3`）が走っている。P2-001 は済み）
 
 ### 今の状態
 
+- **ループ（最初の起動）**：P2-001（長さを書かない配列 `[...]int{…}`）は済み。リテラルはもとから動いていた。型の位置の `[...]`（`var a [...]int`・`[][...]int`）を
+  「未対応」から本物と同じコンパイルエラー `invalid use of [...] array (outside a composite literal)` にした（`src/engine/check.js` の resolveType）。
+  例 `tests/cases/31_array_ellipsis.go`・`tests/compile-errors/104_array_ellipsis_type.go`。npm test・coverage・test:dom（変化なし）・わざと壊す確認（mutation）が通った
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0 は済み。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 台帳 **XR-020** を足した（agentic-coding-notes のコミット f483546。CppVisualizer のセッションの push で出た。XR-021 には田中さんの判断「上限は 1,000 段のまま、画面は共通モジュール化のときに直す」が追記された）
@@ -33,7 +36,7 @@
 ### 次にやること
 
 1. 12-02 田中さんが決めた：push する（2c9e772 まで push した）・Phase 2 の 12 項目はこのまま・最初の起動は `--items 3`
-2. 最初の起動は**止まっている**：手元の `claude`（`/usr/bin/claude`、root の npm で入れた 2.1.142）が古く、既定のモデルを API が断った（2.1.280 以上が要る。費用 0 ドル）。
+2. 最初の起動は走った（P2-001 は済み）。その前は止まっていた：手元の `claude`（`/usr/bin/claude`、root の npm で入れた 2.1.142）が古く、既定のモデルを API が断った（2.1.280 以上が要る。費用 0 ドル）。
    起動スクリプトはそれを「hook が効いていない」と誤って報告した → HAR-006 で直した（API の断りを読み分ける・項目の回では試した回数を上げない・知らない引数で起動しない・doctor が claude の版を調べる）。
    **田中さんが** `sudo npm i -g @anthropic-ai/claude-code`（または `claude update`）で更新し、`npm run doctor` の claude が ✓ になったら、`node scripts/loop.mjs --items 3` を起動する
 3. push の後の CI（run 46828968276）が `tests/line-state.test.js` の 04_maps.go でたまに落ちた（map を回す順序）→ HAR-007 で直した（AST から map を回す例を見つけ、`_nostate` がなければ失敗。例を分けた）。HAR-006・007 の直しはコミット d5e965d（coverage・わざと壊す確認 67 通りが通った）。**push はまだ**（田中さんの許可を取る）
