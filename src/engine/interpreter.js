@@ -738,6 +738,11 @@ function* methodValue(node, env, rt, d, cd) {
 
 /** メソッドの式 T.M・(*T).M の関数の値（呼ぶと、最初の引数をレシーバにする） */
 function methodExprValue(me) {
+  if (me.iface) {
+    const v = { __type__: 'JSFunction', name: me.name, params: ['_', ...Array(me.arity).fill('_')] };
+    Object.defineProperty(v, 'methodExpr', { value: me, enumerable: false });
+    return v;
+  }
   const v = { __type__: 'JSFunction', name: me.name, params: [me.decl.recv?.name ?? '_', ...me.decl.params.map(p => p.name)] };
   Object.defineProperty(v, 'decl', { value: me.decl, enumerable: false });
   Object.defineProperty(v, 'methodExpr', { value: me, enumerable: false });
@@ -854,6 +859,7 @@ function funcCall(f, args, node) {
   if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
   if (f.methodExpr) {
     const [first, ...rest] = args;
+    if (f.methodExpr.iface) return ifaceCall(first, f.methodExpr.method, rest, node);
     return { kind: 'user', fn: f.decl, recv: methodExprRecv(f.methodExpr, first, node.loc), args: rest, node };
   }
   // メソッドの値：値のレシーバは、呼ぶたびに覚えた値を写して渡す（呼んだ先で変えても、次の呼び出しに残らない）

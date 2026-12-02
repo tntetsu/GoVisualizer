@@ -25,7 +25,7 @@
 - [x] P2-016 `any` の値と型のない定数の演算（`var v any = 1; _ = v + 1`）の英語の文面を本物（`mismatched types any and untyped int`）と同じにする — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [x] P2-017 値の switch で `default` が 2 つ・条件が nil のときも、後の case を調べ、使っていない import を先に出さない（P2-012 と同じ立ち直り方の課題。P2-012 の後に取る）— `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [x] P2-018 変数の状態の比較で、同じ時点に 2 つの変数が現れたときの並び順を Delve とそろえる（`switch y := a; t := y.(type)`）— その形の `tests/cases/` の例が、`tests/line-state.test.js` の比較で一致する（`_nostate` にしない）（試した回数: 0）
-- [ ] P2-019 インターフェースのメソッドの式（`Stringer.String`・`f := fmt.Stringer.String`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+- [x] P2-019 インターフェースのメソッドの式（`Stringer.String`・`f := fmt.Stringer.String`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-020 関数リテラルを違う関数の型に渡したときの英語の文面を本物と同じにする（本物は `func(a, b int) int {…}`・`func(a int, b int) int` と引数の名前つきで書く）— `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [ ] P2-021 `strings.Repeat` の負の回数のパニックの文面を本物と同じにする（`runtime error:` を付けない。`errorPanic`）— `tests/cases/` のパニックの例が本物と同じ出力と終了コード（試した回数: 0）
 - [ ] P2-022 `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッドを `sort.Sort` から呼ぶ — `tests/cases/` の例が本物と同じ出力（試した回数: 0）

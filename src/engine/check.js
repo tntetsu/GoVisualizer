@@ -1427,8 +1427,17 @@ class Checker {
    */
   methodExpr(n, t) {
     const name = n.property.name;
-    if (isIface(t)) throw new GoUnsupportedError('インターフェースのメソッドの式（インターフェース.メソッド）', n.loc, 'method expressions on interface types');
+    if (isPointer(t) && isIface(under(t).elem)) {
+      throw this.error(`${typeString(t)} はインターフェースへのポインタなので、メソッドの式は ${typeString(under(t).elem)}.${name} と書きます`, n.property,
+        `${exprString(n)} undefined (type ${typeString(t)} is pointer to interface, not interface)`);
+    }
     const m = lookupMember(t, name);
+    if (m?.kind === 'imethod') {
+      // インターフェースのメソッドの式 I.M：最初の引数（インターフェースの値）の動的な型のメソッドを呼ぶ関数の値
+      const ft = under(m.method.type);
+      n.methodExpr = { iface: true, method: name, name: `${typeString(t)}.${name}`, arity: ft.params.length };
+      return { mode: 'value', type: funcOf([t, ...ft.params], ft.results, ft.variadic) };
+    }
     if (m?.kind === 'field') {
       throw this.error(`${name} はフィールドです。型 ${typeString(t)} から取り出せるのはメソッドだけです（フィールドは値から取り出します）`, n, `operand for field selector ${name} must be value of type ${typeString(t)}`);
     }

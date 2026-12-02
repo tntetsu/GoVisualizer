@@ -17,6 +17,9 @@ const SORT_INTERFACE = named('sort.Interface', ifaceOf([
 ]));
 const lessFunc = f([T.int, T.int], [T.bool]);
 
+/** fmt.Stringer（String を持つインターフェース） */
+const FMT_STRINGER = named('fmt.Stringer', ifaceOf([{ name: 'String', type: f([], [T.string]) }]));
+
 /** os.File（中身は見せない）。os.Stdin は *os.File */
 export const OS_FILE = named('os.File', structOf([]));
 /**
@@ -40,6 +43,7 @@ export const PACKAGES = {
     Errorf: { type: f([T.string, anys], [ERROR], true) },
     Scan: { type: f([anys], [T.int, ERROR], true) },
     Scanln: { type: f([anys], [T.int, ERROR], true) },
+    Stringer: { isType: true, type: FMT_STRINGER },
   },
   strings: {
     Contains: { type: f([T.string, T.string], [T.bool]) },

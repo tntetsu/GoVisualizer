@@ -2,6 +2,16 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-02（4 回目の起動の回：P2-012・P2-013。引継ぎの 80 行に収めるために移した）
+
+- **4 回目の起動の回（P2-013 パッケージを値として使ったとき）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  英語の文面を本物（go1.27）の `use of package fmt not in selector` にした（check.js の `single`）。あわせて、セレクタの外の `fmt` を「使った」と数えないようにした（本物の types2 と同じ。
+  `x := fmt` だけのプログラムは、本物の最初のエラーが `"fmt" imported and not used`（3 行目）になる）。例は `tests/compile-errors/136〜138_package_as_value_*.go`（引数・`:=`・`var`）
+- **4 回目の起動の回（P2-012 エラーのあとの立ち直り方）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  `var` の宣言（`:=` でないもの。関数の中・パッケージ）が誤りで止まっても、本物（types2）と同じく、その変数を型の分からない変数（`T.invalid`）として登録する（check.js の `varDecl`）。
+  あとの文で使っても「使っていない」「undefined」と言わない。例は `tests/compile-errors/135_recover_array_len_var.go`（本物と同じ `invalid array length n` だけ）。
+  残り（今回は手を付けない）：1 つの文の中で先の式が誤りだと、同じ文の後ろの式（呼び出しの引数など）を調べず、そこで使った変数・import を「使っていない」と数えうる（import は P2-014 で直した。変数・switch は P2-017 で扱う）
+
 ## 2026-12-01（写しの共有を共通コアへ移し、記録の時間の 2 乗をこのリポジトリで直した。push・CI まで済み）
 
 ### 今の状態

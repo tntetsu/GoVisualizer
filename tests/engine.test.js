@@ -23,7 +23,6 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   assert.match(fail(main('\tx := 1\n\tp := new(x)\n\t_ = p')).message, /new\(式\).*まだ対応していません/);   // Go 1.26 から
   assert.match(fail(main('\tvar b strings.Builder\n\t_ = b', '', 'import "strings"')).message, /型 strings\.Builder はまだ対応していません/);
   assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /パッケージ "time" はまだ対応していません/);
-  assert.match(fail(main('\tf := I.M\n\t_ = f', 'type I interface {\n\tM()\n}\n')).message, /インターフェースのメソッドの式.*まだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
   // パッケージの型のメソッドは、呼ぶ形だけ（bufio.Scanner の Scan など）
