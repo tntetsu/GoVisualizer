@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-02。P2-001〜015 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
+## 0. 最新（2026-12-02。P2-001〜016 は済み。4 回目の起動（`--items 10 --hours 4`、P2-012 から）を、田中さんの帰宅中に回している）
 
 ### 今の状態
 
@@ -20,6 +20,13 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **4 回目の起動の回（P2-016 インターフェースと型のない定数の演算）は済み**（npm test（393 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
+  本物（go1.27 の types2）は、インターフェースの値と型の決まっていない**数**の定数（int・rune・float）の演算を、定数を既定の型にせずに
+  `mismatched types any and untyped int` と言う（文字列・真偽の定数は既定の型 `string`・`bool` で言う。こちらは前から同じ）。比べる演算（`==`・`<` など）で相手が空のインターフェース（`any`）のときだけ、従来どおり既定の型にする。
+  check.js の `binaryTypes` に `ifaceNum` を足した。あわせて `exprString` が `v += 1` を `?` と書いていたのを直した。
+  例は `tests/compile-errors/143〜146_iface_untyped_*.go`（`v + 1`・`2.5 * v`・`v += 'a'`・`error` と `== 1`）。
+  残り（今回は手を付けない）：`v < 1`（any との大小の比較）が通ってしまう（本物は `operator < not defined on interface`）／
+  `var e error; _ = e + "a"`（空でないインターフェースと文字列・真偽の定数）の本物の文面は `cannot convert "a" (untyped string constant) to type interface{Error() string}`（エンジンは mismatched types）
 - **4 回目の起動の回（P2-015 関数の値を受ける引数の状態の比較）は済み**（npm test（389 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
   原因は、関数の最初の文で受け取った関数を呼ぶ形（`func run(f func()) { f() … }`）で、Delve がその行の `f` を読めない（unreadable：read out of bounds。
   値はもうスタックに写してあるが、DWARF の位置がまだレジスタを指す）のを、`dlvRepr` が `nil` と書いていたこと（`v := f(x)` のように代入の文なら読める）。

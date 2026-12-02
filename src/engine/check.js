@@ -62,7 +62,7 @@ export function exprString(n) {
   switch (n.type) {
     case 'Identifier': out = n.name; break;
     case 'Literal': out = n.raw; break;
-    case 'BinaryExpression': case 'LogicalExpression': out = `${s(n.left)} ${n.operator} ${s(n.right)}`; break;
+    case 'BinaryExpression': case 'LogicalExpression': case 'AssignmentExpression': out = `${s(n.left)} ${n.operator} ${s(n.right)}`; break;
     case 'UnaryExpression': out = `${n.operator}${s(n.argument)}`; break;
     case 'CallExpression': out = `${s(n.callee)}(${n.arguments.map(s).join(', ')}${n.spread ? '...' : ''})`; break;
     case 'MemberExpression': out = n.computed ? `${s(n.object)}[${s(n.property)}]` : `${s(n.object)}.${n.property.name}`; break;
@@ -1206,6 +1206,11 @@ class Checker {
     }
     const mismatch = () => this.error(`${op} の両側の型が違います（${typeString(a.type)} と ${typeString(b.type)}）`, n,
       `invalid operation: ${exprString(n)} (mismatched types ${typeString(a.type)} and ${typeString(b.type)})`);
+    // インターフェースと型の決まっていない数の定数（v + 1）：本物（types2）は数の定数を既定の型にせず、
+    // untyped int のまま「型が違う」と言う。空のインターフェース（any）と比べるときだけ、既定の型にして比べる
+    const ifaceNum = (x, o) => x.mode === 'const' && isUntyped(x.type) && isNumeric(x.type) && isIface(o.type)
+      && !(cmp && !under(o.type).methods.length);
+    if (ifaceNum(a, b) || ifaceNum(b, a)) throw mismatch();
     if (isUntyped(a.type) && !isUntyped(b.type)) this.convertUntypedOr(a, b.type, (why) => (why === 'overflows' || why === 'truncated' ? this.constConvError(a, b.type, why) : mismatch()));
     else if (!isUntyped(a.type) && isUntyped(b.type)) this.convertUntypedOr(b, a.type, (why) => (why === 'overflows' || why === 'truncated' ? this.constConvError(b, a.type, why) : mismatch()));
     let t;
