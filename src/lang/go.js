@@ -10,7 +10,7 @@ import {
   isGoArray, isGoStruct, isGoSlice, isGoMap, isGoPtr, isGoIface, isGoFunc, decodeString, sliceElems,
 } from '../engine/values.js';
 import { typeString } from '../engine/types.js';
-import { formatFloatV } from '../engine/fmt.js';
+import { formatFloatV, quoteString } from '../engine/fmt.js';
 import { messageToEnglish } from '../engine/messages-en.js';
 import { localizeErrorMessage } from 'js-visualizer/src/utils/error-message.js';
 
@@ -31,6 +31,16 @@ export function localizeGoError(message, lang) {
 const isTuple = (v) => v?.__type__ === 'GoTuple';
 const isError = (v) => v?.__type__ === 'GoError';
 const unbox = (v) => (isGoIface(v) ? v.v : v);
+
+/**
+ * *strconv.NumError を指すポインタなら、その Error() の文面（ほかは null）。
+ * 変数・式のビューでは、errors.New の値と同じく error("文面") と見せる（中身の Func・Num・Err はメモリのビューで見える）
+ */
+function numErrorText(p) {
+  if (p.key !== null || p.target?.__g?.type?.name !== 'strconv.NumError') return null;
+  const { Func, Num, Err } = p.target.fields;
+  return `strconv.${Func}: parsing ${quoteString(Num)}: ${isError(Err?.v) ? Err.v.msg : '?'}`;
+}
 
 /** Go の文字列（バイトの列）の書き方："abc"（表示できない文字はエスケープ） */
 function quote(s) {
@@ -72,7 +82,7 @@ export const goValueModel = {
     if (typeof v === 'number') return Number.isInteger(v) && !Object.is(v, -0) ? String(v) : formatFloatV(v);
     if (typeof v === 'boolean') return String(v);
     if (typeof v === 'string') return quote(v);
-    if (isGoPtr(v)) return pointerText(v);
+    if (isGoPtr(v)) { const e = numErrorText(v); return e === null ? pointerText(v) : `error(${quote(e)})`; }
     if (isTuple(v)) return `(${v.values.map(x => goValueModel.literal(x)).join(', ')})`;
     if (isError(v)) return `error(${quote(v.msg)})`;
     if (isGoFunc(v)) return v.name;

@@ -5,12 +5,14 @@
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
 import { ExitSignal } from './errors.js';
-import { T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, sliceOf, under, identical, comparable, pointerTo } from './types.js';
+import {
+  T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
+} from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
   isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
 } from './values.js';
-import { BUFIO_SCANNER, SORT_REVERSE } from './packages.js';
+import { BUFIO_SCANNER, SORT_REVERSE, STRCONV_NUMERROR } from './packages.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
@@ -82,6 +84,31 @@ function errorIs(err, target, targetComparable, ctx) {
     if (u.one === null) return false;
     err = u.one;
   }
+}
+
+/** err の Error() の文面 */
+const errorMessage = (err, ctx) => (err.v?.__type__ === 'GoError' ? err.v.msg : ctx.callMethod(err.v, err.t, 'Error'));
+
+/** errors.As の繰り返し（本物の errors.as）：鎖をたどり、*target の型に代入できる最初の error を *target に入れる */
+function errorAs(err, ptr, et, ctx) {
+  for (;;) {
+    // *target が error なら、どの error も入る（*errors.errorString などはメソッドの表を持たないので、先に調べる）
+    if (isIface(et) ? identical(et, ERROR) || missingMethod(err.t, et) === null : identical(err.t, et)) {
+      ptrStore(ptr, isIface(et) ? err : err.v);
+      return true;
+    }
+    const u = unwrapError(err, ctx);
+    if (!u) return false;
+    if (u.many) return u.many.some(e => e !== null && errorAs(e, ptr, et, ctx));
+    if (u.one === null) return false;
+    err = u.one;
+  }
+}
+
+/** strconv.ErrSyntax・strconv.ErrRange（実行ごとに 1 つ。errors.Is で比べられるように、NumError の Err と同じ値） */
+export function strconvSentinel(rt, name) {
+  rt.strconvErrors ??= { 'strconv.ErrSyntax': newError('invalid syntax'), 'strconv.ErrRange': newError('value out of range') };
+  return rt.strconvErrors[name];
 }
 
 /** []string のスライスを作る */
@@ -345,15 +372,15 @@ export function callPackage(name, args, ctx) {
     case 'strconv.Atoi': case 'strconv.ParseInt': {
       const [s, base, bits] = name === 'strconv.Atoi' ? [args[0], 10, 0] : [args[0], Number(args[1]), Number(args[2])];
       const r = parseInt(s, base, bits);
-      return tuple([norm(r.n), r.why ? numError(name, s, r) : null]);
+      return tuple([norm(r.n), r.why ? numError(name, s, r, ctx) : null]);
     }
     case 'strconv.ParseFloat': {
       const r = parseFloat(args[0], Number(args[1]));
-      return tuple([r.f, r.why ? numError(name, args[0], r) : null]);
+      return tuple([r.f, r.why ? numError(name, args[0], r, ctx) : null]);
     }
     case 'strconv.ParseBool': {
       const b = parseBool(args[0]);
-      return tuple([b === true, b === null ? numError(name, args[0], { why: 'syntax' }) : null]);
+      return tuple([b === true, b === null ? numError(name, args[0], { why: 'syntax' }, ctx) : null]);
     }
     case 'strconv.FormatInt': {
       const base = Number(args[1]);
@@ -364,6 +391,11 @@ export function callPackage(name, args, ctx) {
     }
     case 'strconv.FormatFloat': return formatFloat(args[0], String.fromCharCode(Number(args[1])), Number(args[2]), Number(args[3]));
     case 'strconv.Quote': return quoteString(args[0]);
+    case 'strconv.NumError.Error': {
+      const e = ptrLoad(args[0]).fields;
+      return `strconv.${e.Func}: parsing ${quoteString(e.Num)}: ${errorMessage(e.Err, ctx)}`;
+    }
+    case 'strconv.NumError.Unwrap': return ptrLoad(args[0]).fields.Err;
 
     // ── math ──
     case 'math.Sqrt': return Math.sqrt(args[0]);
@@ -387,6 +419,24 @@ export function callPackage(name, args, ctx) {
     // ── errors・os ──
     case 'errors.New': return newError(args[0]);
     case 'errors.Unwrap': return args[0] === null ? null : (unwrapError(args[0], ctx, true)?.one ?? null);
+    case 'errors.As': {
+      const [err, target] = args;
+      if (target === null) throw stringPanic('errors.As の 2 つ目の引数が nil です', 'errors: target cannot be nil', ctx);
+      if (!isPointer(target.t) || target.v === null) {
+        throw stringPanic('errors.As の 2 つ目の引数は、nil でないポインタにします', 'errors: target must be a non-nil pointer', ctx);
+      }
+      const et = under(target.t).elem;
+      if (!isIface(et) && missingMethod(et, ERROR) !== null) {
+        throw stringPanic('errors.As の 2 つ目の引数は、インターフェースか error を満たす型を指すポインタにします',
+          'errors: *target must be interface or implement error', ctx);
+      }
+      return err !== null && errorAs(err, target.v, et, ctx);
+    }
+    case 'errors.Join': {
+      const list = sliceElems(args[0]).filter(e => e !== null);
+      if (!list.length) return null;
+      return box({ __type__: 'GoError', msg: list.map(e => errorMessage(e, ctx)).join('\n'), wrappedList: list }, JOIN_ERROR);
+    }
     case 'errors.Is': {
       const [err, target] = args;
       if (err === null || target === null) return err === target;
@@ -515,11 +565,15 @@ function swapElems(s, i, j) {
   }
 }
 
-/** strconv の *NumError の文面（strconv.ParseInt: parsing "12a": invalid syntax） */
-function numError(name, s, r) {
-  const why = r.why === 'syntax' ? 'invalid syntax' : r.why === 'range' ? 'value out of range'
-    : r.why === 'base' ? `invalid base ${r.base}` : `invalid bit size ${r.bits}`;
-  return newError(`${name}: parsing ${quoteString(s)}: ${why}`);
+/**
+ * strconv の *NumError（Func・Num・Err。文面は strconv.ParseInt: parsing "12a": invalid syntax）。
+ * Err は、構文と範囲の誤りなら strconv.ErrSyntax・ErrRange（errors.Is で比べられる）
+ */
+function numError(name, s, r, ctx) {
+  const err = r.why === 'syntax' ? strconvSentinel(ctx.rt, 'strconv.ErrSyntax') : r.why === 'range' ? strconvSentinel(ctx.rt, 'strconv.ErrRange')
+    : newError(r.why === 'base' ? `invalid base ${r.base}` : `invalid bit size ${r.bits}`);
+  const e = makeStruct(STRCONV_NUMERROR, { Func: name.slice('strconv.'.length), Num: s, Err: err });
+  return box(ptrTo(e), pointerTo(STRCONV_NUMERROR));
 }
 
 export { runeToString };

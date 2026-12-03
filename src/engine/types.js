@@ -79,8 +79,11 @@ export const ERROR_STRING = pointerTo(named('errors.errorString', structOf([{ na
 export const WRAP_ERROR = pointerTo(named('fmt.wrapError', structOf([{ name: 'msg', type: T.string }, { name: 'err', type: ERROR }])));
 /** %w を 2 つ以上含むときの型（本物は *fmt.wrapErrors。値は { __type__: 'GoError', msg, wrappedList }） */
 export const WRAP_ERRORS = pointerTo(named('fmt.wrapErrors', structOf([{ name: 'msg', type: T.string }, { name: 'errs', type: sliceOf(ERROR) }])));
+/** errors.Join の値の型（本物は *errors.joinError。値は { __type__: 'GoError', msg, wrappedList }） */
+export const JOIN_ERROR = pointerTo(named('errors.joinError', structOf([{ name: 'errs', type: sliceOf(ERROR) }])));
 WRAP_ERROR.builtinError = true;
 WRAP_ERRORS.builtinError = true;
+JOIN_ERROR.builtinError = true;
 
 // ── 調べる ─────────────────────────────────────────────────────────────────────
 

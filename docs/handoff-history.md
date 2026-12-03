@@ -2,7 +2,15 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
-## 2026-12-03（4 回目の起動の回：P2-016〜P2-018。引継ぎの 80 行に収めるために移した）
+## 2026-12-03（4 回目の起動の回：P2-016〜P2-019。引継ぎの 80 行に収めるために移した）
+
+- **4 回目の起動の回（P2-019 インターフェースのメソッドの式）は済み**（npm test（403 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。引継ぎが 80 行を超えたので P2-012・013 の段落を履歴に移した。ローカルにコミット。push はしていない）：
+  `Stringer.String`・`fmt.Stringer.String`・`error.Error`・引数のあるメソッド（`Shape.Scale`）を、最初の引数（インターフェースの値）の動的な型のメソッドを呼ぶ関数の値にした
+  （check.js の `methodExpr` に `iface` の印、interpreter.js の `funcCall` が `ifaceCall` に回す）。`fmt.Stringer` を型として足した（packages.js）。
+  nil のインターフェースを渡すと、本物と同じ nil ポインタのパニック。`(*Stringer).String` は本物と同じ `is pointer to interface, not interface` のエラー。
+  例は `tests/cases/51_iface_method_expr.go`・`52_panic_iface_method_expr.go`・`tests/compile-errors/151_method_expr_ptr_to_iface.go`。
+  engine.test.js の「まだ対応していない」の確認から、この形を外した。
+  残り（今回は手を付けない）：インターフェースの埋め込み（`type Named interface { Stringer; Name() string }`）は「まだ対応していません」（構文の段階で止まる）
 
 - **4 回目の起動の回（P2-018 初期化の文のある型 switch の状態の比較）は済み**（npm test（399 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
   食い違いは並び順でなく時点だった。Delve は `switch y := a; t := y.(type)` の `y` を switch の行で、`t` を case の中の最初の行で読む（`t` の有効範囲は case の中の文から）。

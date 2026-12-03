@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜023 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜024 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,13 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **5 回目の起動の回（P2-024 `errors.As`・`errors.Join`・`*strconv.NumError`）は済み**（3 つの確認を同時に流した。1 回目は test:dom で 34_errors の変数の表示が `error("…")` から `&strconv.NumError{…}` に変わったので、言語プロファイル（src/lang/go.js の `numErrorText`）で前と同じ `error("文面")` と見せるようにした（tests/value-model.test.js に確認を足した。2 回目は coverage がこの行を通っていないと落ちたため）。3 回目は npm test（427 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）がすべて通った。ローカルにコミット。push はしていない）：
+  strconv の Parse の関数のエラーを、本物と同じ `*strconv.NumError`（`Func`・`Num`・`Err` を持つ構造体を指すポインタ。packages.js の `STRCONV_NUMERROR`、メソッド `Error`・`Unwrap` は native）にした。
+  `Err` は構文・範囲の誤りなら `strconv.ErrSyntax`・`ErrRange`（実行ごとに 1 つの値。builtins.js の `strconvSentinel`。パッケージの変数として読める）、基数・ビット数の誤りは `errors.New` の値。
+  `errors.As`（鎖をたどり、`*target` の型に代入できる最初の error を入れる。本物と同じ 3 つのパニック：`target cannot be nil`・`target must be a non-nil pointer`・`*target must be interface or implement error`。値は string）、
+  `errors.Join`（`*errors.joinError`。nil を除き、全部 nil なら nil。文面は改行でつなぐ。`errors.Is`・`As` は中の error をたどる。`errors.Unwrap` は nil）。
+  fmt が native の `Error()` を呼べるようにした（interpreter.js の `callMethodOf`）。例は `tests/cases/58_errors_as_numerror.go`・`59_panic_errors_as.go`。
+  残り（今回は手を付けない）：`As(any) bool` のメソッドを持つ error は見ない。`*errors.errorString` などは、`Error()` だけを持つ利用者の名前つきインターフェースを `*target` にしたとき合わないと判定する
 - **5 回目の起動の回（P2-023 インターフェースの埋め込み）は済み**（npm test（423 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
   `type Named interface { Stringer; Name() string }`・`error`・`fmt.Stringer` を埋め込む形を、解析（parse.js の `embeds`）と検査（check.js の `resolveType` の `iface`）で、埋め込んだメソッドを足したインターフェースにした（同じ名前・同じ型は 1 つにまとめる）。
   本物と同じエラー：違う型の同じ名前は `duplicate method M`、互いに埋め込み合うと `invalid recursive type A`（check.js の `resolving`）。無名のインターフェースの文面は書いたとおり `interface{Name() string; fmt.Stringer}`（types.js の `written`）。
@@ -43,14 +50,7 @@
   関数リテラルの式は `func(a, b int) int {…}`（書いたとおりにまとめる。本体が空なら `{}`）、型の式の `func(…)` も書いたとおりにした（check.js の `signatureString`）。
   例は `tests/compile-errors/152〜156_func_*.go`。
   残り（今回は手を付けない）：メソッドの引数が違う型を代入すると、本物は `(wrong type for method M)`、エンジンは `(missing method M)`
-- **4 回目の起動の回（P2-019 インターフェースのメソッドの式）は済み**（npm test（403 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。引継ぎが 80 行を超えたので P2-012・013 の段落を履歴に移した。ローカルにコミット。push はしていない）：
-  `Stringer.String`・`fmt.Stringer.String`・`error.Error`・引数のあるメソッド（`Shape.Scale`）を、最初の引数（インターフェースの値）の動的な型のメソッドを呼ぶ関数の値にした
-  （check.js の `methodExpr` に `iface` の印、interpreter.js の `funcCall` が `ifaceCall` に回す）。`fmt.Stringer` を型として足した（packages.js）。
-  nil のインターフェースを渡すと、本物と同じ nil ポインタのパニック。`(*Stringer).String` は本物と同じ `is pointer to interface, not interface` のエラー。
-  例は `tests/cases/51_iface_method_expr.go`・`52_panic_iface_method_expr.go`・`tests/compile-errors/151_method_expr_ptr_to_iface.go`。
-  engine.test.js の「まだ対応していない」の確認から、この形を外した。
-  残り（今回は手を付けない）：インターフェースの埋め込み（`type Named interface { Stringer; Name() string }`）は「まだ対応していません」（構文の段階で止まる）
-- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）・P2-018（初期化の文のある型 switch の状態の比較）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
+- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）・P2-018（初期化の文のある型 switch の状態の比較）・P2-019（インターフェースのメソッドの式）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
 - **ハーネスの直し**（すべて push 済み）：HAR-006（API の断り）・007（map の順序）・008（実行中の印・ログの書き足し）・009（見張りが自分に当たる・わざと壊す確認を 4 つ並べて流す）。
   HAR-009 は台帳 XR-022 で、正の CppVisualizer に戻して Java・Py に写す。**HAR-010**（12-03。0015 の hook の誤判定：引用符の中の `>`・`|`・`;` を数えない。台帳 XR-023）はまだ push していない
 - 12-03（田中さん「1、2、3 全て進めて」）：3・4 回目が残した課題を P2-023〜031 として進捗ファイルに足した。人の判断が要る「誤りの文の中の**変数**を使ったと数えるか」は項目にしていない

@@ -30,7 +30,7 @@
 - [x] P2-021 `strings.Repeat` の負の回数のパニックの文面を本物と同じにする（`runtime error:` を付けない。`errorPanic`）— `tests/cases/` のパニックの例が本物と同じ出力と終了コード（試した回数: 0）
 - [x] P2-022 `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッドを `sort.Sort` から呼ぶ — `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [x] P2-023 インターフェースの埋め込み（`type Named interface { Stringer; Name() string }`・`error` を埋め込む形）— `tests/cases/` の例が本物と同じ出力。埋め込んだメソッドが足りない型を代入したときの英語の文面が本物と同じ（試した回数: 0）
-- [ ] P2-024 `errors.As`・`errors.Join` と、`strconv` のエラーの値を本物と同じ `*strconv.NumError`（`Func`・`Num`・`Err`。`errors.Is(err, strconv.ErrSyntax)`・`errors.As` で取り出す）にする — `tests/cases/` の例が本物と同じ出力（`%T` も）（試した回数: 0）
+- [x] P2-024 `errors.As`・`errors.Join` と、`strconv` のエラーの値を本物と同じ `*strconv.NumError`（`Func`・`Num`・`Err`。`errors.Is(err, strconv.ErrSyntax)`・`errors.As` で取り出す）にする — `tests/cases/` の例が本物と同じ出力（`%T` も）（試した回数: 0）
 - [ ] P2-025 `bufio` の残り（`bufio.NewReader(os.Stdin)` の `ReadString('\n')`・`Scanner` の `Split(bufio.ScanWords)`・`Bytes`）— `.stdin` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-026 `fmt.Scan` と `bufio.Scanner` を混ぜて読んだときの順序を本物と同じにする（本物は `Scanner` が先に入力をまとめて読む）— `.stdin` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-027 インターフェースの値の大小の比較（`var v any = 1; _ = v < 1`）を本物と同じエラー（`operator < not defined on interface`）にし、空でないインターフェースと文字列・真偽の定数の演算（`var e error; _ = e + "a"`）の英語の文面を本物と同じにする — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）

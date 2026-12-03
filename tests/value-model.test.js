@@ -66,6 +66,26 @@ test('値の種類と書き方（数・文字列・bool・nil・ポインタ・�
   assert.equal(vm.literal({ __type__: 'GoTuple', values: [1, null] }), '(1, nil)');
 });
 
+test('*strconv.NumError は、errors.New の値と同じく error("文面") と見せる', () => {
+  const dbg = new GoDebugger(`package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func main() {
+	_, err := strconv.Atoi("1x")
+	ne := err.(*strconv.NumError)
+	fmt.Println(err, ne)
+}
+`);
+  const v = dbg.trace.filter(ev => ev.frameEnvs.at(-1)?.ne !== undefined).at(-1).frameEnvs.at(-1);
+  assert.equal(vm.kind(v.err), 'string');
+  assert.equal(vm.literal(v.err), 'error("strconv.Atoi: parsing \\"1x\\": invalid syntax")');
+  assert.equal(vm.literal(v.ne), vm.literal(v.err));
+});
+
 test('配列・スライス・map・構造体の要素・見出し・かっこ', () => {
   const v = lastVars();
   assert.equal(vm.kind(v.arr), 'sequence');

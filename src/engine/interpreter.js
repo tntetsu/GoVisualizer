@@ -27,7 +27,7 @@ import {
   runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, sliceElems,
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
-import { callPackage } from './builtins.js';
+import { callPackage, strconvSentinel } from './builtins.js';
 import { OS_FILE } from './packages.js';
 import { resetAddrs } from './fmt.js';
 
@@ -837,8 +837,9 @@ function* prepareCall(node, env, rt, d, cd) {
   }
 }
 
-/** パッケージの変数の値（いまは os.Stdin だけ。実行ごとに 1 つの *os.File） */
+/** パッケージの変数の値（os.Stdin は実行ごとに 1 つの *os.File。strconv.ErrSyntax・ErrRange） */
 function pkgVarValue(name, rt) {
+  if (name !== 'os.Stdin') return strconvSentinel(rt, name);
   return (rt.osStdin ??= ptrTo(makeStruct(OS_FILE)));
 }
 
@@ -979,6 +980,8 @@ function pkgCtx(node, rt, d, cd) {
 export function* callMethodOf(v, t, name, rt, d, cd, loc) {
   const m = findMethod(t, name);
   if (!m || m.builtin) return m?.builtin ? v.msg : undefined;
+  // パッケージの型のメソッド（*strconv.NumError の Error）
+  if (m.native) return callPackage(m.native, [v], pkgCtx({ loc }, rt, d, cd));
   if (m.type.params.length || m.type.results.length !== 1 || !isString(m.type.results[0])) return undefined;
   let recv = v;
   if (!m.ptrRecv && isGoPtr(v)) { if (v === null) return '<nil>'; recv = copyValue(ptrLoad(v)); }

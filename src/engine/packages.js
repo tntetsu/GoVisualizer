@@ -47,6 +47,15 @@ for (const [name, type] of [['Scan', f([], [T.bool])], ['Text', f([], [T.string]
   BUFIO_SCANNER.methods.set(name, { name, type, ptrRecv: true, native: `bufio.Scanner.${name}` });
 }
 
+/**
+ * strconv.NumError（strconv の Parse の関数が返す error。本物と同じく *strconv.NumError で、Func・Num・Err を持つ）。
+ * Error・Unwrap は評価器の中で動く（native）
+ */
+export const STRCONV_NUMERROR = named('strconv.NumError', structOf([
+  { name: 'Func', type: T.string }, { name: 'Num', type: T.string }, { name: 'Err', type: ERROR },
+]));
+nativeMethods(STRCONV_NUMERROR, [['Error', f([], [T.string])], ['Unwrap', f([], [ERROR])]], true);
+
 /** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
 export const PACKAGES = {
   fmt: {
@@ -97,6 +106,9 @@ export const PACKAGES = {
     FormatInt: { type: f([T.int64, T.int], [T.string]) },
     FormatFloat: { type: f([T.float64, T.byte, T.int, T.int], [T.string]) },
     Quote: { type: f([T.string], [T.string]) },
+    NumError: { isType: true, type: STRCONV_NUMERROR },
+    ErrSyntax: { pkgVar: true, type: ERROR },
+    ErrRange: { pkgVar: true, type: ERROR },
   },
   math: {
     Sqrt: { type: f([T.float64], [T.float64]) },
@@ -131,6 +143,8 @@ export const PACKAGES = {
     New: { type: f([T.string], [ERROR]) },
     Is: { type: f([ERROR, ERROR], [T.bool]) },
     Unwrap: { type: f([ERROR], [ERROR]) },
+    As: { type: f([ERROR, ANY], [T.bool]) },
+    Join: { type: f([sliceOf(ERROR)], [ERROR], true) },
   },
   os: {
     Exit: { type: f([T.int], []) },
