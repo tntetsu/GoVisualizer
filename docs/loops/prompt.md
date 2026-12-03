@@ -12,7 +12,9 @@
 3. 評価器（`src/engine/`）・言語プロファイル（`src/lang/go.js`）を直す。エラーは、日本語は初学者向けの説明、英語は本物と同じ文面（`tests/messages-en.test.js`）
 4. 確認を流し、すべて通す：`npm test`・`npm run coverage:check`・エンジンか言語プロファイルを変えたら `npm run test:dom`・テストを変えたら `npm run mutation:check`。
    `test:dom` の違いが、今回の項目で意図したもの以外にあれば、直す。直せなければ人に返す。
-   **10 分を超えうる確認（`mutation:check` など）は、Bash の `run_in_background` で流し、終わりの知らせを待つ**（知らせで続きが始まる）。
+   `npm test` が通ったら、要る確認（`coverage:check`・`test:dom`・`mutation:check`）は **1 つの Bash の呼び出しで同時に、`run_in_background` で流し、終わりの知らせを待つ**（知らせで続きが始まる。
+   順に流すと約 8.5 分、同時なら約 6 分。HAR-009 の追記）。形：`npm run coverage:check > <一時ディレクトリ>/cov.log 2>&1 & npm run test:dom > <一時ディレクトリ>/dom.log 2>&1 & npm run mutation:check > <一時ディレクトリ>/mut.log 2>&1 & wait`
+   （要らない確認は外す。`<一時ディレクトリ>` はセッションの一時ディレクトリ `/tmp/claude-…`）。終わったら 3 つのログの終わりを読み、どれかが落ちていれば直して、落ちたものだけを流し直す。
    待つための見張り（Monitor・`while`／`until` のループ）は置かない（`pgrep -f` の見張りは自分に当たって抜けず、回が 9〜18 分むだに待った。HAR-009）。
    待つあいだに、進捗ファイル・引継ぎを書いてよい。確認の結果を見るまではコミットしない
 5. 済んだら：docs/progress.md の**今回の項目のチェックボックスだけ**を `[x]` にする（ほかの行・試した回数は変えない）。引継ぎの「0. 最新」を今の状態にする。
