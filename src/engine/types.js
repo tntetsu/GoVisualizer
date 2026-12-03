@@ -235,6 +235,27 @@ export function lookupMember(t, name) {
   return null;
 }
 
+/**
+ * 動的な型 t（インターフェースに入った値の型）のメソッドの集まりの、埋め込んだフィールドから上がってきたメソッド name。
+ * 本物の規則：値の型 T には、埋め込んだ値 S の値のレシーバのメソッドだけが上がる。たどる途中にポインタ
+ * （t そのもの・埋め込んだ *S）があれば、ポインタのレシーバのメソッドも上がる。同じ深さに 2 つあれば、どれも上がらない。
+ * @returns {object|null} lookupMember の結果（kind は 'method' か 'imethod'。path は空でない）
+ */
+export function promotedMethod(t, name) {
+  const m = lookupMember(t, name);
+  if (!m?.path?.length || (m.kind !== 'method' && m.kind !== 'imethod')) return null;
+  if (m.kind === 'method' && m.ptrRecv && !isPointer(t)) {
+    let cur = t, viaPtr = false;
+    for (const field of m.path) {
+      const ft = under(isPointer(cur) ? under(cur).elem : cur).fields.find(f => f.name === field).type;
+      if (isPointer(ft)) viaPtr = true;
+      cur = ft;
+    }
+    if (!viaPtr) return null;
+  }
+  return m;
+}
+
 /** 型 t から、フィールドの名前の列 path をたどった先の型（path が空なら t。埋め込んだ *T の中もたどる） */
 export function fieldTypeAt(t, path) {
   let cur = t;

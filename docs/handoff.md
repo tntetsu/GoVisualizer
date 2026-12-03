@@ -55,8 +55,7 @@
    - P2-032（BOM）は済み（確認 3 つは通った。コミット済み・push はまだ）：`parse()` の入口で、先頭以外の U+FEFF を `invalid BOM in the middle of the file` にし、先頭の BOM は読み飛ばす（前はエラーだった。tests/cases/78）。本物と違うまま残したこと：数のすぐ後ろの BOM（本物は先に `malformed constant`）、import までのコメントの中の BOM（本物は go/build の `illegal byte order mark`）
    - P2-033（strings.Reader）は済み（確認 3 つは通った。coverage の抜けに tests/cases/80（os.Stdin.Read）を足した。コミット済み・push はまだ）：`strings.NewReader`・型 `strings.Reader`（本物と同じ小文字のフィールド s・i・prevRune。Delve と一致）・
      メソッド Len・Size・Read・ReadByte・ReadRune、`io.Reader`（型）、`*os.File` の Read。`bufio.NewScanner`・`NewReader` の引数を io.Reader にした（tests/cases/79・compile-errors/180）。
-     残したこと：自分で書いた io.Reader を NewScanner・NewReader に渡すのは「まだ対応していません」（実行のとき）。UnreadByte・UnreadRune・Seek・ReadAt・WriteTo・Reset は未対応。
-     os.Stdin.Read は文字の途中で切らない（本物はバイトで切る。小さいバッファで複数バイトの文字を読むと n が違う）
+     残したこと：自分で書いた io.Reader を NewScanner・NewReader に渡すのは「まだ対応していません」（実行のとき）。UnreadByte・UnreadRune・Seek・ReadAt・WriteTo・Reset は未対応。os.Stdin.Read は文字の途中で切らない（本物はバイトで切る。小さいバッファで複数バイトの文字を読むと n が違う）
    - P2-034（interface type any）は済み：check.js の `typeDesc` を本物の operand の書き方に（`interface type any`・`interface type error`・`int type MyInt`）。インターフェースの値を、それを満たす型の場所に入れると `: need type assertion` を添える（compile-errors/181〜184）。
      残したこと：`interface{}` と書いた型も ANY と同じ物なので `interface type any` と出る（本物は `type interface{}`）。rune・byte の変数を int32・uint8 と書く（本物は rune）。
      式がエラーの文の中の変数を「declared and not used」と先に出す（本物は出さない。`fmt.Println(s == 1, e)`）。`type A = any` の別名を A と書かない
@@ -68,6 +67,7 @@
    - P2-037（repanicked）は直した（確認 3 つは通った。coverage の抜けに defer の中の defer の例を足した。コミット済み・push はまだ）：defer の中のパニックに走っていたパニックをつなぎ（本物の _panic.link）、古い順に `panic: …`・recover したものに ` [recovered]`・同じ値（同じ物）なら古い方を省いて ` [recovered, repanicked]`、signal の行は最後（tests/cases/83〜85・engine.test.js。defer の中の defer のパニックも本物と同じ）。
      残したこと：本物は同じかを eface の語で比べる（小さい整数・定数の文字列は別に書いても同じになることがある。エンジンは recover した物そのものだけ）。日本語の説明は新しいパニックだけ
    - P2-038（errors.As の As）は済み（確認 3 つの結果は回のコミット）：`errorAs` が、代入できるかの次に `As(any) bool` のメソッドへ target を渡して聞く（本物の errors.as と同じ順。形の違う As は使わない。tests/cases/86）。残したこと：`errors.Join` の文面を作るとき先に Error() を呼ぶ（本物は Error() を呼ぶまで待つ。変数の状態の列が違う）
+   - P2-039（埋め込んだフィールドのメソッド）は済み（確認 3 つの結果は回のコミット）：types.js の `promotedMethod`（本物のメソッドの集まりの規則。値の型にはポインタのレシーバのメソッドは、途中に埋め込んだ *S があるときだけ上がる。同じ深さに 2 つなら上がらない）を、`findMethod`（型アサーション・fmt の String()・Error()・errors・インターフェースのメソッドの値）と fmt の `hasMethod` が使う。前の `promotedCall` は `promotedTarget` にまとめた（tests/cases/87・88）。残したこと：パッケージの型（strings.Builder など）を埋め込み、インターフェースからメソッドの値を取り出す場合は未対応（「メソッドがありません」）。String() の中のパニックを fmt が `%!v(PANIC=…)` にすることは未対応
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること

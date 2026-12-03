@@ -73,4 +73,4 @@
 - [x] P2-036 `*bufio.Reader` の残りのメソッド（`ReadLine`・`ReadRune`・`ReadByte` など、入門で使うもの）— `.stdin` の例が本物と同じ出力（試した回数: 0）
 - [x] P2-037 recover した値でもう一度 panic したときの本物の文面（`[recovered, repanicked]`）— `tests/cases/` のパニックの例が本物と同じ出力と終了コード（試した回数: 0）
 - [x] P2-038 `errors.As` が、エラーの `As(any) bool` のメソッドも使う — `tests/cases/` の例が本物と同じ出力（試した回数: 0）
-- [ ] P2-039 fmt の `String()`・`Error()` と型アサーションが、構造体に埋め込んだフィールドのメソッドも探す（interpreter.js の `findMethod`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+- [x] P2-039 fmt の `String()`・`Error()` と型アサーションが、構造体に埋め込んだフィールドのメソッドも探す（interpreter.js の `findMethod`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）

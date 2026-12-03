@@ -7,7 +7,7 @@
  * Error()・String() のメソッドを持つ値は、本物と同じくそのメソッドを呼んで書く（ctx.callMethod）。
  * ポインタのアドレス（%p・入れ子のポインタ）は本物と同じにできないので、形だけ（0xc000010000 から）にする。
  */
-import { under, isIface, typeString, T, isInteger, ERROR_STRING } from './types.js';
+import { under, isIface, typeString, T, isInteger, ERROR_STRING, promotedMethod } from './types.js';
 import {
   isGoIface, isGoSlice, isGoMap, isGoPtr, isGoArray, isGoStruct, sliceElems, ptrLoad, decodeRune, encodeString, runeToString,
   stringRunes, ptrIdentity,
@@ -193,12 +193,12 @@ function errorText(v, t, ctx) {
   return undefined;
 }
 
-/** 型（か、それを指すポインタの型）がメソッドを持つか */
+/** 型（か、それを指すポインタの型）がメソッドを持つか（埋め込んだフィールドから上がってきたメソッドも） */
 function hasMethod(t, name) {
   if (t.builtinError) return name === 'Error';
-  if (t.kind === 'named') return t.methods.get(name)?.ptrRecv === false;
-  if (t.kind === 'pointer' && t.elem.kind === 'named') return t.elem.methods.has(name);
-  return false;
+  if (t.kind === 'named' && t.methods.has(name)) return t.methods.get(name).ptrRecv === false;
+  if (t.kind === 'pointer' && t.elem.kind === 'named' && t.elem.methods.has(name)) return true;
+  return !!promotedMethod(t, name);
 }
 
 /** map の要素をキーの順に（本物の fmt はキーで並べて書く。internal/fmtsort） */
