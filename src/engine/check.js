@@ -125,6 +125,7 @@ function typeExprString(te) {
   if (!te) return '';
   switch (te.kind) {
     case 'name': case 'qualified': return te.name;
+    case 'inst': return `${te.name}[${te.args.map(typeExprString).join(', ')}]`;
     case 'pointer': return `*${typeExprString(te.elem)}`;
     case 'slice': return `[]${typeExprString(te.elem)}`;
     case 'array': return `[${te.len ? exprString(te.len) : '...'}]${typeExprString(te.elem)}`;
@@ -166,6 +167,7 @@ class Checker {
   constructor(ast) {
     this.ast = ast;
     this.errors = [];
+    this.pendingBodies = [];
     this.resolving = new Map();   // いま中身を決めている型の名前 → 宣言の名前（互いに埋め込み合うインターフェースを見つける）
     this.universe = universe();
     this.pkg = new Env(this.universe, 'package');
@@ -238,10 +240,11 @@ class Checker {
     for (const d of typeDecls) {
       if (d.id.name === 'init') { this.report(this.initNotFunc(d.id)); continue; }
       if (this.pkg.names.has(d.id.name)) { this.report(this.redeclared(d.id)); continue; }
+      if (d.typeParams) { this.declareGenericType(d, this.pkg); continue; }
       const t = d.alias ? null : named(d.id.name);
       this.pkg.names.set(d.id.name, { kind: 'type', name: d.id.name, type: t, decl: d });
     }
-    for (const d of typeDecls) if (d.id.name !== 'init') this.guard(() => this.resolveTypeDecl(d, this.pkg));
+    for (const d of typeDecls) if (d.id.name !== 'init' && !d.typeParams) this.guard(() => this.resolveTypeDecl(d, this.pkg));
     // 関数の宣言（シグネチャ）とメソッド
     for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
       this.guard(() => this.declareFunc(d));
@@ -256,6 +259,8 @@ class Checker {
       if (d.sig) this.guard(() => this.funcBody(d, d.sig, this.pkg));
       else if (d.tparams) this.guard(() => this.genericBody(d));
     }
+    // 総称型のメソッドの写しの本体（型の実体ができたときに積んだもの。検査の途中で増える）
+    while (this.pendingBodies.length) this.guard(this.pendingBodies.shift());
     // 使っていない import
     for (const imp of this.imports.values()) {
       if (imp.used) continue;
@@ -296,6 +301,7 @@ class Checker {
         if (!e) throw this.error(`型 ${te.name} が見つかりません`, te, `undefined: ${te.name}`);
         if (e.kind !== 'type') throw this.error(`${te.name} は型ではありません`, te, `${te.name} is not a type`);
         if (e.unsupported) throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
+        if (e.generic) throw this.genericWithoutInst(e, te);
         if (!e.type) this.resolveTypeDecl(e.decl, env);   // 別名を先に
         if (!this.inConstraint && !e.type.typeParam && isConstraintIface(e.type)) {
           // 型の和・comparable を含むインターフェースは、型パラメータの制約にだけ書ける（ADR-007）
@@ -303,6 +309,23 @@ class Checker {
             `cannot use type ${te.name} outside a type constraint: ${under(e.type).terms ? 'interface contains type constraints' : 'interface is (or embeds) comparable'}`);
         }
         return e.type;
+      }
+      // 総称型の実体 Stack[int]・Pair[string, int]（ADR-007）
+      case 'inst': {
+        const e = env.lookup(te.name);
+        if (!e) throw this.error(`型 ${te.name} が見つかりません`, te, `undefined: ${te.name}`);
+        if (e.kind !== 'type') throw this.error(`${te.name} は型ではありません`, te, `${te.name} is not a type`);
+        if (!e.generic) throw this.error(`${te.name} は総称型ではないので、[…] で型引数を書けません`, te, `invalid operation: ${typeExprString(te).replace(/, /g, ',')} (${te.name} is not a generic type)`);
+        const tps = e.decl.tparams;
+        if (te.args.length !== tps.length) {
+          const few = te.args.length < tps.length;
+          throw this.error(`${te.name} の型引数は ${tps.length} 個です（${te.args.length} 個書いています）`, te,
+            `${few ? 'not enough' : 'too many'} type arguments for type ${te.name}: have ${te.args.length}, want ${tps.length}`);
+        }
+        const targs = te.args.map(a => this.resolveType(a, env));
+        // 型パラメータのままの型引数（総称関数の本体の Pair[K, V]）は、制約を調べない
+        tps.forEach((tp, i) => { if (!hasTypeParam(targs[i])) this.satisfy(targs[i], tp, { name: te.name }, te.args[i], true); });
+        return this.instantiateType(e, targs);
       }
       // 制約の型の和（int | float64・~int）：型の集まりを持つインターフェース（ADR-007）
       case 'union': {
@@ -437,6 +460,14 @@ class Checker {
       this.pkg.names.set(d.id.name, { kind: 'func', generic: true, name: d.id.name, decl: d });
       d.qualifiedName = d.id.name;
       return;
+    }
+    if (d.recv) {
+      const rt0 = d.recv.typeExpr.kind === 'pointer' ? d.recv.typeExpr.elem : d.recv.typeExpr;
+      const g = rt0.kind === 'inst' || rt0.kind === 'name' ? this.pkg.lookup(rt0.name) : null;
+      if (g?.generic) {
+        if (rt0.kind === 'name') throw this.genericWithoutInst(g, rt0);
+        return this.declareGenericMethod(d, g, rt0);
+      }
     }
     const sig = this.signature(d.params, d.results, this.pkg);
     d.sig = sig;
@@ -702,6 +733,7 @@ class Checker {
       case 'ConstDeclaration': return this.constDecl(s, env);
       case 'TypeDeclaration': {
         if (env.names.has(s.id.name)) throw this.redeclared(s.id);
+        if (s.typeParams) { this.declareGenericType(s, env); return; }
         env.names.set(s.id.name, { kind: 'type', name: s.id.name, type: s.alias ? null : named(s.id.name), decl: s });
         this.resolveTypeDecl(s, env);
         return;
@@ -1840,6 +1872,8 @@ class Checker {
         }
         return;
       }
+      // 総称型の実体 Pair[K, V] と Pair[string,int]：型引数どうしを合わせる
+      if (te.kind === 'inst' && t?.generic?.base === te.name) { te.args.forEach((a, k) => unify(a, x, t.generic.targs[k])); return; }
       const u = under(t);
       if (te.kind === u?.kind && (te.kind === 'slice' || te.kind === 'array' || te.kind === 'pointer')) unify(te.elem, x, u.elem);
     };
@@ -1876,7 +1910,7 @@ class Checker {
   }
 
   /** 型引数 t が型パラメータ tp の制約を満たすか（型の和・comparable・メソッド。満たさなければ本物と同じ文面のエラー） */
-  satisfy(t, tp, c, n) {
+  satisfy(t, tp, c, n, typeArg = false) {
     const k = tp.constraint;
     const u = under(k);
     const cs = typeString(k);
@@ -1897,7 +1931,7 @@ class Checker {
     const miss = u.methods.length ? missingMethod(t, k) : null;
     if (miss) {
       throw this.error(`${ts} は ${cs} の条件を満たしません（${ts}${miss.wrongType ? missJa(miss) : ` はメソッド ${miss.name} を持っていません`}）`, n,
-        `in call to ${c.name}, ${tp.name} (type ${ts}) does not satisfy ${cs} (${missDetail(miss)}`);
+        typeArg ? `${ts} does not satisfy ${cs} (${missDetail(miss)}` : `in call to ${c.name}, ${tp.name} (type ${ts}) does not satisfy ${cs} (${missDetail(miss)}`);
     }
   }
 
@@ -1973,6 +2007,75 @@ class Checker {
         `invalid operation: operator ${op} not defined on ${exprString(a.node)} (${this.desc(a)})`);
     }
     return { mode: 'value', type: t };
+  }
+
+  /** 総称型の宣言 type Stack[T any] …：制約だけを読む。型は型引数ごとに写す（instantiateType） */
+  declareGenericType(d, env) {
+    Object.defineProperty(d, 'instances', { value: [] });
+    Object.defineProperty(d, 'methodDecls', { value: [] });
+    this.inConstraint = true;
+    try { d.tparams = d.typeParams.map(tp => ({ name: tp.name, loc: tp.loc, constraint: asConstraint(this.resolveType(tp.constraint, env)), te: tp.constraint })); } finally { this.inConstraint = false; }
+    env.names.set(d.id.name, { kind: 'type', generic: true, name: d.id.name, decl: d, env });
+  }
+
+  /** 型引数を書かずに総称型を使った（var s Stack）：本物の文面は Stack[T any] と制約を並べる（[K, V any] はまとめて書く） */
+  genericWithoutInst(e, te) {
+    const tps = e.decl.typeParams;
+    const parts = tps.map((tp, i) => (tps[i + 1]?.constraint === tp.constraint ? tp.name : `${tp.name} ${typeExprString(tp.constraint)}`));
+    const full = `${e.name}[${parts.join(', ')}]`;
+    return this.error(`総称型 ${full} は、型引数を書かないと使えません（${e.name}[int] のように書きます）`, te, `cannot use generic type ${full} without instantiation`);
+  }
+
+  /** 総称型の実体（Stack[int]）：同じ型引数なら前の実体を使う。名前は本物と同じく Pair[string,int]。メソッドも写す */
+  instantiateType(e, targs) {
+    const d = e.decl;
+    const old = d.instances.find(t => t.generic.targs.every((x, k) => identical(x, targs[k])));
+    if (old) return old;
+    const t = named(`${d.id.name}[${targs.map(x => typeString(x)).join(',')}]`);
+    t.generic = { base: d.id.name, targs };
+    d.instances.push(t);   // 中身を決める前に登録する（type Node[T any] struct{ next *Node[T] }）
+    const tenv = new Env(e.env);
+    d.tparams.forEach((tp, k) => tenv.names.set(tp.name, { kind: 'type', name: tp.name, type: targs[k] }));
+    const u = this.resolveType(d.typeExpr, tenv);
+    t.underlying = u.kind === 'named' ? under(u) : u;
+    for (const md of d.methodDecls) this.instantiateMethod(t, md);
+    return t;
+  }
+
+  /** 総称型のメソッド func (s *Stack[T]) Push(v T)：レシーバの型パラメータの名前を覚え、今ある実体に写す */
+  declareGenericMethod(d, g, rt) {
+    const gd = g.decl;
+    const names = rt.args.map(a => a.name);
+    if (gd.methodDecls.some(m => m.id.name === d.id.name)) {
+      throw this.error(`メソッド ${gd.id.name}.${d.id.name} はすでに定義されています`, d.id, `method ${gd.id.name}.${d.id.name} already declared at ./main.go:${gd.methodDecls.find(m => m.id.name === d.id.name).id.loc.line}:${gd.methodDecls.find(m => m.id.name === d.id.name).id.loc.column}`);
+    }
+    Object.defineProperty(d, 'pristine', { value: cloneNode(d) });
+    Object.defineProperty(d, 'instances', { value: [] });
+    d.genericRecv = true;
+    d.recvTParams = names;
+    d.ptrRecv = d.recv.typeExpr.kind === 'pointer';
+    d.qualifiedName = `${gd.id.name}.${d.id.name}`;
+    gd.methodDecls.push(d);
+    for (const t of [...gd.instances]) this.instantiateMethod(t, d);
+  }
+
+  /** 総称型の実体 t に、メソッド md の写しを付ける。本体は、型パラメータの残らない実体だけ後で検査する */
+  instantiateMethod(t, md) {
+    const name = md.id.name;
+    if (isStruct(t) && under(t).fields.some(f => f.name === name)) {
+      throw this.error(`${md.qualifiedName.split('.')[0]} には同じ名前のフィールド ${name} があります`, md.id, `field and method with the same name ${name}`);
+    }
+    const inst = cloneNode(md.pristine);
+    const tenv = new Env(this.pkg);
+    md.recvTParams.forEach((nm, k) => { if (nm !== '_') tenv.names.set(nm, { kind: 'type', name: nm, type: t.generic.targs[k] }); });
+    inst.sig = this.signature(inst.params, inst.results, tenv);
+    inst.recvType = md.ptrRecv ? pointerTo(t) : t;
+    inst.ptrRecv = md.ptrRecv;
+    inst.qualifiedName = md.qualifiedName;
+    inst.displayName = md.ptrRecv ? `(*${t.name}).${name}` : `${t.name}.${name}`;
+    md.instances.push(inst);
+    t.methods.set(name, { name, type: inst.sig.type, ptrRecv: md.ptrRecv, decl: inst });
+    if (!t.generic.targs.some(x => hasTypeParam(x))) this.pendingBodies.push(() => this.funcBody(inst, inst.sig, tenv));
   }
 
   /** 総称関数 d を型引数 targs で写す（同じ型引数なら前の写しを使う）。本体はその型で検査する。名前は Max[int] */
@@ -2353,6 +2456,16 @@ function runtimeValue(v, t) {
  * @throws {GoCompileError|GoUnsupportedError}
  */
 /** 構文木の写し（総称関数の本体を型引数ごとに写す）。同じノードを 2 か所から指すとき（values と declarations）は、写しでも同じノード */
+/** 型に型パラメータが残っているか（総称関数の本体を型パラメータのまま検査するときの Pair[K, V]） */
+function hasTypeParam(t, seen = new Set()) {
+  if (!t || typeof t !== 'object' || seen.has(t)) return false;
+  seen.add(t);
+  if (t.typeParam) return true;
+  if (t.generic) return t.generic.targs.some(x => hasTypeParam(x, seen));
+  if (t.kind === 'named') return false;
+  return [t.elem, t.key, ...(t.fields ?? []).map(f => f.type), ...(t.params ?? []), ...(t.results ?? []), ...(t.types ?? [])].some(x => hasTypeParam(x, seen));
+}
+
 function cloneNode(n, memo = new Map()) {
   if (!n || typeof n !== 'object' || (Object.getPrototypeOf(n) !== Object.prototype && !Array.isArray(n))) return n;
   if (memo.has(n)) return memo.get(n);

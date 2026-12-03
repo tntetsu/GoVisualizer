@@ -93,9 +93,10 @@ test('まだ対応していない構文は、そう説明する（ゴルーチ�
   assert.match(msg('go f()'), /ゴルーチン.*まだ対応していません/);
   assert.match(msg('ch := make(chan int)'), /チャネル.*まだ対応していません/);
   assert.match(msg('select {\n\t}'), /select 文.*まだ対応していません/);
-  // 総称関数は読む（ADR-007。P5-001）。型パラメータのある型（P5-004）はまだ
+  // 総称関数・総称型は読む（ADR-007。P5-001・P5-004）。パッケージの総称型（list.List[int] のような書き方）はまだ
   assert.deepEqual(parse('package main\n\nfunc Map[K, V any](x K) K { return x }\n\nfunc main() {}\n').body[0].typeParams.map(t => [t.name, t.constraint.name]), [['K', 'any'], ['V', 'any']]);
-  assert.throws(() => parse('package main\n\ntype S[T any] struct{}\n\nfunc main() {}\n'), /型パラメータ/);
+  assert.deepEqual(parse('package main\n\ntype S[T any] struct{}\n\nfunc main() {}\n').body[0].typeParams.map(t => t.name), ['T']);
+  assert.deepEqual(parse('package main\n\nfunc main() {\n\tvar p Pair[string, int]\n}\n').body[0].body.body[0].typeExpr.args.map(t => t.name), ['string', 'int']);
   assert.equal(msg('x := Max[int](1, 2)'), null);
   assert.match(msg('x := slices.Max[[]int](s)'), /パッケージの総称関数.*まだ対応していません/);
 });

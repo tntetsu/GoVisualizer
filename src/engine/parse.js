@@ -274,9 +274,10 @@ class Converter {
   typeDecl(n) {
     return this.specs(n, 'TypeSpec').map(spec => {
       const kids = this.kids(spec);
-      if (kids.some(k => k.name === 'TypeParams')) throw this.unsupported('型パラメータ（ジェネリクス）', spec, 'type parameters');
+      // 総称型 type Stack[T any] struct{…}（ADR-007）
+      const typeParams = kids[1]?.name === 'TypeParams' ? this.typeParams(kids[1]) : null;
       const alias = this.all(spec).some(k => k.name === '=');
-      return this.node('TypeDeclaration', spec.from, spec.to, { id: this.ident(kids[0]), typeExpr: this.type(kids[1]), alias });
+      return this.node('TypeDeclaration', spec.from, spec.to, { id: this.ident(kids[0]), typeParams, typeExpr: this.type(kids[typeParams ? 2 : 1]), alias });
     });
   }
 
@@ -358,7 +359,11 @@ class Converter {
         return this.node('TypeExpr', n.from, n.to, { kind: 'iface', methods, embeds });
       }
       case 'ChannelType': throw this.unsupported('チャネル', n, 'channels');
-      case 'ParameterizedType': throw this.unsupported('型パラメータ（ジェネリクス）', n, 'type parameters');
+      case 'ParameterizedType': {
+        // 総称型の実体 Stack[int]・Pair[string, int]（ADR-007）
+        if (k(0).name !== 'TypeName') throw this.unsupported('パッケージの総称型', n, 'generic types of packages');
+        return this.node('TypeExpr', n.from, n.to, { kind: 'inst', name: this.text(k(0)), args: this.kids(k(1)).map(t => this.type(t)) });
+      }
     }
     throw this.unsupported(`型の書き方（${n.name}）`, n, `type syntax (${n.name})`);
   }

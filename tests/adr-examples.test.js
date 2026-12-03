@@ -170,3 +170,16 @@ test('ADR-007 例 4：Max([]int{1}, []int{2}) は、[]int が cmp.Ordered を満
   assert.match(e.go, /^\[\]int does not satisfy cmp\.Ordered \(\[\]int missing in ~int \| /);
   assert.match(e.message, /\[\]int は cmp\.Ordered の条件（大小を比べられる型/);
 });
+
+test('ADR-007 例 3：var s Stack[string] は、変数 Stack[string] s、値 Stack[string]{items: nil}。メソッドの名前は (*Stack[string]).Push', () => {
+  const pre = '\ntype Stack[T any] struct {\n\titems []T\n}\n\nfunc (s *Stack[T]) Push(v T) {\n\ts.items = append(s.items, v)\n}\n';
+  const dbg = new GoDebugger(prog('\tvar s Stack[string]\n\ts.Push("go")\n\tfmt.Printf("%T %v\\n", s, s)', { imports: ['fmt'], pre }));
+  const first = dbg.trace.find(ev => ev.callStack.length === 1 && ev.frameEnvs.at(-1)?.s !== undefined);
+  const top = first.callStack.at(-1);
+  assert.equal(varType('s', top), 'Stack[string]');
+  const s = first.frameEnvs.at(-1).s;
+  assert.deepEqual(vm.brackets(s), ['Stack[string]{', '}']);
+  assert.deepEqual(vm.entries(s).map(([k, x]) => [k, vm.literal(x)]), [['items', 'nil']]);
+  assert.ok(dbg.trace.some(ev => ev.callStack.at(-1)?.name === '(*Stack[string]).Push'));
+  assert.equal(stdout(prog('\tvar s Stack[string]\n\ts.Push("go")\n\tfmt.Printf("%T %v\\n", s, s)', { imports: ['fmt'], pre })), 'main.Stack[string] {[go]}\n');
+});

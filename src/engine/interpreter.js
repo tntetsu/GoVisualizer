@@ -1511,7 +1511,9 @@ function nameClosures(n, prefix, counter, top, seen = new WeakSet()) {
 export function nameFunctions(ast) {
   let initCount = 0;
   for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
-    if (d.recv) d.displayName = d.ptrRecv ? `(*${d.recvType.elem.name}).${d.id.name}` : `${d.recvType.name}.${d.id.name}`;
+    // 総称型のメソッドは写し（(*Stack[int]).Push）だけが動く。宣言そのものは型引数のない名前（Delve と比べる名前）
+    if (d.genericRecv) d.displayName = d.ptrRecv ? `(*${d.qualifiedName.replace('.', ').')}` : d.qualifiedName;
+    else if (d.recv) d.displayName = d.ptrRecv ? `(*${d.recvType.elem.name}).${d.id.name}` : `${d.recvType.name}.${d.id.name}`;
     else if (d.id.name === 'init') d.displayName = `init.${initCount++}`;   // 本物と同じく init.0・init.1（書いた順）
     else d.displayName = d.id.name;
     nameClosures(d.body, d.displayName, { k: 0 }, true);

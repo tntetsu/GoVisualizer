@@ -15,6 +15,9 @@
 - **P5-003（推論とそのエラー）は済み**：推論の順を本物どおりに（型のある引数 → 制約が ~ のない 1 つの型（`[T int8]`）ならその型 → 定数の既定の型）。`[T int8]` のような制約はその型だけのインターフェースにする（前は落ちた）。
   書いた型引数は推論しない（`Pick[int](x, 1)` は代入の誤り）。型引数を書いた呼び出しは文面で `Pair[int]`（`in call to Conv[int], cannot infer To` も）。例は tests/cases/91・compile-errors/204〜211。
   残したこと：エラーの文面の `rune`・`byte`（エンジンは `int32`・`uint8` と書く。types.js の別名。Phase 0 からの既知の違い）・制約の中の型パラメータ（`[S ~[]E, E any]`、`undefined: E` になる）・`missing method` の文面の `in call to` に型引数を書いた形
+- **P5-004（総称型）は済み**：parse.js が `type Stack[T any] …` と `Stack[int]`（`inst`）を読む。check.js の `instantiateType` が型引数ごとに名前の型 `Pair[string,int]` を作り（同じ型引数は同じ型。`Node[T]` の再帰も）、
+  メソッド `func (s *Stack[T]) Push` を実体ごとに写す（`instantiateMethod`。本体は `pendingBodies` で最後に検査。名前は `(*Stack[string]).Push`）。`%T` は `main.Pair[main.P,int]`。推論は `Pair[K, V]` の型引数も合わせる。例は tests/cases/92・compile-errors/212〜221・ADR-007 例 3。
+  残したこと：使われない総称型のメソッドの本体は検査しない（総称関数の genericBody に当たるもの）・`List[int](x)` の変換・型パラメータの数がレシーバと宣言で違う誤り・パッケージの総称型
 
 - **6 回目の起動は、最初の回（0032、P4-001）で人に返った**（12-03 12:35）：人のセッションが足したわざと壊す確認の壊し方が、マニュアルの `18種類のサンプルコード` を固定で持ち、
   サンプルを足すと Cpp-HAR-031 のテストが落ちた。ループは原因と直し方を inbox に書いて正しく止まった。壊し方を数・todo に依らない形に直した（HAR-011。inbox は済み。P4-001 の試した回数は 0 のまま）
