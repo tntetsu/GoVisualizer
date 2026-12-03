@@ -43,6 +43,21 @@ function unexportedPkgField(t, name) {
 
 const BUILTIN_NAMES = ['len', 'cap', 'append', 'make', 'new', 'delete', 'copy', 'panic', 'recover', 'print', 'println', 'min', 'max', 'clear'];
 
+/** comparable：== で比べられる型の集まり（型パラメータの制約にだけ書ける。ADR-007） */
+const COMPARABLE = named('comparable', Object.assign(ifaceOf([]), { comparable: true }));
+COMPARABLE.predeclared = true;
+
+/** 制約にだけ書けるインターフェースか（型の和・comparable を含む） */
+function isConstraintIface(t) {
+  const u = t && under(t);
+  return u?.kind === 'iface' && !!(u.terms || u.comparable);
+}
+
+/** 型の和の書き方（~int | ~float64） */
+function termsString(terms) {
+  return terms.map(tm => (tm.tilde ? '~' : '') + typeString(tm.type)).join(' | ');
+}
+
 function universe() {
   const u = new Env(null, 'universe');
   for (const [name, t] of Object.entries({
@@ -55,6 +70,7 @@ function universe() {
   u.names.set('nil', { kind: 'nil', name: 'nil' });
   u.names.set('iota', { kind: 'iota', name: 'iota' });
   for (const b of BUILTIN_NAMES) u.names.set(b, { kind: 'builtin', name: b });
+  u.names.set('comparable', { kind: 'type', name: 'comparable', type: COMPARABLE });
   for (const c of ['complex64', 'complex128']) u.names.set(c, { kind: 'type', name: c, type: null, unsupported: true });
   return u;
 }
@@ -126,6 +142,7 @@ function typeDesc(t) {
   // 本物（types2 の operand）は、名前の付いた型と別名（any・error を含む）に中身の種類を添える：
   // interface type any・interface type error・struct type P・int type MyInt
   if (t === ANY) return 'interface type any';
+  if (t?.typeParam) return `type ${t.name} constrained by ${typeString(t.typeParam.constraint)}`;
   if (t?.kind === 'named' && t.underlying) {
     const u = t.underlying;
     const k = { struct: 'struct', iface: 'interface', slice: 'slice', map: 'map', pointer: 'pointer', func: 'func', array: 'array', chan: 'chan' }[u.kind]
@@ -229,6 +246,7 @@ class Checker {
     // 関数の本体
     for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
       if (d.sig) this.guard(() => this.funcBody(d, d.sig, this.pkg));
+      else if (d.tparams) this.guard(() => this.genericBody(d));
     }
     // 使っていない import
     for (const imp of this.imports.values()) {
@@ -271,7 +289,18 @@ class Checker {
         if (e.kind !== 'type') throw this.error(`${te.name} は型ではありません`, te, `${te.name} is not a type`);
         if (e.unsupported) throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
         if (!e.type) this.resolveTypeDecl(e.decl, env);   // 別名を先に
+        if (!this.inConstraint && !e.type.typeParam && isConstraintIface(e.type)) {
+          // 型の和・comparable を含むインターフェースは、型パラメータの制約にだけ書ける（ADR-007）
+          throw this.error(`${te.name} は、型パラメータの制約（[T ${te.name}]）にだけ書けます（変数の型には使えません）`, te,
+            `cannot use type ${te.name} outside a type constraint: ${under(e.type).terms ? 'interface contains type constraints' : 'interface is (or embeds) comparable'}`);
+        }
         return e.type;
+      }
+      // 制約の型の和（int | float64・~int）：型の集まりを持つインターフェース（ADR-007）
+      case 'union': {
+        const t = ifaceOf([]);
+        t.terms = te.terms.map(tm => ({ tilde: tm.tilde, type: this.resolveType(tm.type, env) }));
+        return t;
       }
       case 'qualified': {
         // パッケージの型（strings.Builder）：import は使ったことにする（使っていない import のエラーを先に出さない）
@@ -279,7 +308,7 @@ class Checker {
         const imp = this.imports.get(pkgName);
         if (imp) imp.used = true;
         const m = imp && PACKAGES[imp.path][member];
-        if (m?.type.typeSet && !this.inConstraint) {
+        if (m?.isType && isConstraintIface(m.type) && !this.inConstraint) {
           throw this.error(`${te.name} は、型パラメータの制約（[T ${te.name}]）にだけ書けます（変数の型には使えません）`, te, `cannot use type ${te.name} outside a type constraint: interface contains type constraints`);
         }
         if (m?.isType) return m.type;   // sort.Interface
@@ -328,8 +357,13 @@ class Checker {
         if (!te.embeds?.length) return methods.length ? ifaceOf(methods) : ANY;
         // 埋め込んだインターフェースのメソッドを足す（同じ名前・同じ型なら 1 つにまとめる。本物の Go 1.14 から）
         const all = [...methods];
+        let terms = null;
+        let cmpable = false;
         for (const ee of te.embeds) {
-          const et = this.resolveType(ee, env);
+          const prev = this.inConstraint;
+          this.inConstraint = true;
+          let et;
+          try { et = this.resolveType(ee, env); } finally { this.inConstraint = prev; }
           if (et.kind === 'named' && !et.underlying) {
             // 埋め込んだ型の中身がまだ決まっていない：いま中身を決めている型なら、互いに埋め込み合っている
             if (this.resolving.has(et.name)) {
@@ -337,7 +371,10 @@ class Checker {
             }
             this.resolveTypeDecl(env.lookup(et.name).decl, env);
           }
-          if (!isIface(et)) throw new GoUnsupportedError('インターフェースの型の制約', ee.loc, 'type constraints');
+          // 型を 1 つだけ書いた制約（interface{ int }）は、その型だけの和
+          if (!isIface(et)) { terms = [{ tilde: false, type: et }]; continue; }
+          if (under(et).terms) terms = under(et).terms;
+          if (under(et).comparable) cmpable = true;
           for (const m of under(et).methods) {
             const dup = all.find(x => x.name === m.name);
             if (!dup) all.push(m);
@@ -345,8 +382,10 @@ class Checker {
           }
         }
         const t = ifaceOf(all);
+        if (terms) t.terms = terms;
+        if (cmpable) t.comparable = true;
         // 型の書き方（文面）は、本物と同じく書いたメソッド・埋め込んだ型の順
-        t.written = [...methods.map(m => `${m.name}${typeString(m.type).slice(4)}`), ...te.embeds.map(e => e.name)];
+        t.written = [...methods.map(m => `${m.name}${typeString(m.type).slice(4)}`), ...te.embeds.map(e => (e.kind === 'union' ? e.terms.map(tm => (tm.tilde ? '~' : '') + typeExprString(tm.type)).join(' | ') : e.name))];
         return t;
       }
     }
@@ -1272,6 +1311,7 @@ class Checker {
     const shift = op === '<<' || op === '>>';
     const cmp = ['==', '!=', '<', '>', '<=', '>='].includes(op);
     if (shift) return this.shiftTypes(op, a, b, n);
+    if ((a.type?.typeParam || b.type?.typeParam) && a.mode !== 'nil' && b.mode !== 'nil') return this.typeParamBinary(op, a, b, n, cmp);
     // 片方が型の決まっていない値なら、もう片方の型に合わせる
     if (a.mode === 'nil' || b.mode === 'nil') {
       if (!cmp || (op !== '==' && op !== '!=')) throw this.error('nil は == か != でだけ比べられます', n, `invalid operation: operator ${op} not defined on nil`);
@@ -1809,20 +1849,113 @@ class Checker {
         `in call to ${c.name}, cannot infer ${missing.name} (declared at ./main.go:${missing.loc.line}:${missing.loc.column})`);
     }
     const targs = tps.map(tp => bound.get(tp.name));
-    tps.forEach((tp, i) => {
-      const t = targs[i];
-      const set = tp.constraint.typeSet;
-      if (set && !(under(t)?.kind === 'basic' && ['int', 'float', 'string'].includes(under(t).cls))) {
-        throw this.error(`${typeString(t)} は ${typeString(tp.constraint)} の条件（大小を比べられる型：整数・浮動小数点数・文字列）を満たしません`, n,
-          `${typeString(t)} does not satisfy ${typeString(tp.constraint)} (${typeString(t)} missing in ${set})`);
-      }
-    });
+    tps.forEach((tp, i) => this.satisfy(targs[i], tp, c, n));
     const inst = this.instantiate(d, targs);
     c.ref = { kind: 'func', name: c.name, type: inst.sig.type, decl: inst };
     c.gtype = inst.sig.type;
     n.callKind = 'func';
     this.args(n, inst.sig.type, env, c.name, xs);
     return this.callResult(inst.sig.type);
+  }
+
+  /** 型引数 t が型パラメータ tp の制約を満たすか（型の和・comparable・メソッド。満たさなければ本物と同じ文面のエラー） */
+  satisfy(t, tp, c, n) {
+    const k = tp.constraint;
+    const u = under(k);
+    const cs = typeString(k);
+    const ts = typeString(t);
+    if (u.terms) {
+      const hit = u.terms.some(tm => (tm.tilde ? identical(under(t), under(tm.type)) : identical(t, tm.type)));
+      if (!hit) {
+        const near = u.terms.find(tm => !tm.tilde && identical(under(t), tm.type));
+        const set = termsString(u.terms);
+        const ja = cs === 'cmp.Ordered' ? '大小を比べられる型：整数・浮動小数点数・文字列' : `${set} のどれか`;
+        throw this.error(`${ts} は ${cs} の条件（${ja}）を満たしません${near ? `（${ts} のように ${typeString(near.type)} に名前を付けた型も入れるには、~${typeString(near.type)} と書きます）` : ''}`, n,
+          `${ts} does not satisfy ${cs} (${near ? `possibly missing ~ for ${typeString(near.type)} in ${set}` : `${ts} missing in ${set}`})`);
+      }
+    }
+    if (u.comparable && !comparable(t)) {
+      throw this.error(`${ts} は ${cs} の条件（== で比べられる型）を満たしません（スライス・map・関数は == で比べられません）`, n, `${ts} does not satisfy ${cs}`);
+    }
+    const miss = u.methods.length ? missingMethod(t, k) : null;
+    if (miss) {
+      throw this.error(`${ts} は ${cs} の条件を満たしません（${ts}${miss.wrongType ? missJa(miss) : ` はメソッド ${miss.name} を持っていません`}）`, n,
+        `in call to ${c.name}, ${tp.name} (type ${ts}) does not satisfy ${cs} (${missDetail(miss)}`);
+    }
+  }
+
+  /** 総称関数の本体を、型パラメータのまま 1 回検査する（本物と同じく、使える演算子は制約で決まる。ADR-007 の 3）。
+   *  型パラメータは、制約のインターフェースを中身に持つ名前の型にする。見つけるのは制約に関わる誤り（constraintError）だけで、
+   *  ほかの誤りは、型引数ごとの写し（instantiate）の検査に任せる */
+  genericBody(d) {
+    const g = cloneNode(d.pristine);
+    const tenv = new Env(this.pkg);
+    for (const tp of d.tparams) {
+      const t = named(tp.name, under(tp.constraint));
+      t.typeParam = tp;
+      tenv.names.set(tp.name, { kind: 'type', name: tp.name, type: t });
+    }
+    const prevErrors = this.errors;
+    const prevFn = this.fnNode;
+    const prevEnvs = this.funcEnvs;
+    this.errors = [];
+    this.funcEnvs = [];
+    this.fnNode = null;
+    try {
+      // 引数の型の誤り（undefined: U）は、ここから投げて普通のエラーにする（呼ばれない総称関数でも本物は知らせる）
+      this.funcBody(g, this.signature(g.params, g.results, tenv), tenv);
+    } finally {
+      const found = this.errors.filter(e => e.constraintError);
+      this.errors = prevErrors;
+      this.funcEnvs = prevEnvs;
+      this.fnNode = prevFn;
+      found.forEach(e => this.report(e));
+    }
+  }
+
+  /** 型パラメータの値の 2 項演算（a + b・a < b・a == b）：制約の型の集まりのどの型でも使える演算子か */
+  typeParamBinary(op, a, b, n, cmp) {
+    const cerr = (ja, en) => Object.assign(this.error(ja, n, en), { constraintError: true });
+    // 型の決まっていない定数は、型パラメータになりうるすべての型で表せるときだけ、その型パラメータの値になる（a * 2）
+    for (const [x, o] of [[a, b], [b, a]]) {
+      if (!isUntyped(x.type) || !o.type?.typeParam) continue;
+      const terms = under(o.type).terms;
+      const fits = (tm) => { try { this.convertUntypedOr({ ...x }, under(tm.type), () => new Error()); return true; } catch { return false; } };
+      if (x.mode !== 'const' || !terms || !terms.every(fits)) {
+        throw cerr(`${exprString(x.node)} は ${o.type.name} の値に変換できません（${o.type.name} になりうる型のどれかで表せません）`,
+          `cannot convert ${exprString(x.node)} (${this.desc(x)}) to type ${o.type.name}`);
+      }
+      x.type = o.type;
+    }
+    if (!identical(a.type, b.type)) {
+      throw cerr(`${op} の両側の型が違います（${typeString(a.type)} と ${typeString(b.type)}）`, `invalid operation: ${exprString(n)} (mismatched types ${typeString(a.type)} and ${typeString(b.type)})`);
+    }
+    const t = a.type;
+    const u = under(t);
+    const terms = u.terms ?? [];
+    const all = (pred) => u.terms && terms.every(tm => pred(tm.type));
+    if (op === '==' || op === '!=') {
+      if (!u.comparable && !all(comparable)) {
+        throw cerr(`${t.name} の値は == で比べられません（制約 ${typeString(t.typeParam.constraint)} には == で比べられない型も入ります。制約を comparable にします）`,
+          `invalid operation: ${exprString(n)} (incomparable types in type set)`);
+      }
+      return { mode: 'value', type: U.bool };
+    }
+    if (cmp) {
+      if (!all(x => isNumeric(x) || isString(x))) {
+        throw cerr(`${t.name} の値は ${op} で大小を比べられません（制約 ${typeString(t.typeParam.constraint)} には、大小を比べられない型も入ります。cmp.Ordered などを制約にします）`,
+          `invalid operation: ${exprString(n)} (type parameter ${t.name} cannot use operator ${op})`);
+      }
+      return { mode: 'value', type: U.bool };
+    }
+    const ok = op === '&&' || op === '||' ? all(isBoolean)
+      : op === '+' ? all(x => isNumeric(x) || isString(x))
+        : ['-', '*', '/'].includes(op) ? all(isNumeric) : all(isInteger);
+    if (!ok) {
+      throw cerr(`${op} は ${t.name} の値には使えません（制約 ${typeString(t.typeParam.constraint)} には、${op} を使えない型も入ります）`,
+        `invalid operation: operator ${op} not defined on ${exprString(a.node)} (${this.desc(a)})`);
+    }
+    return { mode: 'value', type: t };
   }
 
   /** 総称関数 d を型引数 targs で写す（同じ型引数なら前の写しを使う）。本体はその型で検査する。名前は Max[int] */

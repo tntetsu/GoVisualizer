@@ -306,6 +306,14 @@ class Converter {
       }
       case 'MapType': return this.node('TypeExpr', n.from, n.to, { kind: 'map', key: this.type(k(0)), elem: this.type(k(1)) });
       case 'ParenthesizedType': return this.type(k(0));
+      // 制約の型の和（int | float64・~int。ADR-007）：terms は { tilde, type }
+      case 'UnderlyingType': case 'TypeElem': {
+        const one = (t) => (t.name === 'UnderlyingType'
+          ? { tilde: true, type: this.type(this.kids(t).find(x => x.name !== '~')) }
+          : { tilde: false, type: this.type(t) });
+        const terms = n.name === 'UnderlyingType' ? [one(n)] : this.kids(n).filter(x => x.name !== 'LogicOp').map(one);
+        return this.node('TypeExpr', n.from, n.to, { kind: 'union', terms });
+      }
       case 'StructType': {
         const body = this.kids(n).find(x => x.name === 'StructBody');
         const fields = [];
@@ -337,7 +345,7 @@ class Converter {
         const methods = [];
         const embeds = [];   // 埋め込んだインターフェース（Stringer・fmt.Stringer・error）
         for (const m of this.kids(body)) {
-          if (m.name === 'TypeName' || m.name === 'QualifiedType') {
+          if (m.name === 'TypeName' || m.name === 'QualifiedType' || m.name === 'TypeElem' || m.name === 'UnderlyingType') {
             embeds.push(this.type(m));
             continue;
           }

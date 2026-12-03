@@ -165,6 +165,8 @@ export function typeString(t, qualified = false) {
     }
     case 'iface':
       if (t === ANY) return qualified ? 'interface {}' : 'any';
+      // 制約の型の和だけのインターフェース（[T int | float64] の制約）は、和の書き方で（本物の文面と同じ）
+      if (t.terms && !t.methods.length && !t.written) return t.terms.map(tm => (tm.tilde ? '~' : '') + s(tm.type)).join(' | ');
       if (t.written && !qualified) return `interface{${t.written.join('; ')}}`;
       return t.methods.length ? `interface{${t.methods.map(m => `${m.name}${typeString(m.type).slice(4)}`).join('; ')}}` : (qualified ? 'interface {}' : 'interface{}');
     case 'tuple': return `(${t.types.map(s).join(', ')})`;

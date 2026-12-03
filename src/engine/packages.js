@@ -96,8 +96,10 @@ nativeMethods(STRINGS_BUILDER, [
 
 /** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
 /** cmp.Ordered：大小を比べられる型の集まり（型パラメータの制約にだけ書ける。ADR-007） */
-export const CMP_ORDERED = named('cmp.Ordered', ifaceOf([]));
-CMP_ORDERED.typeSet = '~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr | ~float32 | ~float64 | ~string';
+export const CMP_ORDERED = named('cmp.Ordered', Object.assign(ifaceOf([]), {
+  terms: ['int', 'int8', 'int16', 'int32', 'int64', 'uint', 'uint8', 'uint16', 'uint32', 'uint64', 'uintptr', 'float32', 'float64', 'string']
+    .map(n => ({ tilde: true, type: T[n] })),
+}));
 
 export const PACKAGES = {
   cmp: {
