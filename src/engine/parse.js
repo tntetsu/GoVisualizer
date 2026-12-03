@@ -303,10 +303,11 @@ class Converter {
           const names = kids.filter(x => x.name === 'FieldName');
           const typeNode = kids.find(x => x.name !== 'FieldName' && x.name !== 'String');
           if (names.length === 0) {
-            // 埋め込んだフィールド（型の名前がフィールドの名前）
-            const te = this.type(typeNode);
-            const base = te.kind === 'pointer' ? te.elem : te;
-            fields.push({ name: base.name, typeExpr: te, embedded: true, loc: this.pm.loc(fd.from) });
+            // 埋め込んだフィールド（型の名前がフィールドの名前。sort.Interface ならパッケージ名を除いた Interface）
+            // *T の * は、`@lezer/go` では FieldDecl の直下の記号になる（PointerType にならない）
+            const base = this.type(typeNode);
+            const te = this.all(fd).some(c => c.name === '*') ? this.node('TypeExpr', fd.from, fd.to, { kind: 'pointer', elem: base }) : base;
+            fields.push({ name: base.name.slice(base.name.lastIndexOf('.') + 1), typeExpr: te, embedded: true, loc: this.pm.loc(fd.from) });
           } else {
             const te = this.type(typeNode);
             for (const nm of names) fields.push({ name: this.text(nm), typeExpr: te, loc: this.pm.loc(nm.from) });

@@ -17,6 +17,22 @@ const SORT_INTERFACE = named('sort.Interface', ifaceOf([
 ]));
 const lessFunc = f([T.int, T.int], [T.bool]);
 
+/** パッケージの型に、評価器の中で動くメソッド（native：builtins.js の名前）を足す */
+function nativeMethods(t, list, ptrRecv) {
+  for (const [name, type] of list) t.methods.set(name, { name, type, ptrRecv, native: `${t.name}.${name}` });
+}
+const SORT_METHODS = [['Len', f([], [T.int])], ['Less', f([T.int, T.int], [T.bool])], ['Swap', f([T.int, T.int], [])]];
+
+/** sort.Reverse の返す値（本物は *sort.reverse。sort.Interface を埋め込み、Less だけを差し替える） */
+export const SORT_REVERSE = named('sort.reverse', structOf([{ name: 'Interface', type: SORT_INTERFACE, embedded: true }]));
+nativeMethods(SORT_REVERSE, [SORT_METHODS[1]], false);
+/** sort.IntSlice・sort.StringSlice・sort.Float64Slice（sort.Interface を満たすスライスの型） */
+const SORT_SLICES = [['IntSlice', T.int], ['StringSlice', T.string], ['Float64Slice', T.float64]].map(([name, elem]) => {
+  const t = named(`sort.${name}`, sliceOf(elem));
+  nativeMethods(t, SORT_METHODS, false);
+  return [name, { isType: true, type: t }];
+});
+
 /** fmt.Stringer（String を持つインターフェース） */
 const FMT_STRINGER = named('fmt.Stringer', ifaceOf([{ name: 'String', type: f([], [T.string]) }]));
 
@@ -131,7 +147,11 @@ export const PACKAGES = {
     Slice: { type: f([ANY, lessFunc], []) },
     SliceStable: { type: f([ANY, lessFunc], []) },
     Sort: { type: f([SORT_INTERFACE], []) },
+    Stable: { type: f([SORT_INTERFACE], []) },
+    IsSorted: { type: f([SORT_INTERFACE], [T.bool]) },
+    Reverse: { type: f([SORT_INTERFACE], [SORT_INTERFACE]) },
     Interface: { isType: true, type: SORT_INTERFACE },
+    ...Object.fromEntries(SORT_SLICES),
   },
   unicode: {
     IsUpper: { type: f([T.rune], [T.bool]) },

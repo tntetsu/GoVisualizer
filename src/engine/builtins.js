@@ -5,12 +5,12 @@
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
 import { ExitSignal } from './errors.js';
-import { T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, sliceOf, under, identical, comparable } from './types.js';
+import { T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, sliceOf, under, identical, comparable, pointerTo } from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
-  isGoArray, isGoStruct, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
+  isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
 } from './values.js';
-import { BUFIO_SCANNER } from './packages.js';
+import { BUFIO_SCANNER, SORT_REVERSE } from './packages.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
@@ -416,15 +416,43 @@ export function callPackage(name, args, ctx) {
       else stable(data, s.len);
       return undefined;
     }
-    case 'sort.Sort': {
+    case 'sort.Sort': case 'sort.Stable': {
       const iv = args[0];
       const n = Number(ctx.callIfaceMethod(iv, 'Len', []));
-      if (n <= 1) return undefined;
-      const data = {
-        less: (i, j) => ctx.callIfaceMethod(iv, 'Less', [i, j]),
-        swap: (i, j) => { ctx.callIfaceMethod(iv, 'Swap', [i, j]); },
-      };
-      pdqsort(data, 0, n, bitsLen(n));
+      const data = ifaceData(iv, ctx);
+      if (name === 'sort.Stable') stable(data, n);
+      else if (n > 1) pdqsort(data, 0, n, bitsLen(n));
+      return undefined;
+    }
+    case 'sort.IsSorted': {
+      // 本物と同じく、後ろから Less(i, i-1) を調べる
+      const iv = args[0];
+      const n = Number(ctx.callIfaceMethod(iv, 'Len', []));
+      for (let i = n - 1; i > 0; i--) if (ctx.callIfaceMethod(iv, 'Less', [i, i - 1])) return false;
+      return true;
+    }
+    case 'sort.Reverse': {
+      // 本物は &reverse{data}（%T は *sort.reverse）
+      const r = makeStruct(SORT_REVERSE);
+      r.fields.Interface = args[0];
+      return box(ptrTo(r), pointerTo(SORT_REVERSE));
+    }
+    case 'sort.reverse.Less': {
+      const r = isGoPtr(args[0]) ? ptrLoad(args[0]) : args[0];
+      return ctx.callIfaceMethod(r.fields.Interface, 'Less', [args[2], args[1]]);
+    }
+    case 'sort.IntSlice.Len': case 'sort.StringSlice.Len': case 'sort.Float64Slice.Len': return args[0] ? args[0].len : 0;
+    case 'sort.IntSlice.Less': case 'sort.StringSlice.Less': case 'sort.Float64Slice.Less': {
+      const s = args[0], i = Number(args[1]), j = Number(args[2]);
+      if (!s || i < 0 || j < 0 || i >= s.len || j >= s.len) throw indexPanic(s, i < 0 || i >= (s?.len ?? 0) ? i : j, ctx);
+      const x = s.array[s.offset + i], y = s.array[s.offset + j];
+      // Float64Slice は NaN を小さい側に置く
+      return x < y || (name === 'sort.Float64Slice.Less' && Number.isNaN(x) && !Number.isNaN(y));
+    }
+    case 'sort.IntSlice.Swap': case 'sort.StringSlice.Swap': case 'sort.Float64Slice.Swap': {
+      const s = args[0], i = Number(args[1]), j = Number(args[2]);
+      if (!s || i < 0 || j < 0 || i >= s.len || j >= s.len) throw indexPanic(s, i < 0 || i >= (s?.len ?? 0) ? i : j, ctx);
+      swapElems(s, i, j);
       return undefined;
     }
 
@@ -438,6 +466,20 @@ export function callPackage(name, args, ctx) {
     case 'unicode.ToLower': return String.fromCodePoint(Number(args[0])).toLowerCase().codePointAt(0);
   }
   throw ctx.panic('other', `${name} はまだ対応していません`, `${name} is not supported yet`);
+}
+
+/** sort.Interface の値の Less・Swap を、並べ方（gosort.js）に渡す形にする */
+function ifaceData(iv, ctx) {
+  return {
+    less: (i, j) => ctx.callIfaceMethod(iv, 'Less', [i, j]),
+    swap: (i, j) => { ctx.callIfaceMethod(iv, 'Swap', [i, j]); },
+  };
+}
+
+/** sort.IntSlice などの Less・Swap に範囲の外の番号を渡したとき（本物と同じ index out of range） */
+function indexPanic(s, i, ctx) {
+  const len = s?.len ?? 0;
+  return ctx.panic('index', `添字 ${i} は範囲の外です（長さは ${len} なので、使える添字は 0〜${len - 1} です）`, `index out of range [${i}] with length ${len}`);
 }
 
 /** reflect の種類の名前（reflect.Kind の String()） */

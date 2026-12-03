@@ -19,7 +19,7 @@ import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
-  isMap, typeString, arrayOf, identical,
+  isMap, typeString, arrayOf, identical, lookupMember,
 } from './types.js';
 import {
   resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, makeSlice, makeMap, mapGet, mapSet, mapDelete,
@@ -810,7 +810,7 @@ function* prepareCall(node, env, rt, d, cd) {
         return { kind: 'pkg', name: m.method.native, args: [recv, ...args], node };
       }
       if (m.kind === 'imethod') {
-        recv = yield val(callee.object);
+        recv = embeddedRecv(yield val(callee.object), m.path, false);
         f = { __type__: 'JSFunction', name: callee.property.name, params: [] };
       } else {
         if (callee.needAddr) recv = embeddedRecv((yield place(callee.object, env, rt, d + 1, cd)).ptr(), m.path, true);
@@ -847,10 +847,42 @@ function ifaceCall(iv, name, args, node) {
   if (iv === null) throw nilPanic(node.loc, `nil のインターフェースのメソッド ${name} を呼ぼうとしました`);
   const found = findMethod(iv.t, name);
   if (found?.builtin) return { kind: 'errorMethod', recv: iv.v, args };
+  // パッケージの型のメソッド（sort.IntSlice の Len・sort.Reverse の Less など）：レシーバを先に渡して、パッケージの関数として呼ぶ
+  if (found?.native) return { kind: 'pkg', name: found.native, args: [iv.v, ...args], node };
+  if (!found) {
+    const promoted = promotedCall(iv, name, args, node);
+    if (promoted) return promoted;
+  }
   if (!found) throw new GoPanic('other', `${typeString(iv.t)} にはメソッド ${name} がありません`, node.loc, `panic: method ${name} not found`);
   const r = found.ptrRecv ? iv.v : (isGoPtr(iv.v) ? copyValue(ptrLoad(iv.v)) : copyValue(iv.v));
   if (!found.ptrRecv && isGoPtr(iv.v) && iv.v === null) throw nilPanic(node.loc);
   return { kind: 'user', fn: found.decl, recv: r, args, node };
+}
+
+/**
+ * 埋め込んだフィールドから上がってきたメソッドを呼ぶ準備（struct { sort.Interface } の Len など）。
+ * 埋め込んだのがインターフェースなら、その値の動的な型のメソッドを選ぶ
+ */
+function promotedCall(iv, name, args, node) {
+  const m = lookupMember(iv.t, name);
+  if (!m?.path?.length || (m.kind !== 'method' && m.kind !== 'imethod')) return null;
+  // 埋め込んだフィールドをたどる（途中の nil のポインタは、本物と同じ nil の参照のパニック）
+  let cur = iv.v, t = iv.t;
+  for (const field of m.path) {
+    if (isPointer(t)) { if (cur === null) throw nilPanic(node.loc); cur = ptrLoad(cur); t = under(t).elem; }
+    t = under(t).fields.find(x => x.name === field).type;
+    cur = cur.fields[field];
+  }
+  if (m.kind === 'imethod') return ifaceCall(cur, name, args, node);
+  let recv = cur;
+  if (m.ptrRecv) {
+    if (!isPointer(t)) recv = isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : cur;
+  } else {
+    if (isPointer(t)) { if (cur === null) throw nilPanic(node.loc); recv = ptrLoad(cur); }
+    recv = copyValue(recv);
+  }
+  if (m.method.native) return { kind: 'pkg', name: m.method.native, args: [recv, ...args], node };
+  return { kind: 'user', fn: m.method.decl, recv, args, node };
 }
 
 /** 関数の値 f を呼ぶ準備（クロージャ・メソッドの値・メソッドの式） */

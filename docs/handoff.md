@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜021 は済み。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜022 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,13 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **5 回目の起動の回（P2-022 `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッド）は済み**（npm test（414 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。1 回目は coverage が埋め込んだ型のメソッドの行を通っていないと落ち、例を足して流し直し、3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
+  `sort.Stable`・`sort.IsSorted`・`sort.Reverse`（値は本物と同じ `*sort.reverse`）・`sort.IntSlice`・`StringSlice`・`Float64Slice` を足した（packages.js の `nativeMethods`、builtins.js）。
+  インターフェースの値のメソッドを呼ぶとき（interpreter.js の `ifaceCall`）、パッケージの型のメソッド（native）と、埋め込んだフィールドから上がってきたメソッド（`promotedCall`。埋め込んだのがインターフェースなら、その動的な型のメソッド）を選ぶようにした。
+  types.js の `missingMethod` は、埋め込んだインターフェースのメソッドも外の型のメソッドと数える。`sort.Interface` を埋め込んだフィールドの名前を本物と同じ `Interface` にした（parse.js。前は `sort.Interface`。Delve との比較で分かった）。
+  `struct{ *T }`（ポインタの埋め込み）は、`@lezer/go` が `*` を FieldDecl の直下に置くので型が `T` になっていた。parse.js で直した。`*T` を埋め込んだ構造体は、値でもポインタのレシーバのメソッドを持つ（types.js の `fieldTypeAt`）。埋め込んだ nil のポインタで値のレシーバのメソッドを呼ぶと、本物と同じ nil の参照のパニック。
+  例は `tests/cases/54_sort_stable_reverse.go`（Less を呼んだ回数も本物と同じ）・`55_panic_sort_intslice.go`（`IntSlice.Less` の範囲の外）・`56_panic_sort_embedded_nil.go`（埋め込んだ nil のポインタ）。
+  残り（今回は手を付けない）：fmt の String()・Error() と型アサーション（`implementsAt`）は、まだ埋め込んだフィールドのメソッドを探さない（interpreter.js の `findMethod`）
 - **4 回目の起動の回（P2-021 `strings.Repeat` の負の回数のパニック）は済み**（npm test（409 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
   本物は `panic("strings: negative Repeat count")` で、値は **string**（項目の題の `errorPanic` ではない。recover すると `%T` は `string`、`r.(error)` は false）。
   strconv の基数のパニックと同じ形にし、builtins.js の `stringPanic` にまとめた。例は `tests/cases/53_panic_strings_repeat.go`（recover した値の型と、最後の止まり方）
@@ -43,18 +50,7 @@
   エンジンは当てはまった case の行（CaseMatch）で `t` を見せるので、比べる列では `y` と `t` が同じ停止に名前の順（t・y）で並んでいた。
   比べ方（`tests/tools/state-changes.js` の `caseBindings`）：CaseMatch の停止で新しく現れた変数は記録せず、次の停止に回す。エンジン・画面は変えていない（case の行で t を見せるのはそのまま）。
   両側の名前の順をやめて宣言の順にする案は、ほかの 5 例（`n, err :=` など）が崩れたのでやめた。例は `tests/cases/50_switch_init_binding.go`（関数の中・main・中に文のない case・for の中）
-- **4 回目の起動の回（P2-017 値の switch の条件・default の誤りのあとの立ち直り方）は済み**（npm test（397 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
-  値の switch（check.js の `switchStmt`）で、条件が `nil`・条件の式が誤り（`undefined: zz` など）・`default` が 2 つのとき、そこで止めずに記録して、後の case の値と中の文を調べる（本物の types2 と同じ）。
-  条件が誤りのときは、case の値は調べるが、条件の型とは合わせない（本物も case の値の型のエラーを出さない）。条件の中の import は P2-014 と同じく使ったことにする。
-  例は `tests/compile-errors/147〜150_switch_*.go`（147〜149 は直す前は `declared and not used: y` が先に出ていた）。型 switch は前から同じ立ち直り方
-- **4 回目の起動の回（P2-016 インターフェースと型のない定数の演算）は済み**（npm test（393 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
-  本物（go1.27 の types2）は、インターフェースの値と型の決まっていない**数**の定数（int・rune・float）の演算を、定数を既定の型にせずに
-  `mismatched types any and untyped int` と言う（文字列・真偽の定数は既定の型 `string`・`bool` で言う。こちらは前から同じ）。比べる演算（`==`・`<` など）で相手が空のインターフェース（`any`）のときだけ、従来どおり既定の型にする。
-  check.js の `binaryTypes` に `ifaceNum` を足した。あわせて `exprString` が `v += 1` を `?` と書いていたのを直した。
-  例は `tests/compile-errors/143〜146_iface_untyped_*.go`（`v + 1`・`2.5 * v`・`v += 'a'`・`error` と `== 1`）。
-  残り（今回は手を付けない）：`v < 1`（any との大小の比較）が通ってしまう（本物は `operator < not defined on interface`）／
-  `var e error; _ = e + "a"`（空でないインターフェースと文字列・真偽の定数）の本物の文面は `cannot convert "a" (untyped string constant) to type interface{Error() string}`（エンジンは mismatched types）
-- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
+- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
 - **ハーネスの直し**（すべて push 済み）：HAR-006（API の断り）・007（map の順序）・008（実行中の印・ログの書き足し）・009（見張りが自分に当たる・わざと壊す確認を 4 つ並べて流す）。
   HAR-009 は台帳 XR-022 で、正の CppVisualizer に戻して Java・Py に写す。**HAR-010**（12-03。0015 の hook の誤判定：引用符の中の `>`・`|`・`;` を数えない。台帳 XR-023）はまだ push していない
 - 12-03（田中さん「1、2、3 全て進めて」）：3・4 回目が残した課題を P2-023〜031 として進捗ファイルに足した。人の判断が要る「誤りの文の中の**変数**を使ったと数えるか」は項目にしていない

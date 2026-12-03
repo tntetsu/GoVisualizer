@@ -231,6 +231,17 @@ export function lookupMember(t, name) {
   return null;
 }
 
+/** 型 t から、フィールドの名前の列 path をたどった先の型（path が空なら t。埋め込んだ *T の中もたどる） */
+export function fieldTypeAt(t, path) {
+  let cur = t;
+  for (const name of path) {
+    let base = cur;
+    if (isPointer(base)) base = under(base).elem;
+    cur = under(base).fields.find(f => f.name === name).type;
+  }
+  return cur;
+}
+
 /** 型 t（値）のメソッドの集まりが、インターフェース it のメソッドをすべて持つか。足りない名前を返す（足りていれば null） */
 export function missingMethod(t, it) {
   const iu = under(it);
@@ -240,9 +251,14 @@ export function missingMethod(t, it) {
       continue;
     }
     const found = lookupMember(t, m.name);
+    // 埋め込んだインターフェースのメソッド（struct { sort.Interface }）も、外の型のメソッドになる
+    if (found?.kind === 'imethod' && found.path.length) {
+      if (!identical(found.method.type, m.type)) return { name: m.name, wrongType: found.method.type, want: m.type };
+      continue;
+    }
     if (!found || (found.kind !== 'method')) return { name: m.name };
-    // ポインタのレシーバのメソッドは、ポインタの型だけが持つ
-    if (found.ptrRecv && !isPointer(t)) return { name: m.name, ptrRecv: true };
+    // ポインタのレシーバのメソッドは、ポインタの型だけが持つ（*T を埋め込んだ構造体は、値でも持つ）
+    if (found.ptrRecv && !isPointer(t) && !isPointer(fieldTypeAt(t, found.path))) return { name: m.name, ptrRecv: true };
     if (!identical(found.method.type, m.type)) return { name: m.name, wrongType: found.method.type, want: m.type };
   }
   return null;

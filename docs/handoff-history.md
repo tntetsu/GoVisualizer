@@ -2,6 +2,20 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（4 回目の起動の回：P2-016・P2-017。引継ぎの 80 行に収めるために移した）
+
+- **4 回目の起動の回（P2-017 値の switch の条件・default の誤りのあとの立ち直り方）は済み**（npm test（397 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
+  値の switch（check.js の `switchStmt`）で、条件が `nil`・条件の式が誤り（`undefined: zz` など）・`default` が 2 つのとき、そこで止めずに記録して、後の case の値と中の文を調べる（本物の types2 と同じ）。
+  条件が誤りのときは、case の値は調べるが、条件の型とは合わせない（本物も case の値の型のエラーを出さない）。条件の中の import は P2-014 と同じく使ったことにする。
+  例は `tests/compile-errors/147〜150_switch_*.go`（147〜149 は直す前は `declared and not used: y` が先に出ていた）。型 switch は前から同じ立ち直り方
+- **4 回目の起動の回（P2-016 インターフェースと型のない定数の演算）は済み**（npm test（393 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
+  本物（go1.27 の types2）は、インターフェースの値と型の決まっていない**数**の定数（int・rune・float）の演算を、定数を既定の型にせずに
+  `mismatched types any and untyped int` と言う（文字列・真偽の定数は既定の型 `string`・`bool` で言う。こちらは前から同じ）。比べる演算（`==`・`<` など）で相手が空のインターフェース（`any`）のときだけ、従来どおり既定の型にする。
+  check.js の `binaryTypes` に `ifaceNum` を足した。あわせて `exprString` が `v += 1` を `?` と書いていたのを直した。
+  例は `tests/compile-errors/143〜146_iface_untyped_*.go`（`v + 1`・`2.5 * v`・`v += 'a'`・`error` と `== 1`）。
+  残り（今回は手を付けない）：`v < 1`（any との大小の比較）が通ってしまう（本物は `operator < not defined on interface`）／
+  `var e error; _ = e + "a"`（空でないインターフェースと文字列・真偽の定数）の本物の文面は `cannot convert "a" (untyped string constant) to type interface{Error() string}`（エンジンは mismatched types）
+
 ## 2026-12-02（4 回目の起動の回：P2-012〜P2-015。引継ぎの 80 行に収めるために移した）
 
 - **4 回目の起動の回（P2-013 パッケージを値として使ったとき）は済み**（npm test・coverage・test:dom・わざと壊す確認（mutation）が通った。ローカルにコミット。push はしていない）：
