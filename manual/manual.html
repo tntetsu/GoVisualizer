@@ -55,6 +55,8 @@
       font-size: 0.9em;
     }
     code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+    pre { background: var(--code-bg); padding: 0.6em 0.9em; border-radius: 6px; overflow-x: auto; tab-size: 4; }
+    pre code { padding: 0; background: none; }
     kbd {
       display: inline-block;
       min-width: 1.6em;
@@ -264,7 +266,24 @@
 
       <h3>エラーが出たとき</h3>
       <p>コードに誤りがあると、コードの下にエラーメッセージが表示されます。本物の Go と同じく、実行する前に見つかる誤り（構文エラー・コンパイルエラー）と、実行している途中で起きる誤り（実行時エラー・panic）があります。</p>
-      <p class="todo">（Phase 4 でループが書く：P4-013 Syntax Error・Compile Error（使っていない変数・<code>import</code> もエラーになること）・Runtime Error（panic と <code>recover</code>）の表）</p>
+      <table class="nowrap-first">
+        <thead><tr><th>バッジ</th><th>どんなときか</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Syntax Error</strong>（構文エラー）</td><td>カッコの閉じ忘れなど、書き方の誤りで実行できない。メッセージに、誤りのある行と、よくある原因が表示されます。例：<code>fmt.Println("hi"</code> のまま改行すると「関数の呼び出しの ( … ) の中で改行するときは、行の終わりに , を書きます」。英語表示のときは、本物の <code>go build</code> と同じ文面です（<code>syntax error: unexpected newline in argument list; possibly missing comma or )</code>）</td></tr>
+          <tr><td><strong>Compile Error</strong>（コンパイルエラー）</td><td>書き方は正しいが、宣言していない名前を使った、型が合わない、など。<strong>Go では、使っていない変数（<code>declared and not used: x</code>）と、使っていない <code>import</code>（<code>"os" imported and not used</code>）もエラーです</strong>。実行されない場所（<code>if false { … }</code> の中）の誤りも、実行する前に見つかります。本物の Go は誤りをまとめて表示しますが、GoVisualizer は最初の 1 つだけを表示します</td></tr>
+          <tr><td><strong>Runtime Error</strong>（実行時エラー）</td><td>実行している途中で panic が起き、だれも <code>recover</code> しなかった。スライスの範囲の外を使った（<code>index out of range [3] with length 3</code>）、整数を 0 で割った、<code>nil</code> の <code>map</code> に書き込んだ、<code>nil</code> のポインタの指す先を使った、型アサーションが外れた、<code>panic("…")</code> を呼んだ、など。panic の前に <code>defer</code> した関数は、本物と同じ順で実行されます。エラーが起きる直前までは、ステップ実行で様子をたどれます</td></tr>
+        </tbody>
+      </table>
+      <p><code>defer</code> した関数の中で <code>recover()</code> を呼ぶと、panic を止めて、その関数から先へふつうに戻れます。このときは Runtime Error になりません。<code>recover()</code> の戻り値は panic の値で、0 で割ったときなら <code>runtime error: integer divide by zero</code> です。</p>
+      <pre><code>func safeDiv(a, b int) (q int, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	return a / b, nil
+}
+// safeDiv(7, 2) は 3 &lt;nil&gt;、safeDiv(1, 0) は 0 runtime error: integer divide by zero</code></pre>
       <figure>
         <img src="manual/ja/error.png" alt="for の条件が i &lt;= 3 のため、a[3] を読む 9 行目で、Runtime Error のバッジと「添字 3 は範囲の外です」というメッセージが表示されている" loading="lazy" style="max-width: min(380px, 100%)" />
         <figcaption>実行時エラーの表示（スライスの範囲の外）</figcaption>

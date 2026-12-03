@@ -54,6 +54,8 @@
       font-size: 0.9em;
     }
     code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+    pre { background: var(--code-bg); padding: 0.6em 0.9em; border-radius: 6px; overflow-x: auto; tab-size: 4; }
+    pre code { padding: 0; background: none; }
     kbd {
       display: inline-block;
       min-width: 1.6em;
@@ -263,7 +265,24 @@
 
       <h3>When an error occurs</h3>
       <p>If the code has a mistake, an error message appears below the code. As in real Go, some mistakes are found before the program runs (syntax errors and compile errors), and others happen while it runs (runtime errors, i.e. panics).</p>
-      <p class="todo">(Written by the loop in Phase 4: P4-013 the table of Syntax Error, Compile Error (unused variables and <code>import</code>s are errors too) and Runtime Error (panics and <code>recover</code>).)</p>
+      <table class="nowrap-first">
+        <thead><tr><th>Badge</th><th>When it appears</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Syntax Error</strong></td><td>The code is written wrongly and cannot run, for example a missing closing parenthesis. The message shows the line and a common cause. In English it is the same as real <code>go build</code>: leaving <code>fmt.Println("hi"</code> open at the end of a line gives <code>syntax error: unexpected newline in argument list; possibly missing comma or )</code></td></tr>
+          <tr><td><strong>Compile Error</strong></td><td>The code is well formed, but uses a name that was not declared, has mismatched types, and so on. <strong>In Go, an unused variable (<code>declared and not used: x</code>) and an unused <code>import</code> (<code>"os" imported and not used</code>) are errors too</strong>. Mistakes in code that never runs (inside <code>if false { … }</code>) are also found before running. Real Go lists all the errors; GoVisualizer shows only the first one</td></tr>
+          <tr><td><strong>Runtime Error</strong></td><td>A panic happened while running and nothing called <code>recover</code>: an index out of range of a slice (<code>index out of range [3] with length 3</code>), an integer division by zero, a write to a <code>nil</code> <code>map</code>, a use of a <code>nil</code> pointer, a failed type assertion, a call to <code>panic("…")</code>, and so on. Functions <code>defer</code>red before the panic run in the same order as in real Go. You can step through everything up to the error</td></tr>
+        </tbody>
+      </table>
+      <p>Calling <code>recover()</code> inside a <code>defer</code>red function stops the panic, and that function returns normally; there is no Runtime Error then. <code>recover()</code> returns the value of the panic; for a division by zero it is <code>runtime error: integer divide by zero</code>.</p>
+      <pre><code>func safeDiv(a, b int) (q int, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	return a / b, nil
+}
+// safeDiv(7, 2) gives 3 &lt;nil&gt;; safeDiv(1, 0) gives 0 runtime error: integer divide by zero</code></pre>
       <figure>
         <img src="manual/en/error.png" alt="Because the for condition is i &lt;= 3, line 9 reads a[3]; a Runtime Error badge and the message “index out of range [3] with length 3” are shown" loading="lazy" style="max-width: min(380px, 100%)" />
         <figcaption>A runtime error (index out of range of a slice)</figcaption>
