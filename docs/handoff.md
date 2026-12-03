@@ -57,7 +57,7 @@
    - GoVisualizer：src/lang/go.js の flowLabel、tests/ui-flows.test.js（画面のテスト 3 件）、README の表。3 つの確認は通った（コミットした。push はまだ）
    - **CI は JSVisualizer のタグ multilang-2026.12.02 を使う**ので、GoVisualizer を push する前に、作業ブランチの新しいタグ（multilang-2026.12.04）と push、
      GoVisualizer の CI の env・package.json のタグの更新が要る（田中さんの許可を待つ）。「この流れだけ進む」を残すかも田中さんが決める
-   - 次：P7 の項目（下書きは一時ファイル P7-items.md の 8 項目）を進捗ファイルに足して、ループに任せる
+   - 進捗ファイルに P7-001〜008 を足した（チャネルの型 → 送受信 → close・range → sync → select・仮の時計 → Delve と流れごとに → 競合の候補 → サンプル・マニュアル）。次はタグ・push の後に、ループの起動（田中さんの許可）
 
 ### 利用者とのやり取りで決まっていること
 
