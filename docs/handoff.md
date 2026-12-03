@@ -52,6 +52,8 @@
    最初の実行は HAR-012（文書のテストが tests/.cache/ の有無を数えた）で落ち、直して実行し直した。公開したサイトで 30 本をすべて実行し、ブラウザのエラー 0 件。
    README・報告書・開発計画書・CLAUDE.md に URL と公開を書いた（1a661f2 まで push 済み）
 3. **7 回目の起動**（12-03、田中さん「P2 の 8 項目で」）：`node scripts/loop.mjs --items 8 --hours 4`（P2-032〜039）。様子は `.loop/NNNN.jsonl`。終わったら結果・inbox・費用を報告し、push の許可を取る
+   - P2-032（BOM）は済み（確認 3 つは通った。コミット済み・push はまだ）：`parse()` の入口で、先頭以外の U+FEFF を `invalid BOM in the middle of the file` にし、先頭の BOM は読み飛ばす（前はエラーだった。tests/cases/78）。
+     本物と違うまま残したこと：数のすぐ後ろの BOM（本物は先に `malformed constant`）、import までのコメントの中の BOM（本物は go/build の `illegal byte order mark`）
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること

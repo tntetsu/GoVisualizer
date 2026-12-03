@@ -991,14 +991,22 @@ export function patchSemicolons(source) {
  * @throws {GoSyntaxError}
  */
 export function parse(source) {
-  const { text, inserted } = patchSemicolons(source);
-  const tree = goParser.parse(text);
   const pm = positionMapper(source);
+  // BOM（U+FEFF）：本物はファイルの先頭のものだけを読み飛ばし、途中のもの（文字列・コメントの中も）は誤りにする。
+  // 先頭のものは空白に置き換えて読む（位置は変わらない）。表示に使う ast.source は元のまま
+  const bom = source.indexOf('﻿', 1);
+  if (bom >= 0) {
+    throw new GoSyntaxError('ファイルの途中に BOM（U+FEFF。目に見えない文字）があります。消してください', pm.loc(bom),
+      'invalid BOM in the middle of the file', { raw: true });
+  }
+  const src = source.startsWith('﻿') ? ` ${source.slice(1)}` : source;
+  const { text, inserted } = patchSemicolons(src);
+  const tree = goParser.parse(text);
   const errPos = firstErrorPos(tree);
   const orig = (p) => p - inserted.filter(q => q < p).length;
   const nl = newlineError(tree, tokenize(text), pm, orig);
   if (nl && (errPos === null || orig(errPos) >= sourceOffset(source, nl.loc))) throw nl;
-  if (errPos !== null) throw syntaxError(source, pm, orig(errPos));
+  if (errPos !== null) throw syntaxError(src, pm, orig(errPos));
   const cv = new Converter(text, inserted);
   const ast = cv.sourceFile(tree.topNode);
   ast.source = source;
