@@ -1,6 +1,6 @@
 # GoVisualizer
 
-<!-- 反映済み: ADR-006 -->
+<!-- 反映済み: ADR-007 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — GitHub Pages でホスト中
 

@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。Phase 2〜4 は済み。GitHub Pages に公開した。次は P2-032〜039 と Phase 5）
+## 0. 最新（2026-12-03。Phase 2〜4 と P2-032〜039 は済み。GitHub Pages に公開した。ADR-007 を採用。次は Phase 5 のループ）
 
 ### 今の状態
 
@@ -51,24 +51,10 @@
 2. **公開は済み**（12-03、田中さん「全部進める」「push して、公開を進めて」）：https://tntetsu.github.io/GoVisualizer/ 。リポジトリは public、Pages は GitHub Actions、公開は手動の実行（run 47041230673）。
    最初の実行は HAR-012（文書のテストが tests/.cache/ の有無を数えた）で落ち、直して実行し直した。公開したサイトで 30 本をすべて実行し、ブラウザのエラー 0 件。
    README・報告書・開発計画書・CLAUDE.md に URL と公開を書いた（1a661f2 まで push 済み）
-3. **7 回目の起動**（12-03、田中さん「P2 の 8 項目で」）：`node scripts/loop.mjs --items 8 --hours 4`（P2-032〜039）。様子は `.loop/NNNN.jsonl`。終わったら結果・inbox・費用を報告し、push の許可を取る
-   - P2-032（BOM）は済み（確認 3 つは通った。コミット済み・push はまだ）：`parse()` の入口で、先頭以外の U+FEFF を `invalid BOM in the middle of the file` にし、先頭の BOM は読み飛ばす（前はエラーだった。tests/cases/78）。本物と違うまま残したこと：数のすぐ後ろの BOM（本物は先に `malformed constant`）、import までのコメントの中の BOM（本物は go/build の `illegal byte order mark`）
-   - P2-033（strings.Reader）は済み（確認 3 つは通った。coverage の抜けに tests/cases/80（os.Stdin.Read）を足した。コミット済み・push はまだ）：`strings.NewReader`・型 `strings.Reader`（本物と同じ小文字のフィールド s・i・prevRune。Delve と一致）・
-     メソッド Len・Size・Read・ReadByte・ReadRune、`io.Reader`（型）、`*os.File` の Read。`bufio.NewScanner`・`NewReader` の引数を io.Reader にした（tests/cases/79・compile-errors/180）。
-     残したこと：自分で書いた io.Reader を NewScanner・NewReader に渡すのは「まだ対応していません」（実行のとき）。UnreadByte・UnreadRune・Seek・ReadAt・WriteTo・Reset は未対応。os.Stdin.Read は文字の途中で切らない（本物はバイトで切る。小さいバッファで複数バイトの文字を読むと n が違う）
-   - P2-034（interface type any）は済み：check.js の `typeDesc` を本物の operand の書き方に（`interface type any`・`interface type error`・`int type MyInt`）。インターフェースの値を、それを満たす型の場所に入れると `: need type assertion` を添える（compile-errors/181〜184）。
-     残したこと：`interface{}` と書いた型も ANY と同じ物なので `interface type any` と出る（本物は `type interface{}`）。rune・byte の変数を int32・uint8 と書く（本物は rune）。
-     式がエラーの文の中の変数を「declared and not used」と先に出す（本物は出さない。`fmt.Println(s == 1, e)`）。`type A = any` の別名を A と書かない
-   - P2-035（fmt.Scan の数）は済み：int・uint は本物の scanInt・scanUint（符号・0b・0o・0x・先頭の 0 は 8 進・`_`、strconv.ParseInt・ParseUint の *NumError、型の幅を超えると `integer overflow on token …`）。
-     float は本物の floatToken（数の文字だけを読む。`1.5abc` は 1.5）と convertFloat（10 進の `p` の指数）（tests/cases/81）。残したこと：complex の Scan、%v 以外の動詞（Sscanf など）は未対応
-   - P2-036（bufio.Reader）は済み（確認 3 つは通った。test:dom は同時に流すと 01_fibonacci のコンソールの改行が 1 回揺れ、単独で流し直して通った。コミット済み・push はまだ）：Reader の状態を本物の buf・r・err・lastByte・lastRuneSize にし、ReadByte・ReadRune・UnreadByte・UnreadRune・ReadLine（4096 バイトより長い行は isPrefix）・ReadBytes を足した。
-     ReadString も本物の ReadSlice・collectFragments の形に。`bufio.ErrInvalidUnreadByte`・`ErrInvalidUnreadRune`（tests/cases/82）。残したこと：Read・Peek・Buffered・Discard・Reset・WriteTo、
-     ReadLine の返すスライスがバッファを共有すること（本物は次の読み込みで書き換わる・cap が違う）、ゼロ値の Reader（本物は ReadByte が `bufio: tried to fill full buffer`、ReadRune は 0 と nil）
-   - P2-037（repanicked）は直した（確認 3 つは通った。coverage の抜けに defer の中の defer の例を足した。コミット済み・push はまだ）：defer の中のパニックに走っていたパニックをつなぎ（本物の _panic.link）、古い順に `panic: …`・recover したものに ` [recovered]`・同じ値（同じ物）なら古い方を省いて ` [recovered, repanicked]`、signal の行は最後（tests/cases/83〜85・engine.test.js。defer の中の defer のパニックも本物と同じ）。
-     残したこと：本物は同じかを eface の語で比べる（小さい整数・定数の文字列は別に書いても同じになることがある。エンジンは recover した物そのものだけ）。日本語の説明は新しいパニックだけ
-   - P2-038（errors.As の As）は済み（確認 3 つの結果は回のコミット）：`errorAs` が、代入できるかの次に `As(any) bool` のメソッドへ target を渡して聞く（本物の errors.as と同じ順。形の違う As は使わない。tests/cases/86）。残したこと：`errors.Join` の文面を作るとき先に Error() を呼ぶ（本物は Error() を呼ぶまで待つ。変数の状態の列が違う）
-   - P2-039（埋め込んだフィールドのメソッド）は済み（確認 3 つの結果は回のコミット）：types.js の `promotedMethod`（本物のメソッドの集まりの規則。値の型にはポインタのレシーバのメソッドは、途中に埋め込んだ *S があるときだけ上がる。同じ深さに 2 つなら上がらない）を、`findMethod`（型アサーション・fmt の String()・Error()・errors・インターフェースのメソッドの値）と fmt の `hasMethod` が使う。前の `promotedCall` は `promotedTarget` にまとめた（tests/cases/87・88）。残したこと：パッケージの型（strings.Builder など）を埋め込み、インターフェースからメソッドの値を取り出す場合は未対応（「メソッドがありません」）。String() の中のパニックを fmt が `%!v(PANIC=…)` にすることは未対応
-4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
+3. **7 回目の起動は済み**（12-03 14:23〜16:03、田中さん「P2 の 8 項目で」）：0049〜0056 で P2-032〜039 の 8 項目すべてが 1 回目で済み。inbox なし。計 10.24 ドル。
+   各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-03 の節と各回のコミット。5061fa5 から f3b6ea2 まで、push はまだ（田中さんの許可を待つ）
+4. **ADR-007（ジェネリクス）を採用した**（12-03、田中さんが 3 つの論点を案のとおりに）：[adr/ADR-007-generics.md](adr/ADR-007-generics.md)。見せ方は案 A（名前に型引数 `Max[int]`・変数は実際の型）。
+   進捗ファイルに P5-001〜006 を足した。例の見出しは P5-001 で例のテストを足したら「利用者に見える例」に改める。次は push の許可と、P5 の 6 項目の起動の許可
 
 ### 利用者とのやり取りで決まっていること
 

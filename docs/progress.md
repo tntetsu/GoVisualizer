@@ -74,3 +74,14 @@
 - [x] P2-037 recover した値でもう一度 panic したときの本物の文面（`[recovered, repanicked]`）— `tests/cases/` のパニックの例が本物と同じ出力と終了コード（試した回数: 0）
 - [x] P2-038 `errors.As` が、エラーの `As(any) bool` のメソッドも使う — `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [x] P2-039 fmt の `String()`・`Error()` と型アサーションが、構造体に埋め込んだフィールドのメソッドも探す（interpreter.js の `findMethod`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+
+## Phase 5：ジェネリクス（2026-12-03。ADR-007。田中さんが決めた。エンジンの作業をループに任せる）
+
+ADR-007 の範囲。どれも本物の `go run`（出力・`%T`）と比べる例を足し、コールスタックの名前（`Max[int]`）と変数の型（実際の型）が ADR-007 の 1 のとおりかを `tests/adr-examples.test.js` の ADR-007 の例で確かめる。
+
+- [ ] P5-001 総称関数の骨組み：型パラメータのある関数の宣言と呼び出し（型引数を書く `Max[int](3, 5)`・推論 `Max(3, 5)`）、制約 `any`・`cmp.Ordered`。parse.js の「まだ対応していません」を外す。コールスタックの名前は `Max[int]`、変数は実際の型 — `tests/cases/` の例が本物と同じ出力。ADR-007 の例のテスト（`'ADR-007 例`）が通る（試した回数: 0）
+- [ ] P5-002 制約：型の和（`int | float64`・`~int | ~float64`）・`comparable`・メソッドを持つインターフェース。本体で使える演算子は制約で決まる（`+` が使える・`<` が使えない）— `tests/cases/` の例が本物と同じ出力、`tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
+- [ ] P5-003 推論とそのエラー：型の決まっていない定数の既定の型、型引数を一部だけ書く形、`cannot infer T`・`mismatched types … (cannot infer T)`・`does not satisfy` — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
+- [ ] P5-004 総称型：型パラメータのある構造体（`Stack[T]`・`Pair[K, V]`）とそのメソッド（`func (s *Stack[T]) Push(v T)`）、`var z T`・`T(x)`。`%T` は `main.Pair[string,int]`、値は `Stack[string]{…}`。`cannot use generic type … without instantiation` — 例が本物と同じ（試した回数: 0）
+- [ ] P5-005 `cmp`（`Compare`・`Less`）と `slices`（`Sort`・`SortFunc`・`Contains`・`Index`・`Max`・`Min`・`Reverse`・`Equal`・`BinarySearch`）— `tests/cases/` の例が本物と同じ出力（`SortFunc` は比べる関数を呼ぶ順も本物と同じ）（試した回数: 0）
+- [ ] P5-006 サンプル `40_generics`（総称関数・総称型・`slices`）と、マニュアルの「使える Go の範囲」「まだ使えないもの」・README を直す — サンプルが本物と同じ、`tests/manual.test.js` が通る（試した回数: 0）
