@@ -17,7 +17,7 @@ import {
 } from './types.js';
 import { norm, encodeString } from './values.js';
 import { Rat, isRat } from './rat.js';
-import { GoCompileError, GoUnsupportedError } from './errors.js';
+import { GoCompileError, GoUnsupportedError, unsupportedSplit } from './errors.js';
 import { PACKAGES } from './packages.js';
 
 // ── スコープ ───────────────────────────────────────────────────────────────────
@@ -1424,6 +1424,7 @@ class Checker {
           if (m.kind === 'float') return { mode: 'const', type: U.float, val: Rat.parse(m.value) };
           return { mode: 'const', type: U.int, val: m.value };
         }
+        if (!opts.callee) n.pkgFuncValue = n.pkgMember;   // 呼ばずに使う（sc.Split(bufio.ScanWords)）
         return { mode: 'value', type: m.type, pkgFunc: n.pkgMember };
       }
     }
@@ -1692,6 +1693,8 @@ class Checker {
     n.callKind = f.pkgFunc ? 'pkg' : f.method ? 'method' : c.type === 'Identifier' && c.ref?.kind === 'func' ? 'func' : 'value';
     if (f.pkgFunc) n.pkgFunc = f.pkgFunc;
     this.args(n, ft, env, exprString(c));
+    // Scanner の区切り方は bufio の 4 つの関数だけ（自分で書いた区切り方の関数は、評価器がまだ呼べない。変数に入れて渡したときは実行のときに断る）
+    if (c.method?.method?.native === 'bufio.Scanner.Split' && isUserFunc(n.arguments[0])) throw unsupportedSplit(n.arguments[0].loc);
     if (ft.results.length === 0) return { mode: 'novalue', type: null };
     if (ft.results.length === 1) return { mode: 'value', type: ft.results[0] };
     return { mode: 'value', type: tupleOf(ft.results) };
@@ -1924,6 +1927,11 @@ class Checker {
 }
 
 /** 英語の序数（1st・2nd・3rd・4th） */
+/** 利用者が書いた関数（関数リテラル・宣言した関数・メソッドの値）か */
+function isUserFunc(n) {
+  return n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression' || (n.type === 'Identifier' && n.ref?.kind === 'func') || !!n.methodValue;
+}
+
 function ordinal(n) {
   const suf = n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th';
   return `${n}${suf}`;

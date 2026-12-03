@@ -2,6 +2,18 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（4 回目の起動の回：P2-020・P2-021。引継ぎの 80 行に収めるために移した）
+
+- **4 回目の起動の回（P2-021 `strings.Repeat` の負の回数のパニック）は済み**（npm test（409 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
+  本物は `panic("strings: negative Repeat count")` で、値は **string**（項目の題の `errorPanic` ではない。recover すると `%T` は `string`、`r.(error)` は false）。
+  strconv の基数のパニックと同じ形にし、builtins.js の `stringPanic` にまとめた。例は `tests/cases/53_panic_strings_repeat.go`（recover した値の型と、最後の止まり方）
+- **4 回目の起動の回（P2-020 関数リテラルを違う関数の型に渡したときの英語の文面）は済み**（npm test（408 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：
+  関数の型に引数・結果の名前を持たせた（types.js の `funcOf` の `names`。型が同じかには関わらない）。エラーの文面では本物の types2 と同じく `func(a int, b int) int`・`(n int, err error)` と書き、
+  %T・パニックの文面（`typeString(t, true)`）では従来どおり名前を書かない（reflect と同じ）。宣言した関数・メソッドの値（`P{}.Get`）の型も名前つきになる（本物と同じ）。
+  関数リテラルの式は `func(a, b int) int {…}`（書いたとおりにまとめる。本体が空なら `{}`）、型の式の `func(…)` も書いたとおりにした（check.js の `signatureString`）。
+  例は `tests/compile-errors/152〜156_func_*.go`。
+  残り（今回は手を付けない）：メソッドの引数が違う型を代入すると、本物は `(wrong type for method M)`、エンジンは `(missing method M)`
+
 ## 2026-12-03（4 回目の起動の回：P2-016〜P2-019。引継ぎの 80 行に収めるために移した）
 
 - **4 回目の起動の回（P2-019 インターフェースのメソッドの式）は済み**（npm test（403 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。引継ぎが 80 行を超えたので P2-012・013 の段落を履歴に移した。ローカルにコミット。push はしていない）：

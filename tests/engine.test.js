@@ -29,10 +29,22 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   const bufio = 'import (\n\t"bufio"\n\t"os"\n)';
   assert.match(fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := sc.Scan\n\t_ = f', '', bufio)).message, /bufio\.Scanner のメソッドを呼ばずに使うこと.*まだ対応していません/);
   assert.match(fail(main('\tf := (*bufio.Scanner).Scan\n\t_ = f', '', 'import "bufio"')).message, /bufio\.Scanner のメソッドの式.*まだ対応していません/);
+  // Scanner の区切り方は bufio の 4 つの関数だけ（関数リテラル・宣言した関数は検査で、変数に入れた関数は実行のときに断る）
+  const split = 'func my(d []byte, e bool) (int, []byte, error) { return 0, nil, nil }\n';
+  assert.match(fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tsc.Split(my)', split, bufio)).message, /Split に、bufio\.ScanLines.*以外の関数を渡すこと はまだ対応していません/);
+  assert.match(fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tsc.Split(func(d []byte, e bool) (int, []byte, error) { return 0, nil, nil })', '', bufio)).message, /以外の関数を渡すこと はまだ対応していません/);
+  const e = fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := my\n\tsc.Split(f)', split, bufio)) ?? runFail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := my\n\tsc.Split(f)', split, bufio));
+  assert.match(e.message, /以外の関数を渡すこと はまだ対応していません/);
+  assert.equal(e.go, 'custom bufio.SplitFunc not supported yet');
   assert.match(fail('package foo\n\nfunc main() {\n}\n').message, /パッケージの名前は main にします/);
   assert.match(fail(main('\ts := "\\q"\n\t_ = s')).message, /文字列の中の \\ の後の文字が正しくありません/);
   // main がない（本物はリンクのエラーで、./main.go:行:桁 の形でないので、比べるテストに入れられない）
   assert.match(fail('package main\n\nfunc f() {}\n').message, /main 関数（func main\(\) \{ … \}）がありません/);
+});
+
+test('NewReader で作っていない bufio.Reader を読むと止まる（本物は読み終わらずに止まらない）', () => {
+  const e = runFail(main('\tvar r bufio.Reader\n\ts, _ := r.ReadString(10)\n\t_ = s', '', 'import "bufio"'));
+  assert.match(e.message, /bufio\.NewReader で作っていない Reader は使えません/);
 });
 
 test('再帰が止まらないと、深くなりすぎたと説明して止まる（本物は 1 GB のスタックを使い切るまで時間がかかる）', () => {

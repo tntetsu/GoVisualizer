@@ -1,7 +1,7 @@
 /**
  * packages.js — 対応している標準パッケージの関数・定数の型（検査が引く）。動きは builtins.js
  *
- * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・sort・unicode・bufio の一部。
+ * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・io（EOF）・sort・unicode・bufio の一部。
  * 型は、ふつうの関数の型（funcOf）で書く。fmt の Println などは ...any を受け取る。
  */
 import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named, structOf, pointerTo } from './types.js';
@@ -43,9 +43,16 @@ export const OS_FILE = named('os.File', structOf([]));
  * NewScanner の引数は、本物は io.Reader。いまは *os.File（os.Stdin）だけを受け取る
  */
 export const BUFIO_SCANNER = named('bufio.Scanner', structOf([]));
-for (const [name, type] of [['Scan', f([], [T.bool])], ['Text', f([], [T.string])], ['Err', f([], [ERROR])]]) {
-  BUFIO_SCANNER.methods.set(name, { name, type, ptrRecv: true, native: `bufio.Scanner.${name}` });
-}
+const bytes = sliceOf(T.uint8);
+/** bufio.SplitFunc（区切り方の関数）。渡せるのは bufio.ScanLines・ScanWords・ScanRunes・ScanBytes だけ（自分で書いた関数は検査で断る） */
+const SPLIT_SIG = f([bytes, T.bool], [T.int, bytes, ERROR]);
+const SPLIT_FUNC = named('bufio.SplitFunc', SPLIT_SIG);
+nativeMethods(BUFIO_SCANNER, [
+  ['Scan', f([], [T.bool])], ['Text', f([], [T.string])], ['Bytes', f([], [bytes])], ['Err', f([], [ERROR])], ['Split', f([SPLIT_FUNC], [])],
+], true);
+/** bufio.Reader（中身は見せない）。NewReader の引数は、Scanner と同じく *os.File（os.Stdin）だけ */
+export const BUFIO_READER = named('bufio.Reader', structOf([]));
+nativeMethods(BUFIO_READER, [['ReadString', f([T.uint8], [T.string, ERROR])]], true);
 
 /**
  * strconv.NumError（strconv の Parse の関数が返す error。本物と同じく *strconv.NumError で、Func・Num・Err を持つ）。
@@ -153,6 +160,16 @@ export const PACKAGES = {
   bufio: {
     NewScanner: { type: f([pointerTo(OS_FILE)], [pointerTo(BUFIO_SCANNER)]) },
     Scanner: { isType: true, type: BUFIO_SCANNER },
+    NewReader: { type: f([pointerTo(OS_FILE)], [pointerTo(BUFIO_READER)]) },
+    Reader: { isType: true, type: BUFIO_READER },
+    SplitFunc: { isType: true, type: SPLIT_FUNC },
+    ScanLines: { type: SPLIT_SIG },
+    ScanWords: { type: SPLIT_SIG },
+    ScanRunes: { type: SPLIT_SIG },
+    ScanBytes: { type: SPLIT_SIG },
+  },
+  io: {
+    EOF: { pkgVar: true, type: ERROR },
   },
   sort: {
     Ints: { type: f([sliceOf(T.int)], []) },

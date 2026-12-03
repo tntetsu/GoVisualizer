@@ -4,7 +4,7 @@
  * 引数は評価器の値（values.js）。...any の引数はインターフェースの値（{ t, v }）のスライス。
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
-import { ExitSignal } from './errors.js';
+import { ExitSignal, unsupportedSplit } from './errors.js';
 import {
   T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
 } from './types.js';
@@ -12,7 +12,7 @@ import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
   isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
 } from './values.js';
-import { BUFIO_SCANNER, SORT_REVERSE, STRCONV_NUMERROR } from './packages.js';
+import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR } from './packages.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
@@ -107,7 +107,9 @@ function errorAs(err, ptr, et, ctx) {
 
 /** strconv.ErrSyntax・strconv.ErrRange（実行ごとに 1 つ。errors.Is で比べられるように、NumError の Err と同じ値） */
 export function strconvSentinel(rt, name) {
-  rt.strconvErrors ??= { 'strconv.ErrSyntax': newError('invalid syntax'), 'strconv.ErrRange': newError('value out of range') };
+  rt.strconvErrors ??= {
+    'strconv.ErrSyntax': newError('invalid syntax'), 'strconv.ErrRange': newError('value out of range'), 'io.EOF': newError('EOF'),
+  };
   return rt.strconvErrors[name];
 }
 
@@ -185,7 +187,7 @@ function scan(args, ctx, line) {
   for (const p of ptrs) {
     const at = ctx.rt.stdin.pos;
     const word = scanWord(ctx.rt, line && n > 0);
-    if (word === null) return tuple([n, newError(n === 0 ? 'EOF' : 'unexpected newline')]);
+    if (word === null) return tuple([n, n === 0 ? strconvSentinel(ctx.rt, 'io.EOF') : newError('unexpected newline')]);
     // 読めない語は読まなかったことにする（本物は、数の始まりでない文字を読み進めない）
     const fail = (msg) => { ctx.rt.stdin.pos = at; return tuple([n, newError(msg)]); };
     const t = under(p.t).elem;
@@ -205,34 +207,134 @@ function scan(args, ctx, line) {
   return tuple([n, null]);
 }
 
-/** bufio.Scanner の中の状態（画面には見せない）。NewScanner で作る。ない（ゼロ値の Scanner）ときは、使うときに作る */
+/** bufio.Scanner・bufio.Reader の中の状態（画面には見せない）。NewScanner・NewReader で作る。ない（ゼロ値）ときは、使うときに作る */
 const scannerState = new WeakMap();
 const scannerOf = (p) => {
   const sc = ptrLoad(p);
-  if (!scannerState.has(sc)) scannerState.set(sc, { zero: true, token: '', done: false, err: null });
+  if (!scannerState.has(sc)) scannerState.set(sc, { zero: true, token: null, done: false, err: null, split: 'bufio.ScanLines', called: false, pending: '' });
   return scannerState.get(sc);
 };
 
+/** bufio.ScanWords の区切り（本物の bufio の isSpace と同じ文字） */
+const isWordSpace = (c) => c === 32 || (c >= 9 && c <= 13) || c === 0x85 || c === 0xa0 || c === 0x1680 ||
+  (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000;
+
+/** 入力の pos から、区切り方 split で次の語を切り出す（[語, 次の pos]。語がなければ null） */
+function nextToken(split, s, pos, st) {
+  const cp = (i) => s.codePointAt(i);
+  const width = (i) => (cp(i) > 0xffff ? 2 : 1);
+  switch (split) {
+    case 'bufio.ScanWords': {
+      while (pos < s.length && isWordSpace(cp(pos))) pos += width(pos);
+      if (pos >= s.length) return null;
+      const start = pos;
+      while (pos < s.length && !isWordSpace(cp(pos))) pos += width(pos);
+      return [s.slice(start, pos), pos < s.length ? pos + width(pos) : pos];
+    }
+    case 'bufio.ScanRunes': return [s.slice(pos, pos + width(pos)), pos + width(pos)];
+    case 'bufio.ScanBytes': {
+      // 1 文字の UTF-8 のバイトを 1 つずつ渡す（残りは st.pending に置く）
+      const b = encodeString(s.slice(pos, pos + width(pos)));
+      st.pending = b.slice(1);
+      return [null, pos + width(pos), b[0]];
+    }
+    default: {
+      // ScanLines：改行を除き、行末の \r も除く。最後の改行のない行も 1 行
+      const nl = s.indexOf('\n', pos);
+      const line = nl < 0 ? s.slice(pos) : s.slice(pos, nl);
+      return [line.endsWith('\r') ? line.slice(0, -1) : line, nl < 0 ? s.length : nl + 1];
+    }
+  }
+}
+
 /**
- * bufio.Scanner.Scan：入力から 1 行を読む（本物の ScanLines と同じ：改行を除き、行末の \r も除く。最後の改行のない行も 1 行）。
+ * bufio.Scanner.Scan：入力から区切り方（Split。既定は ScanLines）で 1 つ読む。
  * NewScanner で作っていない（ゼロ値の）Scanner は、本物と同じく、1 回目は false（Err は ErrTooLong）、2 回目は nil の関数を呼んでパニック
  */
 function scannerScan(p, ctx) {
   const st = scannerOf(p);
+  st.called = true;
   if (st.zero) {
     if (!st.err) { st.err = newError('bufio.Scanner: token too long'); return false; }
     throw ctx.panic('nil', 'bufio.NewScanner で作っていない Scanner は使えません（読む先と区切り方が nil です）',
       'invalid memory address or nil pointer dereference');
   }
+  if (st.pending) { st.token = st.pending[0]; st.pending = st.pending.slice(1); return true; }
+  if (st.split === null) throw ctx.panic('nil', 'Split に nil を渡した Scanner は使えません（区切り方の関数が nil です）', 'invalid memory address or nil pointer dereference');
   const { stdin } = ctx.rt;
-  const s = stdin.text;
-  if (st.done || stdin.pos >= s.length) { st.done = true; st.token = ''; return false; }
-  const nl = s.indexOf('\n', stdin.pos);
-  let line = nl < 0 ? s.slice(stdin.pos) : s.slice(stdin.pos, nl);
-  stdin.pos = nl < 0 ? s.length : nl + 1;
-  if (line.endsWith('\r')) line = line.slice(0, -1);
-  st.token = encodeString(line);
+  const r = !st.done && stdin.pos < stdin.text.length ? nextToken(st.split, stdin.text, stdin.pos, st) : null;
+  if (!r) { st.done = true; st.token = null; return false; }
+  stdin.pos = r[1];
+  st.token = r[2] ?? encodeString(r[0]);
   return true;
+}
+
+/** bufio.Scanner.Split：区切り方を決める。Scan のあとに呼ぶと、本物と同じく string の値でパニック */
+function scannerSplit(p, f, ctx) {
+  const st = scannerOf(p);
+  if (st.called) throw stringPanic('Scan を呼んだあとで Split は呼べません（区切り方は最初の Scan の前に決めます）', 'Split called after Scan', ctx);
+  if (f !== null && !f.pkgFunc) throw unsupportedSplit(ctx.loc);
+  st.split = f?.pkgFunc ?? null;
+}
+
+/**
+ * bufio.ScanLines・ScanWords・ScanRunes・ScanBytes を利用者が直接呼んだとき（本物と同じ (advance, token, err)。token は data の部分のスライス）
+ */
+function callSplit(name, data, atEOF) {
+  const s = sliceElems(data).map(b => String.fromCharCode(b)).join('');
+  const sub = (i, j) => makeSlice(sliceOf(T.uint8), data.array, data.offset + i, j - i, data.cap - i);
+  const ret = (adv, tok) => tuple([adv, tok, null]);
+  if (atEOF && s.length === 0) return ret(0, null);
+  const dropCR = (j) => (j > 0 && s[j - 1] === '\r' ? j - 1 : j);
+  switch (name) {
+    case 'bufio.ScanBytes': return ret(1, sub(0, 1));
+    case 'bufio.ScanRunes': {
+      const [r, w] = decodeRune(s, 0);
+      const need = s.charCodeAt(0) >= 0xf0 ? 4 : s.charCodeAt(0) >= 0xe0 ? 3 : 2;
+      if (r === 0xfffd && w === 1 && !atEOF && s.charCodeAt(0) >= 0xc2 && s.charCodeAt(0) < 0xf5 && s.length < need) return ret(0, null);
+      if (r === 0xfffd && w === 1 && s.charCodeAt(0) >= 0x80) return ret(1, byteSlice('\xef\xbf\xbd'));
+      return ret(w, sub(0, w));
+    }
+    case 'bufio.ScanWords': {
+      let i = 0;
+      for (; i < s.length;) { const [r, w] = decodeRune(s, i); if (!isWordSpace(r)) break; i += w; }
+      for (let j = i; j < s.length;) {
+        const [r, w] = decodeRune(s, j);
+        if (isWordSpace(r)) return ret(j + w, sub(i, j));
+        j += w;
+      }
+      return atEOF && s.length > i ? ret(s.length, sub(i, s.length)) : ret(i, null);
+    }
+    default: {
+      const i = s.indexOf('\n');
+      if (i >= 0) return ret(i + 1, sub(0, dropCR(i)));
+      return atEOF ? ret(s.length, sub(0, dropCR(s.length))) : ret(0, null);
+    }
+  }
+}
+
+/** バイトの列（文字列）→ []byte のスライス（長さと容量は同じ） */
+function byteSlice(bytes) {
+  const arr = makeArray(arrayOf(T.uint8, bytes.length), [...bytes].map(c => c.charCodeAt(0)));
+  arr.__g.backing = true;
+  return makeSlice(sliceOf(T.uint8), arr, 0, bytes.length, bytes.length);
+}
+
+/**
+ * bufio.Reader.ReadString：入力から区切りのバイト delim まで（delim を含めて）読む。
+ * delim がないまま入力が終われば、本物と同じく残り全部と io.EOF
+ */
+function readerReadString(p, delim, ctx) {
+  const st = scannerOf(p);
+  if (st.zero) {
+    throw ctx.panic('nil', 'bufio.NewReader で作っていない Reader は使えません（読む先が nil です）', 'invalid memory address or nil pointer dereference');
+  }
+  const { stdin } = ctx.rt;
+  const rest = encodeString(stdin.text.slice(stdin.pos));
+  const i = rest.indexOf(String.fromCharCode(delim));
+  const got = i < 0 ? rest : rest.slice(0, i + 1);
+  stdin.pos = i < 0 ? stdin.text.length : stdin.pos + decodeString(got).length;
+  return tuple([got, i < 0 ? strconvSentinel(ctx.rt, 'io.EOF') : null]);
 }
 
 /**
@@ -360,11 +462,20 @@ export function callPackage(name, args, ctx) {
     // ── bufio ──
     case 'bufio.NewScanner': {
       const sc = makeStruct(BUFIO_SCANNER);
-      scannerState.set(sc, { zero: false, token: '', done: false, err: null });
+      scannerState.set(sc, { zero: false, token: null, done: false, err: null, split: 'bufio.ScanLines', called: false, pending: '' });
       return ptrTo(sc);
     }
+    case 'bufio.NewReader': {
+      const r = makeStruct(BUFIO_READER);
+      scannerState.set(r, { zero: false });
+      return ptrTo(r);
+    }
+    case 'bufio.ScanLines': case 'bufio.ScanWords': case 'bufio.ScanRunes': case 'bufio.ScanBytes': return callSplit(name, args[0], args[1]);
     case 'bufio.Scanner.Scan': return scannerScan(args[0], ctx);
-    case 'bufio.Scanner.Text': return scannerOf(args[0]).token;
+    case 'bufio.Scanner.Text': return scannerOf(args[0]).token ?? '';
+    case 'bufio.Scanner.Bytes': { const t = scannerOf(args[0]).token; return t === null ? null : byteSlice(t); }
+    case 'bufio.Scanner.Split': return scannerSplit(args[0], args[1], ctx);
+    case 'bufio.Reader.ReadString': return readerReadString(args[0], Number(args[1]), ctx);
     case 'bufio.Scanner.Err': return scannerOf(args[0]).err;
 
     // ── strconv ──

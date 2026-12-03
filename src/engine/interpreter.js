@@ -301,6 +301,7 @@ function* _eval(node, env, rt, depth, callDepth) {
 
     case 'MemberExpression': {
       if (node.pkgVar) return pkgVarValue(node.pkgVar, rt);
+      if (node.pkgFuncValue) return pkgFuncValue(node.pkgFuncValue, rt);
       if (node.pkgMember) return node.constValue;
       if (node.methodValue) return yield methodValue(node, env, rt, d, callDepth);
       if (node.methodExpr) return methodExprValue(node.methodExpr);
@@ -837,7 +838,19 @@ function* prepareCall(node, env, rt, d, cd) {
   }
 }
 
-/** パッケージの変数の値（os.Stdin は実行ごとに 1 つの *os.File。strconv.ErrSyntax・ErrRange） */
+/** パッケージの関数を呼ばずに使ったときの値（実行ごとに 1 つ。呼ぶとパッケージの関数として動く） */
+function pkgFuncValue(name, rt) {
+  rt.pkgFuncValues ??= new Map();
+  let v = rt.pkgFuncValues.get(name);
+  if (!v) {
+    v = { __type__: 'JSFunction', name, params: [], builtin: true };
+    Object.defineProperty(v, 'pkgFunc', { value: name, enumerable: false });
+    rt.pkgFuncValues.set(name, v);
+  }
+  return v;
+}
+
+/** パッケージの変数の値（os.Stdin は実行ごとに 1 つの *os.File。strconv.ErrSyntax・ErrRange・io.EOF） */
 function pkgVarValue(name, rt) {
   if (name !== 'os.Stdin') return strconvSentinel(rt, name);
   return (rt.osStdin ??= ptrTo(makeStruct(OS_FILE)));
@@ -890,6 +903,7 @@ function promotedCall(iv, name, args, node) {
 function funcCall(f, args, node) {
   if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
   if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
+  if (f.pkgFunc) return { kind: 'pkg', name: f.pkgFunc, args, node };
   if (f.methodExpr) {
     const [first, ...rest] = args;
     if (f.methodExpr.iface) return ifaceCall(first, f.methodExpr.method, rest, node);
