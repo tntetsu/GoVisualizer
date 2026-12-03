@@ -19,6 +19,8 @@
 - 0039 で P4-007 を済ませた（`samples/go/24_struct_embedding.go`。`Dog` が `Animal` を埋め込み、`Rename` の昇格・`Speak` の上書き・`d.Animal.Speak()`・`[]Speaker` で呼び分け。
   本物と同じ出力・Delve と同じ状態。samples.json の Go に「Struct embedding」、マニュアルを 25 種類・Go の行に「構造体の埋め込み」）。fmt の `String()` の昇格（未対応）は使っていない。coverage・test:dom は通った（既存 24 本は変わらない）。
   回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027 と同じ）。ps で気づき、前景で待ち直した。push なし
+- 0040 で P4-008 を済ませた（`samples/go/20_study_warmup.go`〜`23_study_task3.go`。C の 20〜23 と同じ問い・Task 1 は同じバグ（`minIdx := i + 1`）で本物と同じ `[1 2 3 8 5 9]`。
+  4 本とも本物と同じ出力・Delve と同じ状態。samples.json の末尾に「Study Tasks」の分類、マニュアルを 29 種類・表に Study Tasks の行（C 版と同じ文面）。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから

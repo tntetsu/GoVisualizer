@@ -52,7 +52,7 @@
 - [x] P4-005 `11_sort_structs`（構造体のスライスを数値のキーで並べ替える。`sort.Slice`）・`18_sort_by_string_key`（文字列のキー）— 同上（試した回数: 0）
 - [x] P4-006 `12_closure`（今の `38_closures` を移す。JS の Closure に当たる番号。samples.json の分類も直す）— 同上（試した回数: 0）
 - [x] P4-007 `24_struct_embedding`（JS・Java の Class & Inheritance の代わり：構造体の埋め込みとメソッドの昇格、インターフェースで呼び分ける）— 同上（試した回数: 0）
-- [ ] P4-008 学習課題 `20_study_warmup`〜`23_study_task3`（JS・Python・Java・C と同じ問い。Task 1 のバグも同じ。CppVisualizer の `samples/c/20〜23` が手本）— 同上（試した回数: 0）
+- [x] P4-008 学習課題 `20_study_warmup`〜`23_study_task3`（JS・Python・Java・C と同じ問い。Task 1 のバグも同じ。CppVisualizer の `samples/c/20〜23` が手本）— 同上（試した回数: 0）
 - [ ] P4-009 入力のサンプル `39_scanner_input`（`bufio.Scanner` で行を読む。`.stdin` を添える）— 同上（試した回数: 0）
 - [ ] P4-010 samples.json の分類を JS・C と同じ並びにする（Search・Sort (basic)・Sort (advanced)・Sort (structs)・Math / Algorithms・Data Structures・Go・Study Tasks）。マニュアルの分類の表も合わせる — `tests/manual.test.js` が通り、画面のサンプル選択が新しい並び（試した回数: 0）
 - [ ] P4-011 マニュアル：使える Go の範囲の表と、本物の Go と違うところ（`class="todo"` の P4-011。表の各行のコードは日本語版・英語版で同じ）— `tests/manual.test.js` が通る（試した回数: 0）
