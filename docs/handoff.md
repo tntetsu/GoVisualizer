@@ -9,8 +9,7 @@
 - **6 回目の起動は、最初の回（0032、P4-001）で人に返った**（12-03 12:35）：人のセッションが足したわざと壊す確認の壊し方が、マニュアルの `18種類のサンプルコード` を固定で持ち、
   サンプルを足すと Cpp-HAR-031 のテストが落ちた。ループは原因と直し方を inbox に書いて正しく止まった。壊し方を数・todo に依らない形に直した（HAR-011。inbox は済み。P4-001 の試した回数は 0 のまま）
 - **6 回目の起動のやり直し（0033〜）**：0033 で P4-001 を済ませた（`samples/go/04_euclid_recursive.go`。本物と同じ出力・Delve と同じ状態。samples.json の Math / Algorithms に足し、マニュアルの数を 19 種類・分類の表を「ループ／再帰」に）
-- 0034 で P4-002 を済ませた（`samples/go/06_selection_sort.go`。本物と同じ出力。samples.json の Sort に足し、マニュアルの数を 20 種類・ソートの行に選択ソート）
-- 0035 で P4-003 を済ませた（`samples/go/07_linear_search.go`。本物と同じ出力（4・-1）。samples.json の Search に足し、マニュアルの数を 21 種類・探索の行に線形探索）。coverage・test:dom は通った（既存 20 本の表示は変わらない）。push なし
+- 0034 で P4-002 を済ませた（`samples/go/06_selection_sort.go`。本物と同じ出力。samples.json の Sort に足し、マニュアルの数を 20 種類・ソートの行に選択ソート）。0035 で P4-003 を済ませた（`samples/go/07_linear_search.go`。本物と同じ出力（4・-1）。samples.json の Search に足し、マニュアルの数を 21 種類・探索の行に線形探索）。coverage・test:dom は通った（既存 20 本の表示は変わらない）。push なし
 - 0036 で P4-004 を済ませた（`samples/go/09_quick_sort.go`。Cpp の 09 と同じ Lomuto 分割、交換は多重代入。本物と同じ出力 `[1 2 3 5 7 8]`。samples.json の Sort に足し、マニュアルの数を 22 種類・ソートの行にクイックソート）。push なし
 - 0037 で P4-005 を済ませた（`samples/go/11_sort_structs.go`・`18_sort_by_string_key.go`。`sort.Slice` で点数の高い順・名前の辞書順。本物と同じ出力・Delve と同じ状態。samples.json の Sort に足し、マニュアルを 24 種類・ソートの行に）。
   18 のリテラルを複数行で書くと、Delve が途中の行で止まり未初期化の `fruits`（nil）を読んで状態の比較が食い違った（P2-029 と同じ種類）。サンプルを 1 行に書いて避けた。比べ方の道具（dlv-states.js）を複数行の `:=` に広げるかは未決。push なし
@@ -28,6 +27,7 @@
 - 0042 で P4-010 を済ませた（samples.json の「Sort」を C 版と同じく Sort (basic)・(advanced)・(structs) の 3 つに分け、8 分類の並びを JS・C と同じに。マニュアル（日英）の表も 3 行に。ブラウザでエラー 0 件・30 本の表示は変わらない）。push なし。0043 で P4-011 を済ませた（マニュアル（日英）の「自分でコードを書く」に、使える Go の範囲の表（型・文・式・関数とメソッド・組み込みの関数・標準パッケージ・まだ使えないもの。packages.js・parse.js から）と本物と違うところ（エラーの文面・map の range の順・%p・使っていない変数）。主な項目は本物の go run と比べた。関数の range は「まだ対応していません」でなくコンパイルエラー。npm test は通った）。push なし
 - 0044 で P4-012 を済ませた（マニュアル（日英）の「入力を読むとき」に、`fmt.Scan`・`bufio.Scanner`・`bufio.Reader` の読み方の表と、入力が足りないとき（Scan は読めた個数と EOF・数でないと expected integer、Scanner は false で終わり Err は nil、ReadString は "" と io.EOF）。3 つの読み方 × 5 つの入力を本物の go run とエンジンで比べ、すべて一致（既存の tests/cases の 21・60 などが同じ振る舞いを持つので、例は足していない）。npm test は通った）。push なし
 - 0045 で P4-013 を済ませた（マニュアル（日英）の「エラーが出たとき」に Syntax Error・Compile Error（使っていない変数・import、実行されない場所、最初の 1 つだけ表示）・Runtime Error（panic の例と defer）の表と、recover の例（safeDiv）。例は本物の go run とエンジンで比べて文面・出力が一致。コードの枠のため pre の CSS を日英に足した。npm test は通った）。push なし
+- 0046 で P4-014 を済ませた（マニュアル（日英）の「値の書き方」に、数・文字列、配列・スライス `[3, 5, 8]`、`map["a": 1]`、`Point{X: 1, Y: 2}`、ポインタ（`&x`・`&Node{…}`・`&[1]`・`&.X`）、`nil`、インターフェース・`error("bad")`、型（`int x`・`rune` は `int32`）の表。2 本の試しのプログラムを shot.mjs で撮って表示を確かめた。npm test は通った）。気づいたこと：`new(int)` のポインタが `&[0]` と出る（`&int{…}` などが分かりやすい。直すかは未決）。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから

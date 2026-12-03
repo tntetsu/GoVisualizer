@@ -373,7 +373,20 @@
 
       <h3>値の書き方</h3>
       <p>ビューでは、Go の値を Go の書き方で表示します。</p>
-      <p class="todo">（Phase 4 でループが書く：P4-014 スライス・配列・<code>map</code>・構造体・ポインタ（<code>&amp;x</code>・<code>&amp;Node{…}</code>）・<code>nil</code>・インターフェース・型の表示の表）</p>
+      <table>
+        <thead><tr><th>値</th><th>表示</th></tr></thead>
+        <tbody>
+          <tr><td>数・文字列・真偽値</td><td><code>10</code>・<code>1.5</code>・<code>"Go"</code>・<code>true</code>。文字列は <code>"…"</code> で囲みます。<code>rune</code>・<code>byte</code> は文字でなく数で表示します（<code>'A'</code> は <code>65</code>）</td></tr>
+          <tr><td>配列・スライス</td><td><code>[3, 5, 8]</code> のように要素を <code>,</code> で区切って並べます（<code>fmt.Println</code> の <code>[3 5 8]</code> とは区切りが違います）。要素のないスライスは <code>[]</code></td></tr>
+          <tr><td><code>map</code></td><td><code>map["a": 1]</code> のように、キーと値を <code>:</code> でつないで並べます</td></tr>
+          <tr><td>構造体</td><td><code>Point{X: 1, Y: 2}</code> のように、型の名前とフィールドの名前・値を並べます</td></tr>
+          <tr><td>ポインタ</td><td>指している先を書きます：<code>&amp;x</code>（変数 <code>x</code>）、<code>&amp;Node{…}</code>・<code>&amp;Point{…}</code>（<code>&amp;Node{…}</code> で作った値。中身は「メモリ」「オブジェクト」のビューで見ます）。配列の要素・構造体のフィールドを指すときは <code>&amp;[1]</code>・<code>&amp;.X</code> のように、どこを指しているかだけを書きます</td></tr>
+          <tr><td><code>nil</code></td><td>どこも指していないポインタ、<code>var</code> で宣言しただけのスライス・<code>map</code> は、斜体の <code>nil</code></td></tr>
+          <tr><td>インターフェース（<code>any</code>・<code>error</code>）</td><td>中に入っている値をそのまま表示します（<code>var v any = 42</code> なら <code>42</code>）。<code>errors.New("bad")</code> などで作ったエラーは <code>error("bad")</code></td></tr>
+          <tr><td>型</td><td>コールスタック・メモリのビューでは、<code>int x = 10</code>・<code>[]int s</code>・<code>[3]int arr</code>・<code>map[string]int m</code>・<code>*Node head</code>・<code>any v</code> のように、宣言した型と一緒に書きます。<code>rune</code>・<code>byte</code> は <code>int32</code>・<code>uint8</code> と書きます</td></tr>
+        </tbody>
+      </table>
+      <p>変数を <code>:=</code> で宣言したときも、型は Go が決めた型（<code>x := 10</code> なら <code>int</code>、<code>f := 1.5</code> なら <code>float64</code>）で表示します。</p>
 
       <h3>ビューの分類</h3>
       <p>12種類のビューは、<strong>何を見るか</strong>と<strong>時間をどう見せるか</strong>の2つの観点で整理できます。</p>

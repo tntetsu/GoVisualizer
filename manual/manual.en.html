@@ -372,7 +372,20 @@
 
       <h3>How values are written</h3>
       <p>The views show Go values the way they are written in Go.</p>
-      <p class="todo">(Written by the loop in Phase 4: P4-014 the table of slices, arrays, <code>map</code>s, structs, pointers (<code>&amp;x</code>, <code>&amp;Node{…}</code>), <code>nil</code>, interfaces and how types are shown.)</p>
+      <table>
+        <thead><tr><th>Value</th><th>Shown as</th></tr></thead>
+        <tbody>
+          <tr><td>Numbers, strings, booleans</td><td><code>10</code>, <code>1.5</code>, <code>"Go"</code>, <code>true</code>. Strings are enclosed in <code>"…"</code>. A <code>rune</code> or <code>byte</code> is shown as a number, not as a character (<code>'A'</code> is <code>65</code>)</td></tr>
+          <tr><td>Arrays and slices</td><td>The elements separated by <code>,</code>, as in <code>[3, 5, 8]</code> (the separator differs from <code>[3 5 8]</code> printed by <code>fmt.Println</code>). A slice with no elements is <code>[]</code></td></tr>
+          <tr><td><code>map</code></td><td>Keys and values joined by <code>:</code>, as in <code>map["a": 1]</code></td></tr>
+          <tr><td>Structs</td><td>The type name with the field names and values, as in <code>Point{X: 1, Y: 2}</code></td></tr>
+          <tr><td>Pointers</td><td>What the pointer points to: <code>&amp;x</code> (the variable <code>x</code>), <code>&amp;Node{…}</code>, <code>&amp;Point{…}</code> (a value made with <code>&amp;Node{…}</code>; see its contents in the Memory and Objects views). A pointer to an array element or a struct field shows only where it points, as in <code>&amp;[1]</code> or <code>&amp;.X</code></td></tr>
+          <tr><td><code>nil</code></td><td>A pointer that points nowhere, and a slice or <code>map</code> only declared with <code>var</code>, are shown as <code>nil</code> in italics</td></tr>
+          <tr><td>Interfaces (<code>any</code>, <code>error</code>)</td><td>The value inside is shown as it is (<code>42</code> for <code>var v any = 42</code>). An error made with <code>errors.New("bad")</code> and the like is <code>error("bad")</code></td></tr>
+          <tr><td>Types</td><td>The Call Stack and Memory views show each variable with its declared type, as in <code>int x = 10</code>, <code>[]int s</code>, <code>[3]int arr</code>, <code>map[string]int m</code>, <code>*Node head</code>, <code>any v</code>. A <code>rune</code> or <code>byte</code> is written as <code>int32</code> or <code>uint8</code></td></tr>
+        </tbody>
+      </table>
+      <p>A variable declared with <code>:=</code> is also shown with the type Go chose for it (<code>int</code> for <code>x := 10</code>, <code>float64</code> for <code>f := 1.5</code>).</p>
 
       <h3>How the views are organized</h3>
       <p>The 12 views can be organized by two questions: <strong>what you look at</strong> and <strong>how time is shown</strong>.</p>
