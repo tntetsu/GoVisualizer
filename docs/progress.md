@@ -70,7 +70,7 @@
 - [x] P2-033 `strings.Reader`・`strings.NewReader`（`bufio.NewScanner(strings.NewReader(s))` で文字列を 1 行ずつ読む形を含む）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [x] P2-034 インターフェースの型の変数を、エラーの文面で本物と同じく `(variable of interface type any)` と書く（`v + w` など。ほかの文面への効き方も確かめる）— `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [x] P2-035 `fmt.Scan` の数の読み方を本物と同じにする（int の `0x`・`0b`・`0o`・先頭の `0`（8 進）・`_`、float は数の文字だけを読む（`1.5abc`）、int の範囲の外）— `.stdin` の例が本物と同じ出力（試した回数: 0）
-- [ ] P2-036 `*bufio.Reader` の残りのメソッド（`ReadLine`・`ReadRune`・`ReadByte` など、入門で使うもの）— `.stdin` の例が本物と同じ出力（試した回数: 0）
+- [x] P2-036 `*bufio.Reader` の残りのメソッド（`ReadLine`・`ReadRune`・`ReadByte` など、入門で使うもの）— `.stdin` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-037 recover した値でもう一度 panic したときの本物の文面（`[recovered, repanicked]`）— `tests/cases/` のパニックの例が本物と同じ出力と終了コード（試した回数: 0）
 - [ ] P2-038 `errors.As` が、エラーの `As(any) bool` のメソッドも使う — `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-039 fmt の `String()`・`Error()` と型アサーションが、構造体に埋め込んだフィールドのメソッドも探す（interpreter.js の `findMethod`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）

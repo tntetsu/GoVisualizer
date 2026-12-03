@@ -68,7 +68,10 @@ nativeMethods(BUFIO_SCANNER, [
 ], true);
 /** bufio.Reader（中身は見せない）。NewReader の引数は、Scanner と同じく io.Reader（os.Stdin か *strings.Reader） */
 export const BUFIO_READER = named('bufio.Reader', structOf([]));
-nativeMethods(BUFIO_READER, [['ReadString', f([T.uint8], [T.string, ERROR])]], true);
+nativeMethods(BUFIO_READER, [
+  ['ReadString', f([T.uint8], [T.string, ERROR])], ['ReadBytes', f([T.uint8], [bytes, ERROR])], ['ReadLine', f([], [bytes, T.bool, ERROR])],
+  ['ReadByte', f([], [T.uint8, ERROR])], ['ReadRune', f([], [T.rune, T.int, ERROR])], ['UnreadByte', f([], [ERROR])], ['UnreadRune', f([], [ERROR])],
+], true);
 
 /**
  * strconv.NumError（strconv の Parse の関数が返す error。本物と同じく *strconv.NumError で、Func・Num・Err を持つ）。
@@ -193,6 +196,8 @@ export const PACKAGES = {
     Scanner: { isType: true, type: BUFIO_SCANNER },
     NewReader: { type: f([IO_READER], [pointerTo(BUFIO_READER)]) },
     Reader: { isType: true, type: BUFIO_READER },
+    ErrInvalidUnreadByte: { pkgVar: true, type: ERROR },
+    ErrInvalidUnreadRune: { pkgVar: true, type: ERROR },
     SplitFunc: { isType: true, type: SPLIT_FUNC },
     ScanLines: { type: SPLIT_SIG },
     ScanWords: { type: SPLIT_SIG },

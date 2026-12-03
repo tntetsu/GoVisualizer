@@ -110,6 +110,7 @@ function errorAs(err, ptr, et, ctx) {
 export function strconvSentinel(rt, name) {
   rt.strconvErrors ??= {
     'strconv.ErrSyntax': newError('invalid syntax'), 'strconv.ErrRange': newError('value out of range'), 'io.EOF': newError('EOF'),
+    'bufio.ErrInvalidUnreadByte': newError('bufio: invalid use of UnreadByte'), 'bufio.ErrInvalidUnreadRune': newError('bufio: invalid use of UnreadRune'),
   };
   return rt.strconvErrors[name];
 }
@@ -686,29 +687,123 @@ function byteSlice(bytes) {
 }
 
 /**
- * bufio.Reader.ReadString：入力から区切りのバイト delim まで（delim を含めて）読む。
- * delim がないまま入力が終われば、本物と同じく残り全部と io.EOF
+ * bufio.Reader の中の状態（本物の bufio.Reader と同じ）：b はバッファの buf[0:w]（バイトの列）、r は読んだ位置、
+ * err は読む先から受け取ってまだ返していないエラー、lastByte・lastRuneSize は UnreadByte・UnreadRune のための前の読み方
  */
-function readerReadString(p, delim, ctx) {
+const newReaderState = (src) => ({ zero: false, src, b: '', r: 0, err: null, lastByte: -1, lastRuneSize: -1 });
+const READER_SIZE = 4096;
+
+/** NewReader で作った Reader の状態（ゼロ値の Reader は、本物では読む先が nil なので、nil のポインタの参照のパニックにする） */
+function readerOf(p, ctx) {
   const st = scannerOf(p);
   if (st.zero) {
     throw ctx.panic('nil', 'bufio.NewReader で作っていない Reader は使えません（読む先が nil です）', 'invalid memory address or nil pointer dereference');
   }
-  // 本物の Reader と同じく、os.Stdin からバッファ（4096 バイト）の空きの分をまとめて読み、その中で delim を探す
+  return st;
+}
+
+/** 本物の fill：読んだ分を先頭に寄せ、バッファの空き（4096 バイトまで）を読む先から 1 回読む。何も読めなければ err を io.EOF にする */
+function readerFill(st, ctx) {
+  if (st.r > 0) { st.b = st.b.slice(st.r); st.r = 0; }
+  const got = readSource(st, READER_SIZE - st.b.length, ctx);
+  if (got === '') st.err = strconvSentinel(ctx.rt, 'io.EOF');
+  else st.b += encodeString(got);
+}
+
+/** 本物の readErr：まだ返していないエラーを返し、消す */
+const readerErr = (st) => { const e = st.err; st.err = null; return e; };
+
+/**
+ * 本物の ReadSlice：delim まで（delim を含めて）のバイトの列と、エラー（入力の終わりなら残り全部と io.EOF。
+ * バッファがいっぱいになっても delim がなければ、バッファ全部と 'full'（本物の bufio.ErrBufferFull））
+ */
+function readerReadSlice(st, delim, ctx) {
+  const d = String.fromCharCode(delim);
+  let s = 0, line, err = null;
+  for (;;) {
+    const i = st.b.indexOf(d, st.r + s);
+    if (i >= 0) { line = st.b.slice(st.r, i + 1); st.r = i + 1; break; }
+    if (st.err) { line = st.b.slice(st.r); st.r = st.b.length; err = readerErr(st); break; }
+    if (st.b.length - st.r >= READER_SIZE) { line = st.b.slice(st.r); st.r = st.b.length; err = 'full'; break; }
+    s = st.b.length - st.r;
+    readerFill(st, ctx);
+  }
+  if (line.length > 0) { st.lastByte = line.charCodeAt(line.length - 1); st.lastRuneSize = -1; }
+  return [line, err];
+}
+
+/** 本物の collectFragments：バッファがいっぱいになっても続けて、delim まで（入力の終わりまで）読む（ReadString・ReadBytes） */
+function readerCollect(st, delim, ctx) {
   let out = '';
   for (;;) {
-    const enc = encodeString(st.buf);
-    const i = enc.indexOf(String.fromCharCode(delim));
-    if (i >= 0) {
-      st.buf = decodeString(enc.slice(i + 1));
-      return tuple([out + enc.slice(0, i + 1), null]);
-    }
-    let room = 4096 - enc.length;
-    if (room <= 0) { out += enc; st.buf = ''; room = 4096; }
-    const got = readSource(st, room, ctx);
-    if (got === '') { out += encodeString(st.buf); st.buf = ''; return tuple([out, strconvSentinel(ctx.rt, 'io.EOF')]); }
-    st.buf += got;
+    const [line, err] = readerReadSlice(st, delim, ctx);
+    out += line;
+    if (err !== 'full') return [out, err];
   }
+}
+
+/** bufio.Reader のメソッド（本物の bufio/bufio.go と同じ動き） */
+function readerMethod(name, args, ctx) {
+  const st = readerOf(args[0], ctx);
+  switch (name) {
+    case 'ReadString': { const [s, err] = readerCollect(st, Number(args[1]), ctx); return tuple([s, err]); }
+    case 'ReadBytes': { const [s, err] = readerCollect(st, Number(args[1]), ctx); return tuple([byteSlice(s), err]); }
+    case 'ReadByte': {
+      st.lastRuneSize = -1;
+      while (st.r === st.b.length) {
+        if (st.err) return tuple([0, readerErr(st)]);
+        readerFill(st, ctx);
+      }
+      const c = st.b.charCodeAt(st.r++);
+      st.lastByte = c;
+      return tuple([c, null]);
+    }
+    case 'ReadRune': {
+      // 1 文字の UTF-8 がそろうまで読む（本物は utf8.FullRune で確かめる。そろわないまま入力が終われば、あるだけで読む）
+      while (st.r + 4 > st.b.length && !fullRune(st.b, st.r) && !st.err && st.b.length - st.r < READER_SIZE) readerFill(st, ctx);
+      st.lastRuneSize = -1;
+      if (st.r === st.b.length) return tuple([0, 0, readerErr(st)]);
+      const [r, w] = decodeRune(st.b, st.r);
+      st.r += w;
+      st.lastByte = st.b.charCodeAt(st.r - 1);
+      st.lastRuneSize = w;
+      return tuple([r, w, null]);
+    }
+    case 'UnreadByte': {
+      if (st.lastByte < 0 || (st.r === 0 && st.b.length > 0)) return strconvSentinel(ctx.rt, 'bufio.ErrInvalidUnreadByte');
+      const c = String.fromCharCode(st.lastByte);
+      if (st.r > 0) { st.r--; st.b = st.b.slice(0, st.r) + c + st.b.slice(st.r + 1); } else st.b = c;
+      st.lastByte = -1;
+      st.lastRuneSize = -1;
+      return null;
+    }
+    case 'UnreadRune': {
+      if (st.lastRuneSize < 0 || st.r < st.lastRuneSize) return strconvSentinel(ctx.rt, 'bufio.ErrInvalidUnreadRune');
+      st.r -= st.lastRuneSize;
+      st.lastByte = -1;
+      st.lastRuneSize = -1;
+      return null;
+    }
+    default: {   // ReadLine：行の終わりの \n（\r\n）を除いた 1 行。長い行（バッファ 4096 バイトより長い）は分けて、isPrefix を true にする
+      let [line, err] = readerReadSlice(st, 10, ctx);
+      if (err === 'full') {
+        if (line.length > 0 && line.charCodeAt(line.length - 1) === 13) { st.r--; line = line.slice(0, -1); }
+        return tuple([byteSlice(line), true, null]);
+      }
+      if (line.length === 0) return tuple([err ? null : byteSlice(line), false, err]);
+      if (line.endsWith('\n')) line = line.slice(0, line.length > 1 && line.charCodeAt(line.length - 2) === 13 ? -2 : -1);
+      return tuple([byteSlice(line), false, null]);
+    }
+  }
+}
+
+/**
+ * 本物の utf8.FullRune：位置 i からのバイトの列が、1 文字の UTF-8（か、正しくない列）として完結しているか。
+ * 読む先（os.Stdin・strings.Reader）は文字の途中で切らないので、先頭のバイトが示す長さがそろっているかだけを見る
+ */
+function fullRune(b, i) {
+  const c = b.charCodeAt(i);
+  return b.length - i >= (c < 0xc2 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : c < 0xf5 ? 4 : 1);
 }
 
 /**
@@ -845,7 +940,7 @@ export function callPackage(name, args, ctx) {
     }
     case 'bufio.NewReader': {
       const r = makeStruct(BUFIO_READER);
-      scannerState.set(r, { zero: false, buf: '', src: readerSource(args[0], ctx) });
+      scannerState.set(r, newReaderState(readerSource(args[0], ctx)));
       return ptrTo(r);
     }
     case 'strings.NewReader': {
@@ -859,7 +954,9 @@ export function callPackage(name, args, ctx) {
     case 'bufio.Scanner.Text': return scannerOf(args[0]).token ?? '';
     case 'bufio.Scanner.Bytes': { const t = scannerOf(args[0]).token; return t === null ? null : byteSlice(t); }
     case 'bufio.Scanner.Split': return scannerSplit(args[0], args[1], ctx);
-    case 'bufio.Reader.ReadString': return readerReadString(args[0], Number(args[1]), ctx);
+    case 'bufio.Reader.ReadString': case 'bufio.Reader.ReadBytes': case 'bufio.Reader.ReadByte': case 'bufio.Reader.ReadRune':
+    case 'bufio.Reader.UnreadByte': case 'bufio.Reader.UnreadRune': case 'bufio.Reader.ReadLine':
+      return readerMethod(name.slice('bufio.Reader.'.length), args, ctx);
     case 'bufio.Scanner.Err': return scannerOf(args[0]).err;
 
     // ── strconv ──

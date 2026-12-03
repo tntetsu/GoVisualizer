@@ -63,6 +63,9 @@
      式がエラーの文の中の変数を「declared and not used」と先に出す（本物は出さない。`fmt.Println(s == 1, e)`）。`type A = any` の別名を A と書かない
    - P2-035（fmt.Scan の数）は済み：int・uint は本物の scanInt・scanUint（符号・0b・0o・0x・先頭の 0 は 8 進・`_`、strconv.ParseInt・ParseUint の *NumError、型の幅を超えると `integer overflow on token …`）。
      float は本物の floatToken（数の文字だけを読む。`1.5abc` は 1.5）と convertFloat（10 進の `p` の指数）（tests/cases/81）。残したこと：complex の Scan、%v 以外の動詞（Sscanf など）は未対応
+   - P2-036（bufio.Reader）は済み（確認 3 つは通った。test:dom は同時に流すと 01_fibonacci のコンソールの改行が 1 回揺れ、単独で流し直して通った。コミット済み・push はまだ）：Reader の状態を本物の buf・r・err・lastByte・lastRuneSize にし、ReadByte・ReadRune・UnreadByte・UnreadRune・ReadLine（4096 バイトより長い行は isPrefix）・ReadBytes を足した。
+     ReadString も本物の ReadSlice・collectFragments の形に。`bufio.ErrInvalidUnreadByte`・`ErrInvalidUnreadRune`（tests/cases/82）。残したこと：Read・Peek・Buffered・Discard・Reset・WriteTo、
+     ReadLine の返すスライスがバッファを共有すること（本物は次の読み込みで書き換わる・cap が違う）、ゼロ値の Reader（本物は ReadByte が `bufio: tried to fill full buffer`、ReadRune は 0 と nil）
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること
