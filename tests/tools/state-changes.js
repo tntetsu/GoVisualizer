@@ -9,7 +9,7 @@
 import {
   isGoArray, isGoStruct, isGoSlice, isGoMap, isGoPtr, isGoIface, isGoFunc, decodeString, sliceElems,
 } from '../../src/engine/values.js';
-import { floatRepr } from './dlv-states.js';
+import { floatRepr, withoutTypeArgs } from './dlv-states.js';
 
 /** dlv-states.js の dlvRepr と同じ書き方 */
 export function srepr(v, depth = 0) {
@@ -102,7 +102,7 @@ export function stateChanges(trace) {
     for (const k of Object.keys(vars).sort()) {
       if (k === '_' || later.has(k)) continue;
       const s = srepr(vars[k]);
-      if (old[k] !== s) changes.push(`${frame.name}:${k}=${s}`);
+      if (old[k] !== s) changes.push(`${withoutTypeArgs(frame.name)}:${k}=${s}`);
       cur[k] = s;
     }
     prev.set(key, cur);

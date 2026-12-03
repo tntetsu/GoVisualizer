@@ -79,7 +79,7 @@
 
 ADR-007 の範囲。どれも本物の `go run`（出力・`%T`）と比べる例を足し、コールスタックの名前（`Max[int]`）と変数の型（実際の型）が ADR-007 の 1 のとおりかを `tests/adr-examples.test.js` の ADR-007 の例で確かめる。
 
-- [ ] P5-001 総称関数の骨組み：型パラメータのある関数の宣言と呼び出し（型引数を書く `Max[int](3, 5)`・推論 `Max(3, 5)`）、制約 `any`・`cmp.Ordered`。parse.js の「まだ対応していません」を外す。コールスタックの名前は `Max[int]`、変数は実際の型 — `tests/cases/` の例が本物と同じ出力。ADR-007 の例のテスト（`'ADR-007 例`）が通る（試した回数: 0）
+- [x] P5-001 総称関数の骨組み：型パラメータのある関数の宣言と呼び出し（型引数を書く `Max[int](3, 5)`・推論 `Max(3, 5)`）、制約 `any`・`cmp.Ordered`。parse.js の「まだ対応していません」を外す。コールスタックの名前は `Max[int]`、変数は実際の型 — `tests/cases/` の例が本物と同じ出力。ADR-007 の例のテスト（`'ADR-007 例`）が通る（試した回数: 0）
 - [ ] P5-002 制約：型の和（`int | float64`・`~int | ~float64`）・`comparable`・メソッドを持つインターフェース。本体で使える演算子は制約で決まる（`+` が使える・`<` が使えない）— `tests/cases/` の例が本物と同じ出力、`tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [ ] P5-003 推論とそのエラー：型の決まっていない定数の既定の型、型引数を一部だけ書く形、`cannot infer T`・`mismatched types … (cannot infer T)`・`does not satisfy` — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [ ] P5-004 総称型：型パラメータのある構造体（`Stack[T]`・`Pair[K, V]`）とそのメソッド（`func (s *Stack[T]) Push(v T)`）、`var z T`・`T(x)`。`%T` は `main.Pair[string,int]`、値は `Stack[string]{…}`。`cannot use generic type … without instantiation` — 例が本物と同じ（試した回数: 0）

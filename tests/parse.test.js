@@ -93,7 +93,11 @@ test('まだ対応していない構文は、そう説明する（ゴルーチ�
   assert.match(msg('go f()'), /ゴルーチン.*まだ対応していません/);
   assert.match(msg('ch := make(chan int)'), /チャネル.*まだ対応していません/);
   assert.match(msg('select {\n\t}'), /select 文.*まだ対応していません/);
-  assert.throws(() => parse('package main\n\nfunc Map[T any](x T) T { return x }\n\nfunc main() {}\n'), /型パラメータ/);
+  // 総称関数は読む（ADR-007。P5-001）。型パラメータのある型（P5-004）はまだ
+  assert.deepEqual(parse('package main\n\nfunc Map[K, V any](x K) K { return x }\n\nfunc main() {}\n').body[0].typeParams.map(t => [t.name, t.constraint.name]), [['K', 'any'], ['V', 'any']]);
+  assert.throws(() => parse('package main\n\ntype S[T any] struct{}\n\nfunc main() {}\n'), /型パラメータ/);
+  assert.equal(msg('x := Max[int](1, 2)'), null);
+  assert.match(msg('x := slices.Max[[]int](s)'), /パッケージの総称関数.*まだ対応していません/);
 });
 
 test('型 switch は SwitchStatement に typeSwitch を付ける（変数・初期化の文・case nil・複数の型・default）', () => {

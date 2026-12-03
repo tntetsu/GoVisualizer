@@ -1515,6 +1515,8 @@ export function nameFunctions(ast) {
     else if (d.id.name === 'init') d.displayName = `init.${initCount++}`;   // 本物と同じく init.0・init.1（書いた順）
     else d.displayName = d.id.name;
     nameClosures(d.body, d.displayName, { k: 0 }, true);
+    // 総称関数の写し（ADR-007）：名前は検査が付けた Max[int]。その中の関数リテラルは Max[int].func1
+    for (const inst of d.instances ?? []) nameClosures(inst.body, inst.displayName, { k: 0 }, true);
   }
   for (const d of ast.body.filter(x => x.type === 'VariableDeclaration')) nameClosures(d.values, 'glob', { k: 0 }, true);
 }

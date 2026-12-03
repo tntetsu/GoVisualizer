@@ -163,7 +163,7 @@ class Converter {
       recv = ps[0];
     }
     const nameNode = kids[i++];
-    if (kids[i]?.name === 'TypeParams') throw this.unsupported('型パラメータ（ジェネリクス）', kids[i], 'type parameters');
+    const typeParams = kids[i]?.name === 'TypeParams' ? this.typeParams(kids[i++]) : null;
     const params = this.params(kids[i++]);
     let results = [];
     if (kids[i] && kids[i].name !== 'Block') results = this.results(kids[i++]);
@@ -178,9 +178,20 @@ class Converter {
     const body = this.block(block);
     body.functionBody = true;
     return this.node('FunctionDeclaration', n.from, n.to, {
-      id: this.ident(nameNode), params, results, body, recv, bodyEnd: this.pm.loc(block.to - 1),
+      id: this.ident(nameNode), typeParams, params, results, body, recv, bodyEnd: this.pm.loc(block.to - 1),
       variadic: params.some(p => p.variadic),
     });
+  }
+
+  /** 型パラメータの並び [A, B any, K cmp.Ordered] → [{ name, constraint（TypeExpr）, loc }] */
+  typeParams(n) {
+    const out = [];
+    for (const p of this.kids(n).filter(k => k.name === 'TypeParam')) {
+      const kids = this.kids(p);
+      const constraint = this.type(kids.at(-1));
+      for (const nm of kids.slice(0, -1)) out.push({ name: this.text(nm), constraint, loc: this.pm.loc(nm.from) });
+    }
+    return out;
   }
 
   /** 引数の並び → [Identifier（typeExpr 付き）]。名前のない引数は name: '_' */
@@ -582,7 +593,11 @@ class Converter {
         body.functionBody = true;
         return this.node('FunctionExpression', n.from, n.to, { id: null, params, results, body, bodyEnd: this.pm.loc(k[i].to - 1) });
       }
-      case 'ParameterizedExpr': throw this.unsupported('型パラメータ（ジェネリクス）', n, 'type parameters');
+      case 'ParameterizedExpr': {
+        // 型引数を書いた総称関数（Max[int]）：名前に型引数の並びを付ける
+        if (k[0].name !== 'VariableName') throw this.unsupported('パッケージの総称関数', n, 'generic functions of packages');
+        return this.node('Identifier', n.from, n.to, { name: this.text(k[0]), typeArgs: this.kids(k[1]).map(t => this.type(t)) });
+      }
     }
     if (this.isTypeNode(n)) return this.type(n);
     throw this.unsupported(`式（${n.name}）`, n, `expression (${n.name})`);

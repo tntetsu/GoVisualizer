@@ -279,6 +279,9 @@ class Checker {
         const imp = this.imports.get(pkgName);
         if (imp) imp.used = true;
         const m = imp && PACKAGES[imp.path][member];
+        if (m?.type.typeSet && !this.inConstraint) {
+          throw this.error(`${te.name} は、型パラメータの制約（[T ${te.name}]）にだけ書けます（変数の型には使えません）`, te, `cannot use type ${te.name} outside a type constraint: interface contains type constraints`);
+        }
         if (m?.isType) return m.type;   // sort.Interface
         throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
       }
@@ -377,6 +380,17 @@ class Checker {
   }
 
   declareFunc(d) {
+    if (d.typeParams) {
+      // 総称関数（ADR-007）：呼び出しごとに型引数を決め、その型で本体を写して検査する（instantiate）。ここでは制約だけを読む
+      if (this.pkg.names.has(d.id.name)) throw this.redeclared(d.id);
+      Object.defineProperty(d, 'pristine', { value: cloneNode(d) });
+      Object.defineProperty(d, 'instances', { value: [] });
+      this.inConstraint = true;
+      try { d.tparams = d.typeParams.map(tp => ({ name: tp.name, loc: tp.loc, constraint: this.resolveType(tp.constraint, this.pkg) })); } finally { this.inConstraint = false; }
+      this.pkg.names.set(d.id.name, { kind: 'func', generic: true, name: d.id.name, decl: d });
+      d.qualifiedName = d.id.name;
+      return;
+    }
     const sig = this.signature(d.params, d.results, this.pkg);
     d.sig = sig;
     if (d.recv) {
@@ -1231,7 +1245,9 @@ class Checker {
         if (e.unsupported) throw new GoUnsupportedError(`型 ${n.name}`, n.loc, `type ${n.name}`);
         if (!e.type) this.resolveTypeDecl(e.decl, env);
         return { mode: 'type', type: e.type };
-      case 'func': return { mode: 'value', type: e.type };
+      case 'func':
+        if (e.generic) throw this.error(`総称関数 ${n.name} は、型引数が決まらないので値としては使えません（呼び出すか、${n.name}[int] のように型引数を書きます）`, n, `cannot use generic function ${n.name} without instantiation`);
+        return { mode: 'value', type: e.type };
       case 'builtin': return { mode: 'builtin', type: null };
       case 'nil': return { mode: 'nil', type: U.nil };
       // セレクタの外の fmt は、本物（types2）と同じく「使った」と数えない（x := fmt だけなら imported and not used も出る）
@@ -1726,6 +1742,7 @@ class Checker {
   call(n, env, opts) {
     const c = n.callee;
     // 型の変換（float64(x)・[]byte(s)・Celsius(t)）
+    if (c.type === 'Identifier' && env.lookup(c.name)?.generic) return this.genericCall(n, c, env.lookup(c.name).decl, env);
     let f;
     if (c.type === 'TypeExpr') f = { mode: 'type', type: this.resolveType(c, env) };
     else f = this.expr(c, env, { callee: true });
@@ -1739,19 +1756,101 @@ class Checker {
     this.args(n, ft, env, exprString(c));
     // Scanner の区切り方は bufio の 4 つの関数だけ（自分で書いた区切り方の関数は、評価器がまだ呼べない。変数に入れて渡したときは実行のときに断る）
     if (c.method?.method?.native === 'bufio.Scanner.Split' && isUserFunc(n.arguments[0])) throw unsupportedSplit(n.arguments[0].loc);
+    return this.callResult(ft);
+  }
+
+  callResult(ft) {
     if (ft.results.length === 0) return { mode: 'novalue', type: null };
     if (ft.results.length === 1) return { mode: 'value', type: ft.results[0] };
     return { mode: 'value', type: tupleOf(ft.results) };
   }
 
-  /** 引数を検査する（数・型・可変長・f(g()) の形） */
-  args(n, ft, env, name) {
+  // ── 総称関数（ADR-007） ──
+
+  /** 総称関数の呼び出し Max(3, 5)・Max[int](3, 5)：型引数を決め（書いていない分は引数から推論）、その型の写しを呼ぶ */
+  genericCall(n, c, d, env) {
+    const tps = d.tparams;
+    const explicit = (c.typeArgs ?? []).map(te => this.resolveType(te, env));
+    if (explicit.length > tps.length) {
+      throw this.error(`${c.name} の型引数は ${tps.length} 個です（${explicit.length} 個書いています）`, c.typeArgs[tps.length], `got ${explicit.length} type arguments but want ${tps.length}`);
+    }
+    const xs = n.arguments.map(a => { const x = this.expr(a, env); this.single(x, a); return x; });
+    const bound = new Map(tps.slice(0, explicit.length).map((tp, i) => [tp.name, explicit[i]]));
+    const untyped = new Map();
+    const unify = (te, x, t) => {
+      if (te.kind === 'name' && tps.some(tp => tp.name === te.name)) {
+        if (isUntyped(t)) {
+          if (x.mode === 'const') untyped.set(te.name, [...(untyped.get(te.name) ?? []), x]);
+        } else if (!bound.has(te.name)) bound.set(te.name, t);
+        else if (!identical(bound.get(te.name), t)) {
+          throw this.error(`${c.name} の型引数 ${te.name} は ${typeString(bound.get(te.name))} に決まりましたが、${exprString(x.node)} の型は ${typeString(t)} です（同じ型の値を渡します）`, x.node,
+            `in call to ${c.name}, type ${typeString(t)} of ${exprString(x.node)} does not match inferred type ${typeString(bound.get(te.name))} for ${te.name}`);
+        }
+        return;
+      }
+      const u = under(t);
+      if (te.kind === u?.kind && (te.kind === 'slice' || te.kind === 'array' || te.kind === 'pointer')) unify(te.elem, x, u.elem);
+    };
+    xs.forEach((x, i) => d.params.length && unify(d.params[Math.min(i, d.params.length - 1)].typeExpr, x, x.type));
+    // 型の決まっていない定数だけで決まる型パラメータ：数どうしなら大きい方の種類（int < rune < float64）の既定の型
+    const rank = [U.int, U.rune, U.float];
+    for (const [name, cs] of untyped) {
+      if (bound.has(name)) continue;
+      const odd = cs.find(x => x.type !== cs[0].type && !(rank.includes(x.type) && rank.includes(cs[0].type)));
+      if (odd) {
+        throw this.error(`${c.name} の型引数 ${name} が決まりません（${typeString(cs[0].type)} と ${typeString(odd.type)} の、種類の違う定数を渡しています）`, odd.node,
+          `in call to ${c.name}, mismatched types ${typeString(cs[0].type)} and ${typeString(odd.type)} (cannot infer ${name})`);
+      }
+      bound.set(name, defaultType(cs.reduce((a, x) => (rank.indexOf(x.type) > rank.indexOf(a) ? x.type : a), cs[0].type)));
+    }
+    const missing = tps.find(tp => !bound.has(tp.name));
+    if (missing) {
+      throw this.error(`${c.name} の型引数 ${missing.name} が、引数から決まりません（${c.name}[int](…) のように型引数を書きます）`, n,
+        `in call to ${c.name}, cannot infer ${missing.name} (declared at ./main.go:${missing.loc.line}:${missing.loc.column})`);
+    }
+    const targs = tps.map(tp => bound.get(tp.name));
+    tps.forEach((tp, i) => {
+      const t = targs[i];
+      const set = tp.constraint.typeSet;
+      if (set && !(under(t)?.kind === 'basic' && ['int', 'float', 'string'].includes(under(t).cls))) {
+        throw this.error(`${typeString(t)} は ${typeString(tp.constraint)} の条件（大小を比べられる型：整数・浮動小数点数・文字列）を満たしません`, n,
+          `${typeString(t)} does not satisfy ${typeString(tp.constraint)} (${typeString(t)} missing in ${set})`);
+      }
+    });
+    const inst = this.instantiate(d, targs);
+    c.ref = { kind: 'func', name: c.name, type: inst.sig.type, decl: inst };
+    c.gtype = inst.sig.type;
+    n.callKind = 'func';
+    this.args(n, inst.sig.type, env, c.name, xs);
+    return this.callResult(inst.sig.type);
+  }
+
+  /** 総称関数 d を型引数 targs で写す（同じ型引数なら前の写しを使う）。本体はその型で検査する。名前は Max[int] */
+  instantiate(d, targs) {
+    const old = d.instances.find(i => i.targs.every((t, k) => identical(t, targs[k])));
+    if (old) return old;
+    const inst = cloneNode(d.pristine);
+    inst.targs = targs;
+    inst.displayName = `${d.id.name}[${targs.map(t => typeString(t)).join(', ')}]`;
+    inst.qualifiedName = d.qualifiedName;
+    d.instances.push(inst);
+    const tenv = new Env(this.pkg);
+    d.tparams.forEach((tp, k) => tenv.names.set(tp.name, { kind: 'type', name: tp.name, type: targs[k] }));
+    inst.sig = this.signature(inst.params, inst.results, tenv);
+    const prevFn = this.fnNode;
+    this.fnNode = null;
+    try { this.funcBody(inst, inst.sig, tenv); } finally { this.fnNode = prevFn; }
+    return inst;
+  }
+
+  /** 引数を検査する（数・型・可変長・f(g()) の形）。xs：先に検査した引数（総称関数の推論） */
+  args(n, ft, env, name, pre = null) {
     const args = n.arguments;
     const ps = ft.params;
     const fixed = ft.variadic ? ps.length - 1 : ps.length;
     // f(g())：複数の値を返す呼び出しをそのまま渡す
-    let xs = null;
-    if (args.length === 1 && args[0].type === 'CallExpression') {
+    let xs = pre;
+    if (!pre && args.length === 1 && args[0].type === 'CallExpression') {
       const x = this.expr(args[0], env);
       if (x.type?.kind === 'tuple') {
         const types = x.type.types;
@@ -2103,6 +2202,16 @@ function runtimeValue(v, t) {
  * AST を検査して型を付ける
  * @throws {GoCompileError|GoUnsupportedError}
  */
+/** 構文木の写し（総称関数の本体を型引数ごとに写す）。同じノードを 2 か所から指すとき（values と declarations）は、写しでも同じノード */
+function cloneNode(n, memo = new Map()) {
+  if (!n || typeof n !== 'object' || (Object.getPrototypeOf(n) !== Object.prototype && !Array.isArray(n))) return n;
+  if (memo.has(n)) return memo.get(n);
+  const out = Array.isArray(n) ? [] : {};
+  memo.set(n, out);
+  for (const k of Object.keys(n)) out[k] = cloneNode(n[k], memo);
+  return out;
+}
+
 export function check(ast) {
   new Checker(ast).run();
   return ast;

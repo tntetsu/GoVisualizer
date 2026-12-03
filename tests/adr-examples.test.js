@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GoDebugger, runGo } from '../src/engine/go-debugger.js';
-import { goValueModel as vm } from '../src/lang/go.js';
+import { goValueModel as vm, createGoProfile } from '../src/lang/go.js';
 import { messageToEnglish } from '../src/engine/messages-en.js';
 
 const prog = (body, { imports = ['fmt'], pre = '' } = {}) =>
@@ -133,4 +133,40 @@ test('ADR-006 例 6：[][]int の各行もスライス（元の配列のマス�
   const rows = vm.slice(v.grid).target;
   assert.deepEqual(rows.map(r => range(vm.slice(r))), [[0, 2, 2], [0, 1, 1]]);
   assert.deepEqual([...vm.slice(rows[1]).target], [3]);
+});
+
+// ── ADR-007：ジェネリクス（呼び出しの名前に型引数・変数は実際の型） ──
+
+const MAX = '\nfunc Max[T cmp.Ordered](a, b T) T {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n';
+
+const { varType } = createGoProfile({});
+
+/** Max の中に入った最初の時点の、コールスタックの名前と変数の型 */
+function firstMaxFrames(body) {
+  const dbg = new GoDebugger(prog(body, { imports: ['cmp', 'fmt'], pre: MAX }));
+  const out = [];
+  let id = null;
+  for (const ev of dbg.trace) {
+    const top = ev.callStack.at(-1);
+    if (ev.callStack.length !== 2 || top.callId === id || !('b' in (ev.frameEnvs.at(-1) ?? {}))) continue;
+    id = top.callId;
+    out.push({ name: top.name, a: varType('a', top), b: varType('b', top) });
+  }
+  return out;
+}
+
+test('ADR-007 例 1・2：Max(3, 5) はコールスタックで Max[int]、変数は int a・int b。Max("a", "b") は Max[string]', () => {
+  const fs = firstMaxFrames('\tx := Max(3, 5)\n\ty := Max("a", "b")\n\tz := Max[float64](2.5, 1)\n\tfmt.Println(x, y, z)');
+  assert.deepEqual(fs, [
+    { name: 'Max[int]', a: 'int', b: 'int' },
+    { name: 'Max[string]', a: 'string', b: 'string' },
+    { name: 'Max[float64]', a: 'float64', b: 'float64' },
+  ]);
+  assert.equal(stdout(prog('\tfmt.Println(Max(3, 5), Max("a", "b"))', { imports: ['cmp', 'fmt'], pre: MAX })), '5 b\n');
+});
+
+test('ADR-007 例 4：Max([]int{1}, []int{2}) は、[]int が cmp.Ordered を満たさないコンパイルエラー', () => {
+  const e = error(prog('\t_ = Max([]int{1}, []int{2})', { imports: ['cmp'], pre: MAX }));
+  assert.match(e.go, /^\[\]int does not satisfy cmp\.Ordered \(\[\]int missing in ~int \| /);
+  assert.match(e.message, /\[\]int は cmp\.Ordered の条件（大小を比べられる型/);
 });

@@ -100,7 +100,9 @@ export function floatRepr(x) {
 }
 
 /** Delve の関数の名前 → GoDebugger のフレームの名前（main.main → main、main.(*P).M → (*P).M、main.main.func1 → main.func1） */
-export const frameName = (fn) => fn.replace(/^main\./, '');
+/** Delve の関数の名前 → エンジンの名前。総称関数の型引数（Delve は形の名前 Max[go.shape.int]、エンジンは Max[int]）は、両方で外して比べる（ADR-007） */
+export const frameName = (fn) => withoutTypeArgs(fn.replace(/^main\./, ''));
+export const withoutTypeArgs = (name) => { let s = name; for (let t = ''; t !== s;) { t = s; s = s.replace(/\[[^[\]]*\]/g, ''); } return s; };
 
 /** Delve を JSON-RPC で動かす */
 async function withDelve(dir, fn) {
