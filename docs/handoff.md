@@ -19,10 +19,10 @@
   メソッド `func (s *Stack[T]) Push` を実体ごとに写す（`instantiateMethod`。本体は `pendingBodies` で最後に検査。名前は `(*Stack[string]).Push`）。`%T` は `main.Pair[main.P,int]`。推論は `Pair[K, V]` の型引数も合わせる。例は tests/cases/92・compile-errors/212〜221・ADR-007 例 3。
   残したこと：使われない総称型のメソッドの本体は検査しない（総称関数の genericBody に当たるもの）・`List[int](x)` の変換・型パラメータの数がレシーバと宣言で違う誤り・パッケージの総称型
 
-- **6 回目の起動は、最初の回（0032、P4-001）で人に返った**（12-03 12:35）：人のセッションが足したわざと壊す確認の壊し方が、マニュアルの `18種類のサンプルコード` を固定で持ち、
-  サンプルを足すと Cpp-HAR-031 のテストが落ちた。ループは原因と直し方を inbox に書いて正しく止まった。壊し方を数・todo に依らない形に直した（HAR-011。inbox は済み。P4-001 の試した回数は 0 のまま）
-- 6 回目の起動のやり直し（0033〜0048）の各回の中身は [handoff-history.md](handoff-history.md) の 2026-12-03 の節（P4-015・016 の回は各回のコミット）
-- 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
+- **6 回目の起動は、最初の回（0032、P4-001）で人に返った**（12-03 12:35）：わざと壊す確認の壊し方がサンプルの数を固定で持っていた。数・todo に依らない形に直した（HAR-011。inbox は済み）
+- **P5-005（cmp・slices）は済み**：packages.js の `gen(…)` が総称関数の形（'T'・'S'）・制約・型を持ち、check.js の `pkgGenericCall` が引数から型を決める（値として使うと without instantiation）。builtins.js の `SortFunc` は gosort.js の pdqsort（呼ぶ順も本物どおり）。
+  例は tests/cases/93・compile-errors/222〜229。残したこと：`slices.Sort` の -0／NaN の並び・総称関数の本体の中での slices の呼び出し（型パラメータのスライス）・`strings.Compare`
+- 6 回目の起動のやり直し（0033〜0048）の中身・前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
 - **ループの起動**（記録は `docs/loops/runs/`、各回の中身・残したことは各回のコミットと [handoff-history.md](handoff-history.md)）

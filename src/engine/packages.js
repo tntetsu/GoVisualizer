@@ -101,9 +101,28 @@ export const CMP_ORDERED = named('cmp.Ordered', Object.assign(ifaceOf([]), {
     .map(n => ({ tilde: true, type: T[n] })),
 }));
 
+/**
+ * 総称関数（cmp・slices。ADR-007）：generic は型パラメータの形（'T'：引数の型そのもの・'S'：最初の引数のスライスの型 S と要素の型 E）、
+ * constraint は E（T）の制約（ordered・comparable・any）、sig は決まった型から呼び出しの型を作る（検査の pkgGenericCall）。
+ * at は本物の宣言の場所（cannot infer の文面に出る。S の列は 'func 名前[' の次、E はその 8 文字あと）
+ */
+const gen = (generic, constraint, sig, at = null) => ({ generic, constraint, sig, at });
 export const PACKAGES = {
   cmp: {
     Ordered: { isType: true, type: CMP_ORDERED },
+    Compare: gen('T', 'ordered', (t) => f([t, t], [T.int])),
+    Less: gen('T', 'ordered', (t) => f([t, t], [T.bool])),
+  },
+  slices: {
+    Sort: gen('S', 'ordered', (s) => f([s], []), 'sort.go:16'),
+    SortFunc: gen('S', 'any', (s, e) => f([s, f([e, e], [T.int])], []), 'sort.go:30'),
+    Contains: gen('S', 'comparable', (s, e) => f([s, e], [T.bool]), 'slices.go:117'),
+    Index: gen('S', 'comparable', (s, e) => f([s, e], [T.int]), 'slices.go:96'),
+    Max: gen('S', 'ordered', (s, e) => f([s], [e]), 'sort.go:95'),
+    Min: gen('S', 'ordered', (s, e) => f([s], [e]), 'sort.go:65'),
+    Reverse: gen('S', 'any', (s) => f([s], []), 'slices.go:483'),
+    Equal: gen('S', 'comparable', (s) => f([s, s], [T.bool]), 'slices.go:20'),
+    BinarySearch: gen('S', 'ordered', (s, e) => f([s, e], [T.int, T.bool]), 'sort.go:126'),
   },
   fmt: {
     Println: { type: f([anys], [T.int, ERROR], true) },

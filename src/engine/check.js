@@ -18,7 +18,7 @@ import {
 import { norm, encodeString } from './values.js';
 import { Rat, isRat } from './rat.js';
 import { GoCompileError, GoUnsupportedError, unsupportedSplit } from './errors.js';
-import { PACKAGES } from './packages.js';
+import { PACKAGES, CMP_ORDERED } from './packages.js';
 
 // ── スコープ ───────────────────────────────────────────────────────────────────
 
@@ -1552,6 +1552,10 @@ class Checker {
           if (m.kind === 'float') return { mode: 'const', type: U.float, val: Rat.parse(m.value) };
           return { mode: 'const', type: U.int, val: m.value };
         }
+        if (m.generic) {
+          if (!opts.callee) throw this.error(`総称関数 ${e.name}.${name} は、型引数が決まらないので値としては使えません（呼び出して使います）`, n, `cannot use generic function ${e.name}.${name} without instantiation`);
+          return { mode: 'value', type: null, pkgFunc: n.pkgMember, pkgGeneric: m, pkgName: `${e.name}.${name}` };
+        }
         if (!opts.callee) n.pkgFuncValue = n.pkgMember;   // 呼ばずに使う（sc.Split(bufio.ScanWords)）
         return { mode: 'value', type: m.type, pkgFunc: n.pkgMember };
       }
@@ -1828,6 +1832,7 @@ class Checker {
     else f = this.expr(c, env, { callee: true });
     if (f.mode === 'type') return this.conversion(n, f.type, env);
     if (f.mode === 'builtin') return this.builtinCall(n, c.name, env, opts);
+    if (f.pkgGeneric) return this.pkgGenericCall(n, f, env);
     if (f.mode === 'nil') throw this.error('nil は呼び出せません', n, 'invalid operation: cannot call non-function nil');
     if (!isFunc(f.type)) throw this.error(`${exprString(c)} は関数ではないので呼び出せません`, n, `invalid operation: cannot call ${exprString(c)} (${this.desc(f)}): ${typeString(f.type)} is not a function`);
     const ft = under(f.type);
@@ -1907,6 +1912,55 @@ class Checker {
     n.callKind = 'func';
     this.args(n, inst.sig.type, env, name, xs);
     return this.callResult(inst.sig.type);
+  }
+
+  /** パッケージの総称関数の呼び出し slices.Sort(xs)・cmp.Compare(a, b)：引数から型引数を決め、決まった型の関数として検査する */
+  pkgGenericCall(n, f, env) {
+    const m = f.pkgGeneric, name = f.pkgName;
+    const xs = n.arguments.map(a => { const x = this.expr(a, env); this.single(x, a); return x; });
+    let ft;
+    if (m.generic === 'T') {
+      // 型のある引数の型。なければ定数の既定の型（int < rune < float64 の大きい方）
+      const typed = xs.find(x => x.type && !isUntyped(x.type));
+      let t = typed?.type;
+      if (!t && xs.length) {
+        const rank = [U.int, U.rune, U.float];
+        const odd = xs.find(x => x.type !== xs[0].type && !(rank.includes(x.type) && rank.includes(xs[0].type)));
+        if (odd) {
+          throw this.error(`${name} の 2 つの引数は同じ型にします（${typeString(xs[0].type)} と ${typeString(odd.type)} は比べられません）`, odd.node,
+            `in call to ${name}, mismatched types ${typeString(xs[0].type)} and ${typeString(odd.type)} (cannot infer T)`);
+        }
+        t = defaultType(xs.reduce((a, x) => (rank.indexOf(x.type) > rank.indexOf(a) ? x.type : a), xs[0].type));
+      }
+      if (t) this.satisfyPkg(t, m.constraint, n);
+      ft = m.sig(t ?? ANY);
+    } else {
+      // S は最初の（nil でない）スライスの引数の型、E はその要素の型
+      const sx = xs.find(x => x.mode !== 'nil' && x.type && isSlice(x.type));
+      if (!sx) {
+        const x0 = xs[0];
+        if (!x0) throw this.error(`${name} の引数が足りません`, n, `not enough arguments in call to ${name}`);
+        // nil なら S が、スライスでない値なら（S はその型に決まり）E が決まらない
+        const [file, line] = m.at.split(':');
+        const col = `func ${name.split('.')[1]}[`.length + 1;
+        const [tp, at] = x0.mode === 'nil' ? ['S', col] : ['E', col + 8];
+        throw this.error(`${name} の最初の引数にはスライスを渡します（${x0.mode === 'nil' ? 'nil では要素の型が決まりません' : `${exprString(x0.node)} はスライスではありません`}）`, n,
+          `in call to ${name}, cannot infer ${tp} (declared at $GOROOT/src/slices/${file}:${line}:${at})`);
+      }
+      const e = under(sx.type).elem;
+      this.satisfyPkg(e, m.constraint, n);
+      ft = m.sig(sx.type, e);
+    }
+    n.callKind = 'pkg';
+    n.pkgFunc = f.pkgFunc;
+    n.callee.gtype = ft;
+    this.args(n, ft, env, name, xs);
+    return this.callResult(ft);
+  }
+
+  satisfyPkg(t, constraint, n) {
+    if (constraint === 'ordered') this.satisfy(t, { name: 'E', constraint: CMP_ORDERED }, null, n, true);
+    else if (constraint === 'comparable') this.satisfy(t, { name: 'E', constraint: COMPARABLE }, null, n, true);
   }
 
   /** 型引数 t が型パラメータ tp の制約を満たすか（型の和・comparable・メソッド。満たさなければ本物と同じ文面のエラー） */

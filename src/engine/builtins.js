@@ -1039,6 +1039,55 @@ export function callPackage(name, args, ctx) {
     }
     case 'os.Exit': throw new ExitSignal(Number(args[0]));
 
+    // ── cmp・slices（総称関数。値の型は検査が決めている） ──
+    case 'cmp.Compare': return cmpCompare(args[0], args[1]);
+    case 'cmp.Less': return cmpCompare(args[0], args[1]) < 0;
+    case 'slices.Sort': {
+      const s = args[0];
+      if (!s || s.len < 2) return undefined;
+      const part = s.array.slice(s.offset, s.offset + s.len).sort(cmpCompare);
+      noteHeapWrite();
+      part.forEach((v, i) => { s.array[s.offset + i] = v; });
+      return undefined;
+    }
+    case 'slices.SortFunc': {
+      // 本物の pdqsortCmpFunc（sort.Slice と同じ並べ方で、比べる関数を呼ぶ順も同じ）
+      const s = args[0], f = args[1];
+      const n = s ? s.len : 0;
+      const at = (i) => s.array[s.offset + i];
+      pdqsort({ less: (i, j) => Number(ctx.callFunc(f, [at(i), at(j)])) < 0, swap: (i, j) => swapElems(s, i, j) }, 0, n, bitsLen(n));
+      return undefined;
+    }
+    case 'slices.Contains': return slicesIndex(args[0], args[1]) >= 0;
+    case 'slices.Index': return slicesIndex(args[0], args[1]);
+    case 'slices.Max': case 'slices.Min': {
+      const xs = sliceElems(args[0]);
+      if (!xs.length) throw stringPanic(`${name} に空のスライスを渡しました（最大・最小がありません）`, `${name}: empty list`, ctx);
+      const sign = name === 'slices.Max' ? 1 : -1;
+      // 本物と同じく、NaN があれば NaN
+      return xs.reduce((m, x) => (Number.isNaN(m) ? m : Number.isNaN(x) || sign * cmpCompare(x, m) > 0 ? x : m));
+    }
+    case 'slices.Reverse': {
+      const s = args[0];
+      for (let i = 0, j = (s ? s.len : 0) - 1; i < j; i++, j--) swapElems(s, i, j);
+      return undefined;
+    }
+    case 'slices.Equal': {
+      const a = sliceElems(args[0]), b = sliceElems(args[1]);
+      return a.length === b.length && a.every((x, i) => valuesEqual(x, b[i]));
+    }
+    case 'slices.BinarySearch': {
+      // 本物と同じく、target 以上の最初の位置と、そこが target と等しいか
+      const xs = sliceElems(args[0]), t = args[1];
+      let lo = 0, hi = xs.length;
+      while (lo < hi) {
+        const h = (lo + hi) >>> 1;
+        if (cmpCompare(xs[h], t) < 0) lo = h + 1;
+        else hi = h;
+      }
+      return tuple([lo, lo < xs.length && cmpCompare(xs[lo], t) === 0]);
+    }
+
     // ── sort ──
     case 'sort.Ints': case 'sort.Strings': case 'sort.Float64s': {
       const s = args[0];
@@ -1125,6 +1174,19 @@ function ifaceData(iv, ctx) {
 function indexPanic(s, i, ctx) {
   const len = s?.len ?? 0;
   return ctx.panic('index', `添字 ${i} は範囲の外です（長さは ${len} なので、使える添字は 0〜${len - 1} です）`, `index out of range [${i}] with length ${len}`);
+}
+
+/** cmp.Compare（NaN はどの数よりも小さく、NaN どうしは等しい） */
+function cmpCompare(x, y) {
+  const xn = typeof x === 'number' && Number.isNaN(x), yn = typeof y === 'number' && Number.isNaN(y);
+  if (xn) return yn ? 0 : -1;
+  if (yn) return 1;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/** slices.Index：== で等しい最初の要素の位置（なければ -1） */
+function slicesIndex(s, v) {
+  return sliceElems(s).findIndex(x => valuesEqual(x, v));
 }
 
 /** reflect の種類の名前（reflect.Kind の String()） */
