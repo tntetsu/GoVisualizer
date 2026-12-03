@@ -399,3 +399,14 @@ test('デッドロック：本物と同じ文面（fatal error: all goroutines a
   assert.equal(p.go, 'fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n\ngoroutine 2 [chan send]:\nmain.main.func1()');
 });
 
+test('スケジューラー：Gosched は全体の列へ。後から自分の列に入ったゴルーチンが先に動く（本物の goschedImpl → globrunqput）', () => {
+  const order = [];
+  const s = new Scheduler({});
+  function* named(n) { order.push(n); }
+  // X は Y・Z を作る。Z が次に動く席、Y は自分の列へ押し出される。Gosched した main は全体の列なので、Y の後
+  function* x() { order.push('X'); s.spawn(named('Y'), { name: 'Y', kind: 'goroutine' }); s.spawn(named('Z'), { name: 'Z', kind: 'goroutine' }); }
+  function* main() { s.spawn(x(), { name: 'X', kind: 'goroutine' }); yield GOSCHED; order.push('main'); }
+  s.run(main(), { name: 'main', kind: 'main' }, () => new Error('deadlock'));
+  assert.deepEqual(order, ['X', 'Z', 'Y', 'main']);
+});
+

@@ -2,6 +2,19 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-04（9 回目の起動の回：P7-001〜P7-003。0065 で人に返った後、引継ぎを 80 行に収めるために移した）
+
+- P7-001（チャネルの型と値）は済み：types.js の `chanOf`（向き `both`・`send`・`recv`、`chan (<-chan int)` の書き方）、parse.js の `ChannelType`（`chan<- chan int` の読み直し）・`SendStatement`・`<-x`、
+  check.js の代入の規則（向きのないチャネル → 向きのある型）・`make(chan T[, n])`・`len`・`cap`・`<` の誤り、送受信は向きと型を調べてから「まだ対応していません」（P7-002 で外す）。
+  値は `values.js` の `makeChan`、`makechan: size out of range`。Delve の比べ方は `chan 入っている数/容量`。例は tests/cases/97・98、compile-errors/231〜242。確認は通った。コミット済み・push はまだ
+- P7-002（送受信）は済み：interpreter.js の `chanSend`・`chanRecv`・`park`（待ちの列はチャネルの列挙しない `recvq`・`sendq`。待っている相手に直接渡して `sched.ready`、満杯のバッファから受けたら送り手の値を後ろへ）、
+  `SendStatement`・`<-ch`・`v, ok := <-ch`（check.js の `commaOk`）・式だけの文の `<-ch`。例は tests/cases/99〜103（生産者と消費者・バッファ・デッドロック 3 つ。本物と順まで同じ）。ADR-001 例 4 は select に替えた。
+  残したこと：閉じたチャネルの受信（ゼロ値・false）は P7-003 で。デッドロックの行番号は最後のイベントの行（103 は本物の main の 11 行目でなく 8 行目）。ゴルーチンの番号は本物（7〜）でなく作った順（2〜）。次は P7-003。
+  確認はすべて通った（coverage 行 99.3%・test:dom 31 本すべて同じ・mutation 83 通り）。コミット済み・push はまだ
+- **P7-003 は人に返した**（inbox.md の 12-04）：題の「mutation-check.mjs に壊し方を足す」は hook が守るファイルで、ループには変えられない。エンジンの側は済み・**コミットせず作業ツリーに残した**：
+  check.js の `close`・チャネルの `range`、interpreter.js の `chanClose`（積んだ後ろから起こす＝本物の closechan）・閉じたチャネルの受信（ゼロ値・false）・送信と 2 回の close と nil の close のパニック。
+  例は tests/cases/104〜108・compile-errors/243〜247。108 が Gosched の壊し方を見つける（手で確かめた）。確認は通った（npm test 632・coverage 行 99.3%・test:dom 31 本同じ・mutation 83 通り）。足す定義は inbox に書いた。残したこと：`for range ch`（変数なし）は構文エラーになる（パーサーが `for range x` を読めない。チャネルに限らない）
+
 ## 2026-12-03（8 回目の起動の回：P5-001〜P5-006。起動が終わり、引継ぎを 80 行に収めるために移した）
 
 - **8 回目の起動の P5-001（総称関数の骨組み）は済み**：検査が呼び出しごとに型引数を決め（推論・一部だけ書く形も）、本体を型引数ごとに写して検査する（`instantiate`。名前は `Max[int]`、変数は実際の型）。

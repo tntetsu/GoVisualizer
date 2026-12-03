@@ -133,8 +133,8 @@ export function createRuntime(recorder, ast, { stdin = '' } = {}) {
  * @param {object} [raw] runtime.boundsError の中身 { x, y }
  */
 function runtimePanic(kind, ja, en, loc, raw = null) {
-  // nil の map への書き込み・make(chan T, 負の数) は、本物は runtime error: を付けない（plainError）
-  const text = kind === 'nil-map' || en.startsWith('makechan:') ? en : `runtime error: ${en}`;
+  // nil の map への書き込み・make(chan T, 負の数)・閉じたチャネルの誤りは、本物は runtime error: を付けない（plainError）
+  const text = kind === 'nil-map' || kind === 'chan' || en.startsWith('makechan:') ? en : `runtime error: ${en}`;
   const p = new GoPanic(kind, ja, loc, `panic: ${text}${kind === 'nil' ? '\n[signal SIGSEGV: segmentation violation]' : ''}`);
   p.value = raw
     ? box({ __type__: 'GoError', msg: text, raw: { x: raw.x, y: raw.y, signed: true, code: 0 } }, BOUNDS_ERROR)
@@ -292,7 +292,7 @@ function* _eval(node, env, rt, depth, callDepth) {
       // 送信 ch <- v：チャネル、値の順に評価してから送る（本物と同じ）
       const ch = yield val(node.channel);
       const v = conv(yield val(node.value), node.value.gtype, node.elemType);
-      yield chanSend(ch, v, rt);
+      yield chanSend(ch, v, rt, node.loc);
       return undefined;
     }
 
@@ -607,17 +607,48 @@ function* park(rt, reason, queue, item) {
  * 送信 ch <- v。待っている受け手がいれば値を直接渡し、受け手を次に動く席へ（自分は続ける）。
  * バッファに空きがあれば入れる。どちらもなければ、受け手が来るまで待つ。nil のチャネルにはずっと待つ
  */
-function* chanSend(ch, v, rt) {
+function* chanSend(ch, v, rt, loc) {
   if (ch === null) { yield park(rt, 'chan send (nil chan)'); return; }
+  if (ch.closed) throw closedPanic('send', loc);
   if (ch.recvq.length) { rt.sched.ready(ch.recvq.shift().g, { value: v, ok: true }); return; }
   if (ch.buf.length < ch.cap) { ch.buf.push(v); return; }
-  yield park(rt, 'chan send', ch.sendq, { value: v });
+  // 待っている間に閉じられたら、送り手の側でパニック
+  if ((yield park(rt, 'chan send', ch.sendq, { value: v }))?.closed) throw closedPanic('send', loc);
+}
+
+/** チャネルの要素の型 */
+const chanElem = (ch) => under(ch.__g.type).elem;
+
+/** 閉じたチャネルの誤り（本物は runtime error: を付けない plainError） */
+function closedPanic(what, loc) {
+  const [ja, en] = {
+    send: ['閉じたチャネルに送ろうとしました', 'send on closed channel'],
+    close: ['もう閉じたチャネルを、もう一度閉じようとしました', 'close of closed channel'],
+    nil: ['nil のチャネルを閉じようとしました', 'close of nil channel'],
+  }[what];
+  return runtimePanic('chan', ja, en, loc);
+}
+
+/**
+ * close(ch)。待っている受け手（ゼロ値と false を受け取る）と送り手（パニックする）を、全員動ける状態にする。
+ * 本物の closechan は、受け手・送り手の順に積んでから後ろから起こす（最後に積んだものが先に次に動く席へ入る）
+ */
+function chanClose(ch, rt, loc) {
+  if (ch === null) throw closedPanic('nil', loc);
+  if (ch.closed) throw closedPanic('close', loc);
+  ch.closed = true;
+  const zero = zeroValue(chanElem(ch));
+  const woken = [
+    ...ch.recvq.splice(0).map(r => [r.g, { value: copyValue(zero), ok: false }]),
+    ...ch.sendq.splice(0).map(s => [s.g, { closed: true }]),
+  ];
+  for (let i = woken.length - 1; i >= 0; i--) rt.sched.ready(woken[i][0], woken[i][1]);
 }
 
 /**
  * 受信 <-ch（{ value, ok } を返す）。待っている送り手がいれば、バッファのないチャネルなら直接受け取り、
  * バッファのあるチャネルなら先頭を受け取って送り手の値を後ろに入れる（どちらも送り手を次に動く席へ）。
- * バッファに値があれば取り出す。どれでもなければ、送り手が来るまで待つ（閉じたチャネルは close の項目 P7-003）
+ * バッファに値があれば取り出す。閉じていればゼロ値と false。どれでもなければ、送り手が来るまで待つ
  */
 function* chanRecv(ch, rt) {
   if (ch === null) { yield park(rt, 'chan receive (nil chan)'); return undefined; }
@@ -629,6 +660,7 @@ function* chanRecv(ch, rt) {
     return { value, ok: true };
   }
   if (ch.buf.length) return { value: ch.buf.shift(), ok: true };
+  if (ch.closed) return { value: zeroValue(chanElem(ch)), ok: false };
   return yield park(rt, 'chan receive', ch.recvq, {});
 }
 
@@ -1318,6 +1350,7 @@ function* builtin(p, env, rt, d, cd) {
       return ptrTo(cell, 0);
     }
     case 'delete': mapDelete(args[0], args[1]); return undefined;
+    case 'close': chanClose(args[0], rt, node.loc); return undefined;
     case 'copy': {
       const [dst, src] = args;
       if (dst === null) return 0;
@@ -1499,6 +1532,7 @@ function* rangeStmt(node, env, rt, d, cd) {
       };
       break;
     }
+    case 'chan': get = null; break;
     case 'map': {
       const m = coll;
       const keys = m ? m.items.map(it => it.k) : [];
@@ -1518,7 +1552,12 @@ function* rangeStmt(node, env, rt, d, cd) {
   const binding = { type: 'LoopBinding', loc: node.left?.loc ?? node.loc, end: node.left?.end ?? null, range: node.left?.range };
   const etypes = [node.key?.gtype, node.value?.gtype];
   for (let i = 0; ; i++) {
-    const it = get(i);
+    let it;
+    if (kind === 'chan') {
+      // 受け取るたびに待つことがある。閉じて空になったら終わる
+      const r = yield chanRecv(coll, rt);
+      it = r.ok ? [r.value, undefined] : null;
+    } else it = get(i);
     if (!it) break;
     const ienv = new GoScope(env, 'block');
     if (node.left) {

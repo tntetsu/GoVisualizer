@@ -41,7 +41,7 @@ function unexportedPkgField(t, name) {
   return s.kind === 'named' && s.name.includes('.') && !/^\p{Lu}/u.test(name);
 }
 
-const BUILTIN_NAMES = ['len', 'cap', 'append', 'make', 'new', 'delete', 'copy', 'panic', 'recover', 'print', 'println', 'min', 'max', 'clear'];
+const BUILTIN_NAMES = ['len', 'cap', 'append', 'make', 'new', 'delete', 'copy', 'panic', 'recover', 'print', 'println', 'min', 'max', 'clear', 'close'];
 
 /** comparable：== で比べられる型の集まり（型パラメータの制約にだけ書ける。ADR-007） */
 const COMPARABLE = named('comparable', Object.assign(ifaceOf([]), { comparable: true }));
@@ -798,7 +798,7 @@ class Checker {
         const call = s.call;
         const x = this.expr(call, env, { stmt: true });
         if (call.callKind === 'conversion') throw this.error('defer の後には関数の呼び出しを書きます（型の変換は書けません）', call, `defer requires function call, not conversion`);
-        if (call.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(call.callee.name)) {
+        if (call.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover', 'close'].includes(call.callee.name)) {
           throw this.error(`defer の後に ${call.callee.name} は書けません`, call, `defer discards result of ${exprString(call)}`);
         }
         return x;
@@ -808,7 +808,7 @@ class Checker {
         if (call.type !== 'CallExpression') throw this.error('go の後には関数の呼び出しを書きます', call, 'expression in go must be function call');
         const x = this.expr(call, env, { stmt: true });
         if (call.callKind === 'conversion') throw this.error('go の後には関数の呼び出しを書きます（型の変換は書けません）', call, `go requires function call, not conversion`);
-        if (call.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(call.callee.name)) {
+        if (call.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover', 'close'].includes(call.callee.name)) {
           throw this.error(`go の後に ${call.callee.name} は書けません`, call, `go discards result of ${exprString(call)}`);
         }
         return x;
@@ -865,7 +865,7 @@ class Checker {
     }
     const x = this.expr(e, env, { stmt: true });
     if (e.type === 'UnaryExpression' && e.operator === '<-') return;   // 受け取った値を捨てる <-ch
-    if (e.type === 'CallExpression' && e.callKind !== 'conversion' && !(e.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(e.callee.name))) return;
+    if (e.type === 'CallExpression' && e.callKind !== 'conversion' && !(e.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover', 'close'].includes(e.callee.name))) return;
     throw this.error(`${exprString(e)} の値を使っていません（式だけの文は書けません）`, e, `${exprString(e)} (${this.desc(x)}) is not used`);
   }
 
@@ -963,6 +963,13 @@ class Checker {
         case 'array': keyT = T.int; valT = u.elem; s.rangeKind = 'array'; break;
         case 'slice': keyT = T.int; valT = u.elem; s.rangeKind = 'slice'; break;
         case 'map': keyT = u.key; valT = u.elem; s.rangeKind = 'map'; break;
+        case 'chan': {
+          const what = `${exprString(s.right)} (${this.desc(x)})`;
+          if (u.dir === 'send') throw this.error(`${exprString(s.right)} は送るだけのチャネル（${typeString(t)}）なので、range で受け取れません`, s.right, `cannot range over ${what}: receive from send-only channel ${typeString(u)}`);
+          if (s.value) throw this.error('チャネルの range では、変数は 1 つだけ書けます', s.value, `range over ${what} permits only one iteration variable`);
+          keyT = u.elem; valT = null; s.rangeKind = 'chan';
+          break;
+        }
         case 'basic':
           if (u.cls === 'string') { keyT = T.int; valT = T.rune; s.rangeKind = 'string'; break; }
         // fallthrough
@@ -2398,6 +2405,14 @@ class Checker {
         if (!isNumeric(t) && !isString(t)) throw this.error(`${name} は数か文字列にだけ使えます`, n, `invalid argument: ${exprString(args[0])} cannot be ordered`);
         xs.forEach(x => { if (isUntyped(x.type)) this.convertUntyped(x, t, name); else if (!identical(x.type, t)) throw this.error(`${name} の引数の型がそろっていません`, x.node, `invalid argument: mismatched types ${typeString(t)} (previous argument) and ${typeString(x.type)} (type of ${exprString(x.node)})`); });
         return { mode: 'value', type: t };
+      }
+      case 'close': {
+        need(1);
+        const x = val(0);
+        const u = under(x.type);
+        if (u?.kind !== 'chan') throw this.error('close にはチャネルを渡します', args[0], `invalid operation: cannot close non-channel ${exprString(args[0])} (${this.desc(x)})`);
+        if (u.dir === 'recv') throw this.error(`${exprString(args[0])} は受け取るだけのチャネル（${typeString(x.type)}）なので、閉じられません`, args[0], `invalid operation: cannot close receive-only channel ${exprString(args[0])} (${this.desc(x)})`);
+        return { mode: 'novalue', type: null };
       }
       case 'clear': {
         need(1);

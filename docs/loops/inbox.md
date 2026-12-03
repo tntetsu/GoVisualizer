@@ -14,7 +14,7 @@
 
 <!-- ここから下に、新しいものを足す -->
 
-## 2026-12-04 項目 P7-003（状態: まだ）
+## 2026-12-04 項目 P7-003（状態: 済み）
 
 - 理由：ハーネスの仕組みを変える必要がある。項目の題が「scripts/mutation-check.mjs に Gosched を自分の列に入れる壊し方を足す」と言うが、
   このスクリプトはループの hook（loop-guard.py の GUARDED）が変更を止める。ループには済ませられない
@@ -27,6 +27,9 @@
 - 人に決めてほしいこと：`scripts/mutation-check.mjs` の 188〜190 行目の注釈「Gosched を全体の列でなく…チャネルの項目で足す」を、次の定義に置き換えてよいか：
   `{ name: 'エンジン：runtime.Gosched() のゴルーチンを全体の列でなく自分の列に入れる（ADR-009）', file: 'src/engine/trampoline.js', from: "        g.state = 'runnable';\n        this.global.push(g);", to: "        g.state = 'runnable';\n        this.local.push(g);", test: 'tests/oracle.test.js' }`。
   足したら `npm run mutation:check` を流し、作業ツリーの変更と合わせてコミットし、P7-003 を `[x]` にする
+- 片付けた（12-04、人とのセッション）：人のセッションの誤り（P7-003 の題に、ループが変えられない scripts/mutation-check.mjs の変更を書いた）。ループの案のとおり壊し方を足し、
+  見つけるのは本物との比較でなく単体のテスト（tests/engine.test.js の「Gosched は全体の列へ」）にした（同期で決まらない順は本物でも変わる。HAR-014）。108 は _anyorder にした。
+  ループの作業ツリーの変更と合わせてコミットし、P7-003 を済みにした。P7-003 の試した回数は上がっていない（0 のまま）
 
 ## 2026-12-03 項目 P4-001（状態: 済み）
 
