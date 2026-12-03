@@ -8,7 +8,7 @@
   <!--
     GoVisualizer の利用者向けマニュアル（日本語版）。英語版は manual.en.html。
     CppVisualizer の C 版のマニュアル（2026-12-03 時点。JavaVisualizer のものがもと）を写し、Go 版として書き換えたもの（Phase 4）。
-    class="todo" の段落は、Phase 4 でループが書く所（進捗ファイルの P4 の項目）。書いたら段落ごと置き換え、英語版も同じ節を書く。
+    Go 向けの節は Phase 4 でループが書いた（進捗ファイルの P4-011〜016）。節を直すときは、英語版も同じ節を直す。
     画面のスクリーンショットは manual/ja（英語版は manual/en）にあり、画面やサンプルを変えたら
     `node scripts/capture-manual-screenshots.mjs` で撮り直す。ビルド（scripts/build.mjs）が web/ にコピーし、画面の「?」が開く。
   -->
@@ -116,7 +116,6 @@
     .hl-line { background: #dbe9fb; border-left: 3px solid #1e66f5; }
     .hl-expr { background: #f5d9a8; }
     .hl-call { border-bottom: 2px dashed #b36bd6; }
-    .todo { margin: 1rem 0; padding: 0.6rem 1rem; border: 1px dashed #bf8700; background: #fff8c5; color: #6c4a00; }
     @media (max-width: 480px) {
       .view-grid { grid-template-columns: 1fr; }
       th { white-space: normal; }
@@ -511,10 +510,14 @@
           <tr><td>「最大ステップ数 50,000 を超えたため停止しました」と表示される</td><td>ループが終わらない、再帰が止まらない、などの可能性があります。止まった時点までステップ実行で様子をたどり、終了条件を確認してください。処理の量が多いだけの場合は、扱うデータを小さくしてください</td></tr>
           <tr><td>キーボードでステップ実行できない</td><td>コードの編集欄などの入力欄にカーソルがあると、キー入力はそちらに入ります。実行モードで画面のほかの場所を一度クリックしてから操作してください</td></tr>
           <tr><td>タブがグレーで選べない</td><td>そのコードでは使えないビューです（main のほかに関数を呼んでいないコードの「置換」など）</td></tr>
+          <tr><td>「変数 x を宣言しましたが、使っていません」と表示される</td><td>Go では、宣言したのに使っていない変数はコンパイルエラーです（本物の Go の <code>declared and not used: x</code>）。その変数を使うか、宣言を消してください。途中まで書いて試したいときは、仮に <code>_ = x</code> と書いておくと通ります</td></tr>
+          <tr><td>「import した "os" を使っていません」と表示される</td><td>使っていないパッケージの <code>import</code> もコンパイルエラーです（本物の Go の <code>"os" imported and not used</code>）。その行を <code>import</code> から消してください。エラーは最初の 1 つだけ表示されるので、直すと次のエラーが出ることがあります</td></tr>
+          <tr><td>「〜はまだ対応していません」と表示される</td><td>GoVisualizer でまだ使えない書き方やパッケージです（例：<code>time</code> を <code>import</code> すると「パッケージ "time" はまだ対応していません」）。本物の Go では動くコードでも、ここでは実行できません。使える範囲は<a href="#code">「2. コードを用意する」</a>の「自分でコードを書く」の表を見て、別の書き方に直してください</td></tr>
+          <tr><td>「ゴルーチン（go 文） はまだ対応していません」「チャネル はまだ対応していません」と表示される</td><td>ゴルーチン（<code>go f()</code>）・チャネル（<code>chan</code>）・<code>select</code> はまだ使えません。<code>go f()</code> を <code>f()</code> にして、順に呼ぶ形に直すと様子を見られます</td></tr>
+          <tr><td>読んだはずの値が <code>0</code> や <code>""</code> のまま</td><td>「入力」の欄が空か、読む値の数より書いた値が少ないと考えられます。実行の途中では入力できないので、値を「入力」の欄に書いてから「▶ 実行」を押し直してください。<code>fmt.Scan</code> の戻り値のエラーが <code>EOF</code> なら、入力が足りていません（<a href="#input">「入力を読むとき」</a>）</td></tr>
           <tr><td>画面が正しく表示されない</td><td>パソコンの最新のブラウザを使ってください。ページを再読み込みすると直ることがあります（スマートフォンでの利用は想定していません）</td></tr>
         </tbody>
       </table>
-      <p class="todo">（Phase 4 でループが書く：P4-016 Go に特有の困りごと（使っていない変数・<code>import</code> のエラー、「〜はまだ対応していません」、入力の欄が足りない、ゴルーチンはまだ使えない）を表に足す）</p>
     </section>
   </main>
 </body>

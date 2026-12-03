@@ -8,7 +8,7 @@
   <!--
     GoVisualizer user manual (English). The Japanese version is manual.html.
     Copied from the C manual of CppVisualizer (as of 2026-12-03) and rewritten for Go (Phase 4).
-    Paragraphs with class="todo" are written by the loop in Phase 4 (P4 items in docs/progress.md); keep both languages in step.
+    The Go-specific sections were written by the loop in Phase 4 (P4-011 to P4-016 in docs/progress.md); keep both languages in step.
     Screenshots are in manual/en (manual/ja for Japanese); retake them with `node scripts/capture-manual-screenshots.mjs`.
   -->
   <style>
@@ -115,7 +115,6 @@
     .hl-line { background: #dbe9fb; border-left: 3px solid #1e66f5; }
     .hl-expr { background: #f5d9a8; }
     .hl-call { border-bottom: 2px dashed #b36bd6; }
-    .todo { margin: 1rem 0; padding: 0.6rem 1rem; border: 1px dashed #bf8700; background: #fff8c5; color: #6c4a00; }
     @media (max-width: 480px) {
       .view-grid { grid-template-columns: 1fr; }
       th { white-space: normal; }
@@ -510,10 +509,14 @@
           <tr><td>“Execution stopped because it exceeded the maximum of 50,000 steps” appears</td><td>A loop may never end, or a recursion may never stop. Step through up to where it stopped and check the end condition. If the program simply does a lot of work, use smaller data</td></tr>
           <tr><td>Keyboard shortcuts do not work</td><td>If the cursor is in an input box such as the code editor, keys go there. In Run mode, click somewhere else on the screen first</td></tr>
           <tr><td>A tab is gray and cannot be chosen</td><td>That view cannot be used for this code (for example, “Subst” when no function other than main is called)</td></tr>
+          <tr><td><code>declared and not used: x</code> appears</td><td>In Go, a variable that is declared but never used is a compile error. Use the variable or remove the declaration. To try out code that is not finished yet, writing <code>_ = x</code> for now makes it pass</td></tr>
+          <tr><td><code>"os" imported and not used</code> appears</td><td>An <code>import</code> of a package that is not used is also a compile error. Remove that line from the <code>import</code>. Only the first error is shown, so fixing one may bring up the next</td></tr>
+          <tr><td>“… not supported yet” appears</td><td>The construct or package cannot be used in GoVisualizer yet (for example, importing <code>time</code> gives <code>package "time" not supported yet</code>). Code that runs in real Go may still not run here. See the table in “Writing your own code” under <a href="#code">“2. Preparing code”</a> and write it another way</td></tr>
+          <tr><td><code>goroutines (go statements) not supported yet</code> or <code>channels not supported yet</code> appears</td><td>Goroutines (<code>go f()</code>), channels (<code>chan</code>) and <code>select</code> cannot be used yet. Changing <code>go f()</code> to <code>f()</code> so that the calls run one after another lets you step through it</td></tr>
+          <tr><td>A value that should have been read stays <code>0</code> or <code>""</code></td><td>The “Input” box is probably empty, or has fewer values than the program reads. You cannot type input while the program runs, so write the values in the “Input” box and press “▶ Run” again. If the error returned by <code>fmt.Scan</code> is <code>EOF</code>, the input ran out (<a href="#input">“Reading input”</a>)</td></tr>
           <tr><td>The screen does not look right</td><td>Use an up-to-date desktop browser. Reloading the page may help (smartphones are not supported)</td></tr>
         </tbody>
       </table>
-      <p class="todo">(Written by the loop in Phase 4: P4-016 add Go-specific problems to the table: errors for unused variables and <code>import</code>s, “… is not supported yet”, too little input, goroutines are not supported yet.)</p>
     </section>
   </main>
 </body>
