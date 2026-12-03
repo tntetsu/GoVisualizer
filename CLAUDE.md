@@ -46,7 +46,7 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 
 - JSInterpreter・JSVisualizer・BhvVisualizer の **main には触らない**（**hook が強制する**）。マージは学期後（2027 年 2 月以降。台帳 XR-001）
 - 画面・共通コアに Go のために足すもの（スライスの見せ方・ゴルーチン）は、**作業ブランチ**に足す。足したら、JS 版・Python 版・Java 版・C/C++ 版の画面が変わらないことを確かめる（Phase 1 で `scripts/check-siblings.mjs` を写す）
-- **土台の参照はタグで固定する**。2026-12-02 時点の最新は、JSInterpreter の `multilang-core-2026.12.01`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.02`。CI はこのタグを参照する（`tests/harness.test.js` が CI の `env` との食い違いを調べる）
+- **土台の参照はタグで固定する**。2026-12-04 時点の最新は、JSInterpreter の `multilang-core-2026.12.01`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.04`。CI はこのタグを参照する（`tests/harness.test.js` が CI の `env` との食い違いを調べる）
 - 手元の開発は、兄弟ディレクトリの worktree を `file:` で参照する（`package.json`）
 
 ### ハーネス（[docs/harness/](docs/harness/README.md)）
