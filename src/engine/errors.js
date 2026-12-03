@@ -39,6 +39,10 @@ export class GoUnsupportedError extends GoSyntaxError {
 export const unsupportedSplit = (loc) => new GoUnsupportedError(
   'bufio.Scanner の Split に、bufio.ScanLines・ScanWords・ScanRunes・ScanBytes 以外の関数を渡すこと', loc, 'custom bufio.SplitFunc');
 
+/** bufio.NewScanner・NewReader に、os.Stdin・*strings.Reader 以外の io.Reader を渡した（評価器が使う） */
+export const unsupportedReader = (loc) => new GoUnsupportedError(
+  'bufio.NewScanner・NewReader に、os.Stdin・strings.NewReader 以外の io.Reader を渡すこと', loc, 'custom io.Reader');
+
 /** コンパイルエラー（型の検査で見つけたもの）。go は `./main.go:行:桁: 文面` と書く */
 export class GoCompileError extends Error {
   constructor(message, loc, go) {

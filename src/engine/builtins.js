@@ -4,7 +4,7 @@
  * 引数は評価器の値（values.js）。...any の引数はインターフェースの値（{ t, v }）のスライス。
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
-import { ExitSignal, unsupportedSplit } from './errors.js';
+import { ExitSignal, unsupportedSplit, unsupportedReader } from './errors.js';
 import {
   T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
 } from './types.js';
@@ -12,7 +12,7 @@ import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
   isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
 } from './values.js';
-import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR } from './packages.js';
+import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, STRINGS_READER } from './packages.js';
 import { growCap, roundupsize } from './sizes.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
@@ -296,7 +296,7 @@ const scannerState = new WeakMap();
  * Scanner の状態。buf・start・cap は本物の Scanner の中のバッファ（os.Stdin から読んでまだ渡していない文字。
  * buf は文字列、start は buf の中の読み終わった位置（文字）、cap はバッファの大きさ（バイト。最初の読み込みで 4096）、eof は入力の終わりを読んだか）
  */
-const newScannerState = (zero) => ({ zero, token: null, done: false, err: null, split: 'bufio.ScanLines', called: false, pending: '', buf: '', start: 0, cap: 0, eof: false });
+const newScannerState = (zero, src = null) => ({ zero, src, token: null, done: false, err: null, split: 'bufio.ScanLines', called: false, pending: '', buf: '', start: 0, cap: 0, eof: false });
 
 /** 1 文字（コードポイント）の UTF-8 のバイト数 */
 const utf8Width = (cp) => (cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4);
@@ -319,6 +319,93 @@ function readStdin(stdin, n) {
     if (bytes >= n) break;
   }
   return s.slice(start, stdin.pos);
+}
+
+/**
+ * strings.Reader から最大 n バイトを読む（Read と同じく i を進め、prevRune を -1 にする。readStdin と同じく、文字の途中では切らない。
+ * 1 文字も入らなければ 1 文字だけ読む）。終わりなら ''
+ */
+function readStringsReader(p, n) {
+  const f = ptrLoad(p).fields;
+  const len = f.s.length;
+  if (f.i >= len) return '';
+  let j = Math.min(f.i + n, len);
+  while (j > f.i && j < len && (f.s.charCodeAt(j) & 0xc0) === 0x80) j--;
+  if (j === f.i) { j++; while (j < len && (f.s.charCodeAt(j) & 0xc0) === 0x80) j++; }
+  const got = f.s.slice(f.i, j);
+  noteHeapWrite();
+  f.prevRune = -1;
+  f.i = j;
+  return decodeString(got);
+}
+
+/**
+ * bufio.NewScanner・NewReader に渡した io.Reader から、読む関数（n バイトまで読んで JS の文字列を返す。終わりなら ''）を作る。
+ * 読めるのは os.Stdin（*os.File）と *strings.Reader。nil は読むときにパニック（本物と同じ）。ほかの io.Reader はまだ対応していない
+ */
+function readerSource(iv, ctx) {
+  if (iv === null) return null;
+  const t = isPointer(iv.t) ? under(iv.t).elem : null;
+  if (t !== OS_FILE && t !== STRINGS_READER) throw unsupportedReader(ctx.loc);
+  if (iv.v === null) return null;
+  if (t === OS_FILE) return (n) => readStdin(ctx.rt.stdin, n);
+  return (n) => readStringsReader(iv.v, n);
+}
+
+/** 読む先から読む（読む先が nil なら、本物と同じく nil のポインタの参照でパニック） */
+function readSource(st, n, ctx) {
+  if (!st.src) throw ctx.panic('nil', '読む先（io.Reader）が nil です', 'invalid memory address or nil pointer dereference');
+  return st.src(n);
+}
+
+/** []byte の b に、Go の文字列 bytes を先頭から書く */
+function writeBytes(b, bytes) {
+  if (bytes.length) noteHeapWrite();
+  for (let k = 0; k < bytes.length; k++) b.array[b.offset + k] = bytes.charCodeAt(k);
+}
+
+/** strings.Reader のメソッド（本物の strings/reader.go と同じ動き） */
+function stringsReaderMethod(name, args, ctx) {
+  const f = ptrLoad(args[0]).fields;
+  const eof = () => strconvSentinel(ctx.rt, 'io.EOF');
+  const rest = f.s.length - f.i;
+  switch (name) {
+    case 'Len': return rest > 0 ? rest : 0;
+    case 'Size': return f.s.length;
+    case 'ReadByte':
+      noteHeapWrite();
+      f.prevRune = -1;
+      if (rest <= 0) return tuple([0, eof()]);
+      return tuple([f.s.charCodeAt(f.i++), null]);
+    case 'ReadRune': {
+      noteHeapWrite();
+      if (rest <= 0) { f.prevRune = -1; return tuple([0, 0, eof()]); }
+      f.prevRune = f.i;
+      const [r, w] = decodeRune(f.s, f.i);
+      f.i += w;
+      return tuple([r, w, null]);
+    }
+    default: {   // Read
+      const b = args[1];
+      if (rest <= 0) return tuple([0, eof()]);
+      const n = Math.min(b?.len ?? 0, rest);
+      writeBytes(b, f.s.slice(f.i, f.i + n));
+      noteHeapWrite();
+      f.prevRune = -1;
+      f.i += n;
+      return tuple([n, null]);
+    }
+  }
+}
+
+/** os.File.Read（os.Stdin から len(b) バイトまで読む。入力の終わりなら 0 と io.EOF） */
+function fileRead(b, ctx) {
+  const n = b?.len ?? 0;
+  if (n === 0) return tuple([0, null]);
+  const got = encodeString(readStdin(ctx.rt.stdin, n)).slice(0, n);
+  if (got === '') return tuple([0, strconvSentinel(ctx.rt, 'io.EOF')]);
+  writeBytes(b, got);
+  return tuple([got.length, null]);
 }
 
 const scannerOf = (p) => {
@@ -403,7 +490,7 @@ function scannerScan(p, ctx) {
       }
       st.cap = st.cap === 0 ? 4096 : Math.min(st.cap * 2, 64 * 1024);
     }
-    const got = readStdin(ctx.rt.stdin, st.cap - endB);
+    const got = readSource(st, st.cap - endB, ctx);
     if (got === '') st.eof = true;
     else st.buf += got;
   }
@@ -547,7 +634,7 @@ function readerReadString(p, delim, ctx) {
     }
     let room = 4096 - enc.length;
     if (room <= 0) { out += enc; st.buf = ''; room = 4096; }
-    const got = readStdin(ctx.rt.stdin, room);
+    const got = readSource(st, room, ctx);
     if (got === '') { out += encodeString(st.buf); st.buf = ''; return tuple([out, strconvSentinel(ctx.rt, 'io.EOF')]); }
     st.buf += got;
   }
@@ -682,14 +769,20 @@ export function callPackage(name, args, ctx) {
     // ── bufio ──
     case 'bufio.NewScanner': {
       const sc = makeStruct(BUFIO_SCANNER);
-      scannerState.set(sc, newScannerState(false));
+      scannerState.set(sc, newScannerState(false, readerSource(args[0], ctx)));
       return ptrTo(sc);
     }
     case 'bufio.NewReader': {
       const r = makeStruct(BUFIO_READER);
-      scannerState.set(r, { zero: false, buf: '' });
+      scannerState.set(r, { zero: false, buf: '', src: readerSource(args[0], ctx) });
       return ptrTo(r);
     }
+    case 'strings.NewReader': {
+      return ptrTo(makeStruct(STRINGS_READER, { s: args[0], i: 0, prevRune: -1 }));
+    }
+    case 'strings.Reader.Len': case 'strings.Reader.Size': case 'strings.Reader.Read': case 'strings.Reader.ReadByte': case 'strings.Reader.ReadRune':
+      return stringsReaderMethod(name.slice('strings.Reader.'.length), args, ctx);
+    case 'os.File.Read': return fileRead(args[1], ctx);
     case 'bufio.ScanLines': case 'bufio.ScanWords': case 'bufio.ScanRunes': case 'bufio.ScanBytes': return callSplit(name, args[0], args[1]);
     case 'bufio.Scanner.Scan': return scannerScan(args[0], ctx);
     case 'bufio.Scanner.Text': return scannerOf(args[0]).token ?? '';

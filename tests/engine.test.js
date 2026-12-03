@@ -21,7 +21,7 @@ const runFail = (src) => { try { runGo(src); } catch (e) { return e; } assert.fa
 
 test('まだ対応しない形は「まだ対応していません」と説明する（本物はコンパイルできる）', () => {
   assert.match(fail(main('\tx := 1\n\tp := new(x)\n\t_ = p')).message, /new\(式\).*まだ対応していません/);   // Go 1.26 から
-  assert.match(fail(main('\tvar r strings.Reader\n\t_ = r', '', 'import "strings"')).message, /型 strings\.Reader はまだ対応していません/);
+  assert.match(fail(main('\tvar r strings.Replacer\n\t_ = r', '', 'import "strings"')).message, /型 strings\.Replacer はまだ対応していません/);
   assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /パッケージ "time" はまだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
@@ -36,6 +36,13 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   const e = fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := my\n\tsc.Split(f)', split, bufio)) ?? runFail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := my\n\tsc.Split(f)', split, bufio));
   assert.match(e.message, /以外の関数を渡すこと はまだ対応していません/);
   assert.equal(e.go, 'custom bufio.SplitFunc not supported yet');
+  // NewScanner・NewReader が読めるのは os.Stdin と *strings.Reader だけ（自分で書いた io.Reader は実行のときに断る）
+  const myReader = 'type R struct{}\n\nfunc (R) Read(p []byte) (int, error) { return 0, nil }\n';
+  for (const call of ['bufio.NewScanner(R{})', 'bufio.NewReader(&R{})']) {
+    const re = runFail(main(`\tr := ${call}\n\t_ = r`, myReader, 'import "bufio"'));
+    assert.match(re.message, /os\.Stdin・strings\.NewReader 以外の io\.Reader を渡すこと はまだ対応していません/);
+    assert.equal(re.go, 'custom io.Reader not supported yet');
+  }
   assert.match(fail('package foo\n\nfunc main() {\n}\n').message, /パッケージの名前は main にします/);
   assert.match(fail(main('\ts := "\\q"\n\t_ = s')).message, /文字列の中の \\ の後の文字が正しくありません/);
   // main がない（本物はリンクのエラーで、./main.go:行:桁 の形でないので、比べるテストに入れられない）

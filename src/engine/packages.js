@@ -36,21 +36,37 @@ const SORT_SLICES = [['IntSlice', T.int], ['StringSlice', T.string], ['Float64Sl
 /** fmt.Stringer（String を持つインターフェース） */
 const FMT_STRINGER = named('fmt.Stringer', ifaceOf([{ name: 'String', type: f([], [T.string]) }]));
 
-/** os.File（中身は見せない）。os.Stdin は *os.File */
-export const OS_FILE = named('os.File', structOf([]));
 /**
  * bufio.Scanner（中身は見せない）。メソッドは評価器の中で動く（native：builtins.js の名前）。
- * NewScanner の引数は、本物は io.Reader。いまは *os.File（os.Stdin）だけを受け取る
+ * NewScanner の引数は io.Reader。評価器が読めるのは *os.File（os.Stdin）と *strings.Reader（ほかは実行のときに断る）
  */
-export const BUFIO_SCANNER = named('bufio.Scanner', structOf([]));
 const bytes = sliceOf(T.uint8);
+/** io.Reader（Read を持つインターフェース）。bufio.NewScanner・NewReader が受け取る */
+const READ_SIG = f([bytes], [T.int, ERROR]);
+export const IO_READER = named('io.Reader', ifaceOf([{ name: 'Read', type: READ_SIG }]));
+/** os.File（中身は見せない）。os.Stdin は *os.File。Read は評価器の中で動く（native） */
+export const OS_FILE = named('os.File', structOf([]));
+nativeMethods(OS_FILE, [['Read', READ_SIG]], true);
+/**
+ * strings.Reader（本物と同じく、小文字のフィールド s（読む文字列）・i（読んだ位置。バイト）・prevRune（ReadRune の前の位置。ほかは -1）を持つ）。
+ * strings.NewReader で作る。ゼロ値は空の文字列を読む。検査は外から s・i・prevRune を使わせない。
+ * *strings.Reader は io.Reader なので、bufio.NewScanner(strings.NewReader(s)) で文字列を 1 行ずつ読める
+ */
+export const STRINGS_READER = named('strings.Reader', structOf([
+  { name: 's', type: T.string }, { name: 'i', type: T.int64 }, { name: 'prevRune', type: T.int },
+]));
+nativeMethods(STRINGS_READER, [
+  ['Len', f([], [T.int])], ['Size', f([], [T.int64])], ['Read', READ_SIG],
+  ['ReadByte', f([], [T.uint8, ERROR])], ['ReadRune', f([], [T.rune, T.int, ERROR])],
+], true);
+export const BUFIO_SCANNER = named('bufio.Scanner', structOf([]));
 /** bufio.SplitFunc（区切り方の関数）。渡せるのは bufio.ScanLines・ScanWords・ScanRunes・ScanBytes だけ（自分で書いた関数は検査で断る） */
 const SPLIT_SIG = f([bytes, T.bool], [T.int, bytes, ERROR]);
 const SPLIT_FUNC = named('bufio.SplitFunc', SPLIT_SIG);
 nativeMethods(BUFIO_SCANNER, [
   ['Scan', f([], [T.bool])], ['Text', f([], [T.string])], ['Bytes', f([], [bytes])], ['Err', f([], [ERROR])], ['Split', f([SPLIT_FUNC], [])],
 ], true);
-/** bufio.Reader（中身は見せない）。NewReader の引数は、Scanner と同じく *os.File（os.Stdin）だけ */
+/** bufio.Reader（中身は見せない）。NewReader の引数は、Scanner と同じく io.Reader（os.Stdin か *strings.Reader） */
 export const BUFIO_READER = named('bufio.Reader', structOf([]));
 nativeMethods(BUFIO_READER, [['ReadString', f([T.uint8], [T.string, ERROR])]], true);
 
@@ -91,6 +107,8 @@ export const PACKAGES = {
   },
   strings: {
     Builder: { isType: true, type: STRINGS_BUILDER },
+    Reader: { isType: true, type: STRINGS_READER },
+    NewReader: { type: f([T.string], [pointerTo(STRINGS_READER)]) },
     Contains: { type: f([T.string, T.string], [T.bool]) },
     HasPrefix: { type: f([T.string, T.string], [T.bool]) },
     HasSuffix: { type: f([T.string, T.string], [T.bool]) },
@@ -171,9 +189,9 @@ export const PACKAGES = {
     Stdin: { pkgVar: true, type: pointerTo(OS_FILE) },
   },
   bufio: {
-    NewScanner: { type: f([pointerTo(OS_FILE)], [pointerTo(BUFIO_SCANNER)]) },
+    NewScanner: { type: f([IO_READER], [pointerTo(BUFIO_SCANNER)]) },
     Scanner: { isType: true, type: BUFIO_SCANNER },
-    NewReader: { type: f([pointerTo(OS_FILE)], [pointerTo(BUFIO_READER)]) },
+    NewReader: { type: f([IO_READER], [pointerTo(BUFIO_READER)]) },
     Reader: { isType: true, type: BUFIO_READER },
     SplitFunc: { isType: true, type: SPLIT_FUNC },
     ScanLines: { type: SPLIT_SIG },
@@ -183,6 +201,7 @@ export const PACKAGES = {
   },
   io: {
     EOF: { pkgVar: true, type: ERROR },
+    Reader: { isType: true, type: IO_READER },
   },
   sort: {
     Ints: { type: f([sliceOf(T.int)], []) },
