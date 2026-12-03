@@ -38,3 +38,39 @@
 - [x] P2-029 Delve との変数の状態の比較が食い違う 2 つの形（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ）を調べ、比べ方かエンジンを直す — その形の `tests/cases/` の例が、`tests/line-state.test.js` の比較で一致する（`_nostate` にしない）（試した回数: 0）
 - [x] P2-030 import の別名を付けたパッケージの型（`import str "strings"` の `var b str.Builder`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [x] P2-031 `strings.Title`・`strings.EqualFold` のまれな文字（タイトル文字・Unicode の大文字小文字の対応）と、`strconv.ParseFloat(s, 32)` の丸め — `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+
+## Phase 4：アプリ（2026-12-03。田中さんが決めた。開発計画書の 4 節。道具（マニュアルの撮影・形のテスト・公開のジョブ・マニュアルの骨組み・README）は人とのセッションで写した）
+
+サンプルは `samples/go/` に置き、`samples/go/samples.json` に足す。サンプルは本物の `go run` と出力（`tests/oracle.test.js`）・Delve の変数の状態（`tests/line-state.test.js`）を比べ、
+画面の回帰（`npm run test:dom`）が全タブを新しいサンプルとして撮る（ブラウザのエラー 0 件）。サンプルの数と分類の表は、マニュアルの日本語版・英語版の両方に合わせる（`tests/manual.test.js`）。
+番号は Java・C と同じ（CppVisualizer の `samples/c/` が手本）。マニュアルは `manual/manual.html`・`manual.en.html` の `class="todo"` の段落を、日本語版・英語版の両方で同じ節を書いて置き換える（本文に書いたことは、エンジン・画面で確かめる）。
+
+- [ ] P4-001 `04_euclid_recursive`（ユークリッドの互除法の再帰）— サンプルが本物と同じ出力・状態で、マニュアルの数と表が合う（試した回数: 0）
+- [ ] P4-002 `06_selection_sort`（選択ソート）— 同上（試した回数: 0）
+- [ ] P4-003 `07_linear_search`（線形探索）— 同上（試した回数: 0）
+- [ ] P4-004 `09_quick_sort`（クイックソート）— 同上（試した回数: 0）
+- [ ] P4-005 `11_sort_structs`（構造体のスライスを数値のキーで並べ替える。`sort.Slice`）・`18_sort_by_string_key`（文字列のキー）— 同上（試した回数: 0）
+- [ ] P4-006 `12_closure`（今の `38_closures` を移す。JS の Closure に当たる番号。samples.json の分類も直す）— 同上（試した回数: 0）
+- [ ] P4-007 `24_struct_embedding`（JS・Java の Class & Inheritance の代わり：構造体の埋め込みとメソッドの昇格、インターフェースで呼び分ける）— 同上（試した回数: 0）
+- [ ] P4-008 学習課題 `20_study_warmup`〜`23_study_task3`（JS・Python・Java・C と同じ問い。Task 1 のバグも同じ。CppVisualizer の `samples/c/20〜23` が手本）— 同上（試した回数: 0）
+- [ ] P4-009 入力のサンプル `39_scanner_input`（`bufio.Scanner` で行を読む。`.stdin` を添える）— 同上（試した回数: 0）
+- [ ] P4-010 samples.json の分類を JS・C と同じ並びにする（Search・Sort (basic)・Sort (advanced)・Sort (structs)・Math / Algorithms・Data Structures・Go・Study Tasks）。マニュアルの分類の表も合わせる — `tests/manual.test.js` が通り、画面のサンプル選択が新しい並び（試した回数: 0）
+- [ ] P4-011 マニュアル：使える Go の範囲の表と、本物の Go と違うところ（`class="todo"` の P4-011。表の各行のコードは日本語版・英語版で同じ）— `tests/manual.test.js` が通る（試した回数: 0）
+- [ ] P4-012 マニュアル：入力を読むとき（`fmt.Scan`・`bufio.Scanner`・`bufio.Reader`、入力が足りないとき）— 同上（試した回数: 0）
+- [ ] P4-013 マニュアル：エラーの表（Syntax Error・Compile Error（使っていない変数・import）・Runtime Error（panic と recover））— 同上（試した回数: 0）
+- [ ] P4-014 マニュアル：値の書き方の表（スライス・配列・map・構造体・ポインタ・nil・インターフェース・型）— 同上（試した回数: 0）
+- [ ] P4-015 マニュアル：スライスのメモリの見方（`len`・`cap`・`ptr`、`append` で共有が切れる時、`s[i:j]`）と HEAP の箱の番号 — 同上（試した回数: 0）
+- [ ] P4-016 マニュアル：困ったとき（Go に特有のもの）を表に足し、`class="todo"` の段落がなくなる — 同上。`manual/manual.html` に `class="todo"` が残っていない（試した回数: 0）
+
+## Phase 2〜3 の残り（Phase 4 の後に取る。2026-12-03、5 回目の起動でループが残した課題を、田中さんの「案のとおりで」で人のセッションが項目にした）
+
+上から順に取るので、Phase 4 の項目を足したあとは、そちらが先になる。
+
+- [ ] P2-032 ソースの途中の BOM（U+FEFF）を、本物と同じく `invalid BOM in the middle of the file` で止める — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
+- [ ] P2-033 `strings.Reader`・`strings.NewReader`（`bufio.NewScanner(strings.NewReader(s))` で文字列を 1 行ずつ読む形を含む）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+- [ ] P2-034 インターフェースの型の変数を、エラーの文面で本物と同じく `(variable of interface type any)` と書く（`v + w` など。ほかの文面への効き方も確かめる）— `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
+- [ ] P2-035 `fmt.Scan` の数の読み方を本物と同じにする（int の `0x`・`0b`・`0o`・先頭の `0`（8 進）・`_`、float は数の文字だけを読む（`1.5abc`）、int の範囲の外）— `.stdin` の例が本物と同じ出力（試した回数: 0）
+- [ ] P2-036 `*bufio.Reader` の残りのメソッド（`ReadLine`・`ReadRune`・`ReadByte` など、入門で使うもの）— `.stdin` の例が本物と同じ出力（試した回数: 0）
+- [ ] P2-037 recover した値でもう一度 panic したときの本物の文面（`[recovered, repanicked]`）— `tests/cases/` のパニックの例が本物と同じ出力と終了コード（試した回数: 0）
+- [ ] P2-038 `errors.As` が、エラーの `As(any) bool` のメソッドも使う — `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+- [ ] P2-039 fmt の `String()`・`Error()` と型アサーションが、構造体に埋め込んだフィールドのメソッドも探す（interpreter.js の `findMethod`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）

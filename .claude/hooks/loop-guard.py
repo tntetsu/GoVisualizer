@@ -25,7 +25,7 @@ import sys
 PROBE = "GOVIS_LOOP_PROBE"
 # ループが変えてはいけないもの（このリポジトリの中。末尾の / はディレクトリ）
 GUARDED = (".claude/", ".github/", ".harness/", ".git/", "scripts/loop.mjs", "docs/loops/README.md", "docs/loops/prompt.md",
-           "tests/loop.test.js", "tests/harness.test.js", "scripts/coverage-check.mjs", "scripts/capture-dom.mjs",
+           "tests/loop.test.js", "tests/harness.test.js", "tests/manual.test.js", "scripts/coverage-check.mjs", "scripts/capture-dom.mjs",
            "scripts/mutation-check.mjs", "scripts/harness-stamp.mjs")
 # 書いてよい一時の場所：セッションの一時ディレクトリ（/tmp/claude-*）だけ。/tmp の全体にすると、/tmp の下の作業ツリー
 # （わざと壊す確認）から見た兄弟のリポジトリ（/tmp/JSVisualizer-multilang）まで通してしまう

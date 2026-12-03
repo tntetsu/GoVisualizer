@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。Phase 2〜3 は済み（P2-001〜031。ループの 5 回の起動）。計画を直し、次は Phase 4（アプリ → 公開））
+## 0. 最新（2026-12-03。Phase 2〜3 は済み。Phase 4（アプリ → 公開）の道具を写し、P4-001〜016 を進捗ファイルに足した。次はループの起動）
 
 ### 今の状態
 
@@ -29,6 +29,12 @@
   - 4 の後は、5 ジェネリクス・6 実行の流れの設計（言語をまたぐ ADR）・7 ゴルーチンとチャネル・8 イテレーター。見せ方の方針は開発計画書の表
   - Phase 4 のサンプル：JS の 21 本に対応する 20 本（Java・C と同じ番号。04・06・07・09・11・18・12 クロージャ（38 を移す）・20〜23 学習課題・継承は構造体の埋め込み）＋Go 向け 9 本（30〜37・入力）
   - 分け方：道具（マニュアルの撮影 `capture-manual-screenshots.mjs`・形のテスト `tests/manual.test.js`・公開のジョブ・マニュアルの骨組み・README）は人とのセッションで Cpp から写す。中身（サンプル 1 本ずつ・マニュアルの Go 向けの節）はループ
+- **Phase 4 の道具を写した**（12-03、田中さん「案のとおりで進めてください」）：
+  - `scripts/capture-manual-screenshots.mjs`（Cpp から。場面は 37_pointers 4・30_slices 6・19_linked_list 34 の人のステップ、panic の例は ?code= で）。撮った画像 20 枚 × 2 言語（ブラウザのエラー 0 件）
+  - `manual/manual.html`・`manual.en.html`（Cpp の C 版から。Go 向けの節は `class="todo"` の 6 段落で、P4-011〜016 がループの書く所）。深さの上限・ステップ数の上限の文面はエンジン・画面で確かめた
+  - `tests/manual.test.js`（Cpp から。`class="todo"` の数が日本語版・英語版で同じ、を足した）。ループの hook（loop-guard.py）がこのテストの変更を止める
+  - `.github/workflows/ci.yml` に公開のジョブ（workflow_dispatch のときだけ。pages・id-token の権限）。README（日本語・英語）を書き直した
+  - 進捗ファイル：Phase 4 の節に P4-001〜016（サンプル 10・マニュアル 6）、その後ろに「Phase 2〜3 の残り」P2-032〜039（5 回目の残り 8 つ。Phase 4 の後に取る）
 - **人の介入の記録**（12-03、田中さん。RsVisualizer の実験の材料。07 章 4.4 節）：Phase 4〜8 で人が介入するたびに [loops/interventions.md](loops/interventions.md) に 1 行足す
 - **ハーネスの直し**：HAR-006〜010（すべて push 済み）。HAR-009 は台帳 XR-022、HAR-010 は XR-023 で、正の CppVisualizer に戻して Java・Py に写す
 - 3 つの確認を同時に流す（HAR-009 の追記）：順に 507 秒、同時に約 375 秒
@@ -37,9 +43,9 @@
 
 ### 次にやること
 
-1. push の許可を取る：GoVisualizer は 5 回目の起動のコミットと計画の直し、agentic-coding-notes は 09dde1f・5f85585・7012428（07 章・XR-022）。GoVisualizer は 1e2c7f6 まで、notes は b7d718c まで push 済み
-2. 5 回目の回が残したこと（上）を進捗ファイルの項目にするかを、田中さんに確かめる（Phase 4 の前か後か）
-3. Phase 4 の道具を Cpp から写す（人とのセッション）→ P4 の項目を進捗ファイルに足す → ループを起動
+1. 道具の写しの確認（npm test・coverage・test:dom・わざと壊す確認（mutation））を流してコミットする。push は許可を取る（3756b9c まで push 済み、agentic-coding-notes は 7012428 まで）
+2. ループの起動（項目数・時間を田中さんに確かめる。P4-001〜016 の 16 項目＋P2-032〜039 の 8 項目）
+3. Phase 4 の項目が済んだら：全サンプル × 全タブでブラウザのエラー 0 件（`node scripts/capture-spike.mjs`）、マニュアルの画像を撮り直す、Phase 4 の報告書（phase4-report.md）を書く
 4. 公開の前に、リポジトリの中身を見直す（`.loop/` は .gitignore 済み。非公開の agentic-coding-notes への参照は Java・Cpp と同じ扱いでよいか）。公開・Pages の設定・ワークフローの実行は、そのたびに許可を取る
 
 ### 利用者とのやり取りで決まっていること

@@ -2,10 +2,89 @@
 
 <!-- 反映済み: ADR-006 -->
 
-A web app for programming education that shows how a Go program runs, step by step, in 12 views (in preparation). It uses the same interface as [JSVisualizer](https://tntetsu.github.io/JSVisualizer/), [PyVisualizer](https://tntetsu.github.io/PyVisualizer/), [JavaVisualizer](https://tntetsu.github.io/JavaVisualizer/), and [CppVisualizer](https://tntetsu.github.io/CppVisualizer/).
+> [日本語の README](README.md)
 
-The project is under development (the Phase 0 spike is done: an engine that matches the real Go toolchain runs in all views). The plan (in Japanese) is in [docs/development-plan.md](docs/development-plan.md), and the Phase 0 results are in [docs/phase0-report.md](docs/phase0-report.md).
+> 📖 **User manual: [manual/manual.en.html](manual/manual.en.html)** — also opened by the “?” button at the top right of the app
+
+A web application for programming education that visualizes, step by step, how a Go program runs. It uses the same screen and the same **12 visualization views** as [JSVisualizer](https://github.com/tntetsu/JSVisualizer) (JavaScript), [PyVisualizer](https://github.com/tntetsu/PyVisualizer) (Python), [JavaVisualizer](https://github.com/tntetsu/JavaVisualizer) (Java) and [CppVisualizer](https://github.com/tntetsu/CppVisualizer) (C/C++), and lets you step through Go programs by expression, statement and function call.
+
+![GoVisualizer running a program](manual/en/screen-run.png)
+
+Just open it in a browser (no Go installation needed). All code runs inside your browser and is never sent to a server.
+
+The project is in Phase 4 (the app). It will be published on GitHub Pages once the samples and the manual are complete ([development plan](docs/development-plan.md), in Japanese).
+
+---
+
+## Features
+
+### Slices and pointers as memory diagrams
+
+Slices are where Go beginners stumble most. The Memory view draws a slice as **three cells, `len`, `cap` and `ptr`**, with an arrow from `ptr` to an element of the underlying array and a band showing the range the slice uses. You can see that after `s := arr[1:3]`, `s[0] = 20` changes `arr`; that `append` keeps sharing the same array while there is capacity; and that it moves to a new array, ending the sharing, when capacity runs out (ADR-006).
+
+| Pointers (`swap`) | Slices (`arr[1:3]` and `append`) | Linked list (`&Node{…}`) |
+|---|---|---|
+| ![a and b in swap point to x and y in main](manual/en/view-memory.png) | ![ptr of slice s points to element 1 of arr](manual/en/view-memory-slice.png) | ![Node boxes linked by Next from head](manual/en/view-memory-heap.png) |
+
+### An interpreter written for Go, checked against real go and Delve
+
+Programs run on a built-in Go interpreter written in JavaScript. It behaves like real Go: 64-bit `int`, sized integer types and overflow, zero values, how `float64` is printed, strings as byte sequences (`len("あ")` is 3; `for range` yields runes), `map`s, structs, methods, interfaces, `defer` / `panic` / `recover` and `error`.
+
+Correctness is checked by running the same programs with real `go run` and comparing. Not only the output and exit status are compared, but also **the sequence of variable states read line by line with Delve** (see [Tests](#tests)).
+
+### Errors
+
+Syntax and compile errors (in Go, unused variables and `import`s are errors too) are explained for beginners in Japanese, and shown with the same wording as real `go build` / `go run` in English. Runtime panics use the same wording as real Go.
+
+### Stepping and views
+
+Stepping (four granularities — expression, human, statement, function — forward and back) and the 12 views (Variable, Exec Trace, Call Stack, Lifetime, Memory, Expr, Subst, Control Flow, Heatmap, Call Tree, Arrays, Objects) are shared with JSVisualizer. See the [manual](manual/manual.en.html) for details.
+
+## Supported Go
+
+Basic types (all integer types, `float64`, `string`, `rune`, `byte`, `bool`), `:=`, `var`, `const` (`iota`), `if`, `for` (including range `for`), `switch` (including type switches), arrays and slices (`append`, `copy`, `s[i:j]`), `map`s, structs and methods (value and pointer receivers, embedding), pointers, interfaces (including embedding), function values and closures, multiple return values and `error`, `defer` / `panic` / `recover`, `init`.
+
+Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …), `strings` (including `Builder`), `strconv`, `sort`, `errors` (`Is`, `As`, `Unwrap`, `Join`), `bufio` (`Scanner`, `Reader`), `os` and `io` (standard input, `io.EOF`), `math`, `unicode`.
+
+Not yet supported: goroutines and channels (planned for Phase 7, run in a fixed order), generics (Phase 5), range-over-func iterators (Phase 8).
+
+## Running locally
+
+The shared core (the `feature/interp-core` branch of JSInterpreter) and the screen (the `feature/multilang` branch of JSVisualizer) must be checked out in sibling directories.
+
+```bash
+git -C ../JSInterpreter worktree add ../JSInterpreter-core feature/interp-core
+git -C ../JSVisualizer worktree add ../JSVisualizer-multilang feature/multilang
+npm install
+node scripts/build.mjs --serve   # http://127.0.0.1:8129/
+npm run doctor                   # check the development environment (go, dlv, sibling worktrees, Chromium, hooks)
+```
+
+## Tests
+
+```bash
+npm test                 # needs Node 22+, go (1.27+) and dlv
+npm run coverage:check   # the same tests with line coverage of src/; lists lines not covered without a reason (tests/coverage-allowlist.json)
+npm run test:dom         # screen regression: compares every sample × every tab between the last commit and the working tree
+npm run mutation:check   # mutation check: deliberately breaks the engine and harness and checks that the tests notice (hand-picked mutations)
+```
+
+| Test | What it checks |
+|---|---|
+| `tests/oracle.test.js` | Output and exit status against real `go run` (output that depends on `map` order is not compared) |
+| `tests/line-state.test.js` | The sequence of variable states against real Go stepped with Delve (`tests/tools/dlv-states.js`) |
+| `tests/compile-errors.test.js` | The first line of syntax and compile errors against the real wording |
+| `tests/precedence.test.js` | Many random expressions against real Go (operator precedence) |
+| `tests/engine.test.js`, `tests/parse.test.js` | Unit tests of the engine and parser (including stopping with “not supported yet”) |
+| `tests/messages-en.test.js` | No Japanese left in English error messages |
+| `tests/adr-examples.test.js`, `tests/value-model.test.js` | User-visible examples of design decisions (ADRs) and how values are shown on screen |
+| `tests/ui-memory.test.js`, `tests/ui-deep-recursion.test.js`, `tests/manual.test.js` | Slices and arrows on screen (in a browser), deep recursion, images and links of the manual |
+| `tests/harness.test.js`, `tests/docs.test.js`, `tests/loop.test.js` | The harness (hooks, CI), documents, and the loop launcher |
+
+## How it is built
+
+Design decisions and changes to the shared foundation are made in sessions with a person; filling in the decided scope is done by a **loop** (`scripts/loop.mjs`, which calls `claude -p` once per item of the progress file [docs/progress.md](docs/progress.md)). Each run is recorded in [docs/loops/runs/](docs/loops/runs/); the loop is specified in [docs/loops/README.md](docs/loops/README.md) (in Japanese).
 
 ## License
 
-MIT
+[MIT](LICENSE)

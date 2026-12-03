@@ -1,9 +1,10 @@
-name: Test
+name: Test, build, and deploy
 
 # push・プルリクエストのたびに、全テストをカバレッジを測りながら流す（CppVisualizer の ci.yml を写した。docs/harness/README.md）。
 # テストが通らない・テストが通っていない行に理由（tests/coverage-allowlist.json）がない、のどちらかで失敗する。
 # 本物の処理系との比較（go run・Delve）も流す（Phase 0 から）。
-# GitHub Pages への公開は Phase 4 の後に足す（手動で実行したとき（workflow_dispatch）だけ。CppVisualizer と同じ）。
+# GitHub Pages への公開は、手動で実行したとき（workflow_dispatch）だけ（CppVisualizer・JavaVisualizer と同じ。Phase 4 で足した）。
+# 公開には、リポジトリを公開し、GitHub の設定で Pages の公開元を GitHub Actions にしておく（どちらも利用者の許可を取ってから）。
 on:
   push:
     branches: [main]
@@ -24,12 +25,15 @@ env:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 # 同じまとまりの新しい実行は、走っている実行を取り消す。push と手動の実行は別のまとまりにする（Cpp-HAR-028 の追記）
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+# ビルドとデプロイを別のジョブにする（CppVisualizer・PyVisualizer・JavaVisualizer と同じ。1 つのジョブだと成果物が見えずに失敗することがあった）
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -83,3 +87,28 @@ jobs:
       # npm test と同じテストを、カバレッジを測りながら流す
       - name: Run tests (with coverage check)
         run: npm run coverage:check
+
+      # テスト（tests/ui-*.test.js）が web/samples/ に一時的な JSON を書くので、消してからビルドする（公開物に混ぜない）
+      - name: Build
+        run: |
+          rm -rf web
+          node scripts/build.mjs
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

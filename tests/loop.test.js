@@ -298,7 +298,7 @@ test('ループの hook：リポジトリの外とハーネス・ループの仕
   const P = resolve(ROOT, '..');
   for (const f of [join(P, 'JSVisualizer-multilang/src/app.js'), join(P, 'agentic-coding-notes/cross-repo/XR-099-x.md'), join(ROOT, '.claude/settings.json'),
     join(ROOT, '.claude/hooks/loop-guard.py'), join(ROOT, '.github/workflows/ci.yml'), join(ROOT, '.harness/coverage.json'), join(ROOT, 'scripts/loop.mjs'),
-    join(ROOT, 'docs/loops/prompt.md'), join(ROOT, 'docs/loops/README.md'), join(ROOT, 'tests/harness.test.js'), join(ROOT, 'tests/loop.test.js'),
+    join(ROOT, 'docs/loops/prompt.md'), join(ROOT, 'docs/loops/README.md'), join(ROOT, 'tests/harness.test.js'), join(ROOT, 'tests/loop.test.js'), join(ROOT, 'tests/manual.test.js'),
     join(ROOT, 'scripts/mutation-check.mjs'), join(ROOT, 'scripts/coverage-check.mjs'), join(ROOT, 'scripts/harness-stamp.mjs'), '/home/x/a.txt']) {
     assert.equal(guard('Write', { file_path: f }), 'deny', f);
   }
