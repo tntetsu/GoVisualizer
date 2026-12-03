@@ -13,7 +13,7 @@
 import {
   T, U, GoType, ANY, ERROR, ERROR_STRING, under, isUntyped, defaultType, identical, comparable, typeString, intRange,
   isInteger, isFloat, isNumeric, isString, isBoolean, isIface, isPointer, isStruct, isArray, isSlice, isMap, isFunc,
-  isNillable, arrayOf, sliceOf, mapOf, pointerTo, structOf, funcOf, ifaceOf, tupleOf, named, lookupMember, missingMethod,
+  isNillable, isChan, chanOf, arrayOf, sliceOf, mapOf, pointerTo, structOf, funcOf, ifaceOf, tupleOf, named, lookupMember, missingMethod,
 } from './types.js';
 import { norm, encodeString } from './values.js';
 import { Rat, isRat } from './rat.js';
@@ -130,6 +130,7 @@ function typeExprString(te) {
     case 'slice': return `[]${typeExprString(te.elem)}`;
     case 'array': return `[${te.len ? exprString(te.len) : '...'}]${typeExprString(te.elem)}`;
     case 'map': return `map[${typeExprString(te.key)}]${typeExprString(te.elem)}`;
+    case 'chan': return `${te.dir === 'recv' ? '<-chan' : te.dir === 'send' ? 'chan<-' : 'chan'} ${te.dir === 'both' && te.elem.kind === 'chan' && te.elem.dir === 'recv' ? `(${typeExprString(te.elem)})` : typeExprString(te.elem)}`;
     case 'struct': return 'struct{…}';
     case 'func': return `func${signatureString(te.params, te.results)}`;
     case 'iface': return 'interface{…}';
@@ -347,6 +348,7 @@ class Checker {
       }
       case 'pointer': return pointerTo(this.resolveType(te.elem, env));
       case 'slice': return sliceOf(this.resolveType(te.elem, env));
+      case 'chan': return chanOf(this.resolveType(te.elem, env), te.dir);
       case 'map': {
         const k = this.resolveType(te.key, env);
         if (!comparable(k)) throw this.error(`map のキーには、== で比べられる型を使います（${typeString(k)} は比べられません）`, te.key, `invalid map key type ${typeString(k)}`);
@@ -809,6 +811,18 @@ class Checker {
         }
         return x;
       }
+      case 'SendStatement': {
+        // 送信 ch <- v：向きと型を調べる。送信そのものはまだ（P7-002）
+        const c = this.expr(s.channel, env);
+        this.single(c, s.channel);
+        const v = this.expr(s.value, env);
+        this.single(v, s.value);
+        const u = under(c.type);
+        if (u?.kind !== 'chan') throw this.error(`${exprString(s.channel)} はチャネルではないので、<- で送れません`, s, `invalid operation: cannot send to non-channel ${typeString(u)} ${exprString(s.channel)} (${this.desc(c)})`);
+        if (u.dir === 'recv') throw this.error(`${exprString(s.channel)} は受け取るだけのチャネル（${typeString(c.type)}）なので、送れません`, s, `invalid operation: cannot send to receive-only channel ${typeString(u)} ${exprString(s.channel)} (${this.desc(c)})`);
+        this.assign(v, u.elem, 'send');
+        throw new GoUnsupportedError('チャネルの送信', s.loc, 'channel send');
+      }
       case 'FallthroughStatement': {
         if (!this.fallthroughOk?.has(s)) throw this.error('fallthrough は switch の case の最後の文にだけ書けます', s, 'fallthrough statement out of place');
         return;
@@ -1171,6 +1185,8 @@ class Checker {
     if (identical(from, to)) return true;
     if ((from.kind !== 'named' || to.kind !== 'named') && identical(under(from), under(to)) && !isIface(to) && !(from.kind === 'basic' || to.kind === 'basic')) return true;
     if (isIface(to)) return isIface(from) ? !missingMethod(from, to) : !missingMethod(from, to);
+    // 向きのないチャネルは、要素の型が同じ向きのあるチャネルの場所に入れられる（どちらかが名前のない型なら）
+    if (isChan(from) && isChan(to) && under(from).dir === 'both' && identical(under(from).elem, under(to).elem) && (from.kind !== 'named' || to.kind !== 'named')) return true;
     return false;
   }
 
@@ -1432,6 +1448,8 @@ class Checker {
           what ? `invalid operation: ${exprString(n)} (${what} can only be compared to nil)` : `invalid operation: ${exprString(n)} (${typeString(t)} cannot be compared)`);
       }
       if (cmp && isIface(t)) throw ifaceOrder();
+      // チャネルは == と != でだけ比べられる（本物は、大小の比べで種類を書く）
+      if (cmp && isChan(t)) throw this.error(`チャネルは ${op} で比べられません（== と != だけが使えます）`, n, `invalid operation: ${exprString(n)} (operator ${op} not defined on chan)`);
       throw this.error(`${op} は ${typeString(t)} の値には使えません`, n, `invalid operation: operator ${op} not defined on ${exprString(a.node)} (${this.desc(a)})`);
     }
     // 定数の畳み込み
@@ -1515,6 +1533,13 @@ class Checker {
     const x = this.expr(n.argument, env);
     if (op === '*' && x.mode === 'type') return { mode: 'type', type: pointerTo(x.type) };
     this.single(x, n.argument);
+    if (op === '<-') {
+      // 受信 <-ch：向きと型を調べる。受信そのものはまだ（P7-002）
+      const u = under(x.type);
+      if (u?.kind !== 'chan') throw this.error(`${exprString(n.argument)} はチャネルではないので、<- で受け取れません`, n.argument, `invalid operation: cannot receive from non-channel ${typeString(u)} ${exprString(n.argument)} (${this.desc(x)})`);
+      if (u.dir === 'send') throw this.error(`${exprString(n.argument)} は送るだけのチャネル（${typeString(x.type)}）なので、受け取れません`, n.argument, `invalid operation: cannot receive from send-only channel ${typeString(u)} ${exprString(n.argument)} (${this.desc(x)})`);
+      throw new GoUnsupportedError('チャネルの受信', n.loc, 'channel receive');
+    }
     if (op === '*') {
       if (x.mode === 'nil') throw this.error('nil の指す先は読めません', n, 'invalid operation: cannot indirect nil');
       if (!isPointer(x.type)) throw this.error(`${exprString(n.argument)} はポインタではありません（* はポインタの指す先を読みます）`, n, `invalid operation: cannot indirect ${exprString(n.argument)} (${this.desc(x)})`);
@@ -2273,7 +2298,7 @@ class Checker {
         let t = x.type;
         if (isPointer(t) && isArray(under(t).elem)) t = under(t).elem;
         const u = under(t);
-        const ok = name === 'len' ? (isString(t) || ['array', 'slice', 'map'].includes(u?.kind)) : ['array', 'slice'].includes(u?.kind);
+        const ok = name === 'len' ? (isString(t) || ['array', 'slice', 'map', 'chan'].includes(u?.kind)) : ['array', 'slice', 'chan'].includes(u?.kind);
         if (!ok) throw this.error(`${name} は ${typeString(x.type)} の値には使えません`, args[0], `invalid argument: ${exprString(args[0])} (${this.desc(x)}) for built-in ${name}`);
         if (x.mode === 'const' && isString(x.type)) return { mode: 'const', type: T.int, val: BigInt(x.val.length) };
         if (u?.kind === 'array' && !hasCall(args[0])) { n.constValue = u.len; return { mode: 'const', type: T.int, val: BigInt(u.len) }; }
@@ -2302,10 +2327,12 @@ class Checker {
         const t = this.typeArg(args[0], env);
         n.makeType = t;
         const u = under(t);
-        if (!['slice', 'map'].includes(u?.kind)) {
+        if (!['slice', 'map', 'chan'].includes(u?.kind)) {
           if (u?.kind === 'array') throw this.error('配列は make で作りません（var a [3]int と書きます）', args[0], `invalid argument: cannot make ${exprString(args[0])}: type must be slice, map, or channel`);
-          throw this.error(`make で作れるのはスライスと map です`, args[0], `invalid argument: cannot make ${exprString(args[0])}: type must be slice, map, or channel`);
+          throw this.error(`make で作れるのはスライス・map・チャネルです`, args[0], `invalid argument: cannot make ${exprString(args[0])}: type must be slice, map, or channel`);
         }
+        // チャネル（make(chan int)・make(chan int, 3)）の引数は、型とバッファの大きさの 2 つまで
+        if (u.kind === 'chan' && args.length > 2) throw this.error('チャネルの make に書けるのは、型とバッファの大きさの 2 つまでです', n, `invalid operation: ${exprString(n)} expects 1 or 2 arguments; found ${args.length}`);
         if (u.kind === 'slice' && args.length < 2) throw this.error('スライスの make には長さを書きます（make([]int, 3)）', n, `invalid operation: ${exprString(n)} expects 2 or 3 arguments; found 1`);
         if (args.length > 3) throw this.error('make の引数が多すぎます', n, `invalid operation: ${exprString(n)} expects 2 or 3 arguments; found ${args.length}`);
         for (let i = 1; i < args.length; i++) {

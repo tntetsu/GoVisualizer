@@ -66,6 +66,8 @@ export const funcOf = (params, results, variadic = false, names = null) => new G
 /** methods：[{ name, type }] */
 export const ifaceOf = (methods) => new GoType('iface', { methods });
 export const tupleOf = (types) => new GoType('tuple', { types });
+/** チャネルの型。dir：'both'（chan T）・'send'（chan<- T）・'recv'（<-chan T） */
+export const chanOf = (elem, dir = 'both') => new GoType('chan', { elem, dir });
 export const named = (name, underlying = null) => new GoType('named', { name, underlying, methods: new Map() });
 
 /** 空のインターフェース（any） */
@@ -102,10 +104,11 @@ export const isArray = (t) => under(t)?.kind === 'array';
 export const isSlice = (t) => under(t)?.kind === 'slice';
 export const isMap = (t) => under(t)?.kind === 'map';
 export const isFunc = (t) => under(t)?.kind === 'func';
+export const isChan = (t) => under(t)?.kind === 'chan';
 /** 値として中身を持つ型（代入で中身を写す。配列・構造体） */
 export const isAggregate = (t) => isArray(t) || isStruct(t);
 /** nil になれる型 */
-export const isNillable = (t) => ['pointer', 'slice', 'map', 'func', 'iface'].includes(under(t)?.kind);
+export const isNillable = (t) => ['pointer', 'slice', 'map', 'func', 'iface', 'chan'].includes(under(t)?.kind);
 
 /** 型が同じか（名前を付けた型は同じものだけ。ほかは形で比べる） */
 export function identical(a, b) {
@@ -115,6 +118,7 @@ export function identical(a, b) {
     case 'array': return a.len === b.len && identical(a.elem, b.elem);
     case 'slice': case 'pointer': return identical(a.elem, b.elem);
     case 'map': return identical(a.key, b.key) && identical(a.elem, b.elem);
+    case 'chan': return a.dir === b.dir && identical(a.elem, b.elem);
     case 'struct':
       return a.fields.length === b.fields.length
         && a.fields.every((f, i) => f.name === b.fields[i].name && !!f.embedded === !!b.fields[i].embedded && identical(f.type, b.fields[i].type));
@@ -157,6 +161,11 @@ export function typeString(t, qualified = false) {
     case 'slice': return `[]${s(t.elem)}`;
     case 'map': return `map[${s(t.key)}]${s(t.elem)}`;
     case 'pointer': return `*${s(t.elem)}`;
+    case 'chan': {
+      // chan (<-chan int)：向きのないチャネルの要素が受信だけのチャネルなら、本物と同じくかっこで囲む
+      const e = t.dir === 'both' && t.elem.kind === 'chan' && t.elem.dir === 'recv' ? `(${s(t.elem)})` : s(t.elem);
+      return `${t.dir === 'recv' ? '<-chan' : t.dir === 'send' ? 'chan<-' : 'chan'} ${e}`;
+    }
     case 'struct': return `struct{${t.fields.map(f => (f.embedded ? s(f.type) : `${f.name} ${s(f.type)}`)).join('; ')}}`;
     case 'func': {
       // 名前つきの引数・結果（func(a int, b int) int）は、%T（qualified）では書かない（reflect と同じ）

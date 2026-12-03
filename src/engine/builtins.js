@@ -1190,7 +1190,7 @@ function slicesIndex(s, v) {
 }
 
 /** reflect の種類の名前（reflect.Kind の String()） */
-const KIND_NAMES = { array: 'array', map: 'map', pointer: 'ptr', struct: 'struct', func: 'func', iface: 'interface', string: 'string', bool: 'bool' };
+const KIND_NAMES = { array: 'array', map: 'map', pointer: 'ptr', struct: 'struct', func: 'func', iface: 'interface', string: 'string', bool: 'bool', chan: 'chan' };
 
 /**
  * sort.Slice・sort.SliceStable の最初の引数（any）のスライス。本物は reflectlite.Swapper で取り出し、スライスでなければパニック。

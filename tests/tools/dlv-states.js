@@ -53,7 +53,7 @@ const MAX_STOPS = 20_000;
 
 // Go の reflect.Kind
 const K = { Bool: 1, Int: 2, Int8: 3, Int16: 4, Int32: 5, Int64: 6, Uint: 7, Uint8: 8, Uint16: 9, Uint32: 10, Uint64: 11, Uintptr: 12,
-  Float32: 13, Float64: 14, Array: 17, Func: 19, Interface: 20, Map: 21, Ptr: 22, Slice: 23, String: 24, Struct: 25 };
+  Float32: 13, Float64: 14, Array: 17, Chan: 18, Func: 19, Interface: 20, Map: 21, Ptr: 22, Slice: 23, String: 24, Struct: 25 };
 
 /** Delve の変数 → 比べる書き方（state-changes.js の srepr と同じ形） */
 export function dlvRepr(v, depth = 0) {
@@ -82,6 +82,13 @@ export function dlvRepr(v, depth = 0) {
     const items = [];
     for (let i = 0; i + 1 < ch.length; i += 2) items.push(`${dlvRepr(ch[i], depth + 1)}: ${dlvRepr(ch[i + 1], depth + 1)}`);
     return `map{${items.sort().join(', ')}}`;
+  }
+  // チャネル：Delve は runtime.hchan のフィールドを子に持つ（nil は子がない）。入っている数と容量だけを比べる（P7-001）
+  if (k === K.Chan) {
+    const ch = v.children ?? [];
+    if (!ch.length) return 'nil';
+    const f = (name) => ch.find(c => c.name === name)?.value;
+    return `chan ${f('qcount')}/${f('dataqsiz')}`;
   }
   if (k === K.Interface) {
     const c = v.children?.[0];

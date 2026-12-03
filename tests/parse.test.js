@@ -93,7 +93,12 @@ test('まだ対応していない構文は、そう説明する（ゴルーチ�
   // go 文は読む（ADR-009。Phase 7 の土台）
   assert.equal(parse('package main\n\nfunc f() {}\n\nfunc main() {\n\tgo f()\n}\n').body[1].body.body[0].type, 'GoStatement');
   assert.equal(msg('go f'), null);   // 呼び出しでないものは型の検査のエラー（tests/compile-errors/230）
-  assert.match(msg('ch := make(chan int)'), /チャネル.*まだ対応していません/);
+  // チャネルの型・送受信は読む（P7-001。送受信の評価は P7-002 まで型の検査が「まだ対応していません」と言う）
+  assert.equal(msg('ch := make(chan int)'), null);
+  assert.equal(parse('package main\n\nfunc main() {\n\tch <- 1\n}\n').body[0].body.body[0].type, 'SendStatement');
+  assert.equal(parse('package main\n\nfunc main() {\n\tif ch <- 1; true {\n\t}\n}\n').body[0].body.body[0].init.type, 'SendStatement');   // if の初期化の文
+  assert.deepEqual(['chan int', 'chan<- int', '<-chan int', 'chan<- chan int'].map(t => { const te = parse(`package main\n\nvar c ${t}\n`).body[0].declarations?.[0]?.typeExpr ?? parse(`package main\n\nvar c ${t}\n`).body[0].typeExpr; return [te.kind, te.dir, te.elem.kind]; }),
+    [['chan', 'both', 'name'], ['chan', 'send', 'name'], ['chan', 'recv', 'name'], ['chan', 'send', 'chan']]);
   assert.match(msg('select {\n\t}'), /select 文.*まだ対応していません/);
   // 総称関数・総称型は読む（ADR-007。P5-001・P5-004）。パッケージの総称型（list.List[int] のような書き方）はまだ
   assert.deepEqual(parse('package main\n\nfunc Map[K, V any](x K) K { return x }\n\nfunc main() {}\n').body[0].typeParams.map(t => [t.name, t.constraint.name]), [['K', 'any'], ['V', 'any']]);

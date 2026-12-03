@@ -165,6 +165,10 @@ export function formatValue(v, t, verb, f, ctx, depth = 0) {
     }
     case 'iface': return pad('<nil>', f);
     case 'func': return v === null ? pad('<nil>', f) : pad(fakeAddress(v), f);
+    case 'chan':
+      // チャネルは、%v でアドレスを書く（nil は <nil>。%#v は (chan int)(nil)）
+      if (f.sharpV) return ASCII(`(${typeString(t, true)})(${v === null ? 'nil' : fakeAddress(v)})`);
+      return v === null ? pad('<nil>', f) : pad(fakeAddress(v), f);
   }
   return pad('?', f);
 }

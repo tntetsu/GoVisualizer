@@ -193,6 +193,7 @@ export const isGoMap = (v) => v?.__type__ === 'GoMap';
 export const isGoPtr = (v) => v?.__type__ === 'GoPtr';
 export const isGoIface = (v) => v?.__type__ === 'GoIface';
 export const isGoFunc = (v) => v?.__type__ === 'JSFunction';
+export const isGoChan = (v) => v?.__type__ === 'GoChan';
 
 /** 値を写す（配列・構造体は中身ごと新しい箱に。ほかはそのまま。Go の代入・引数渡しの値の意味） */
 export function copyValue(v) {
@@ -235,6 +236,13 @@ export function makeSlice(t, array, offset, len, cap) {
 /** スライスの要素の列（表示・fmt 用） */
 export function sliceElems(s) {
   return s ? s.array.slice(s.offset, s.offset + s.len) : [];
+}
+
+// ── チャネル ─────────────────────────────────────────────────────────────────────
+
+/** make(chan T, cap) のチャネル（buf：バッファの値。closed：閉じたか。送受信は P7-002） */
+export function makeChan(t, cap = 0) {
+  return { __type__: 'GoChan', __g: { id: newId(), type: t }, cap, buf: [], closed: false };
 }
 
 // ── map ────────────────────────────────────────────────────────────────────────
@@ -342,6 +350,7 @@ export function valuesEqual(a, b) {
   if (isGoIface(a) && isGoIface(b)) return sameDynType(a.t, b.t) && valuesEqual(a.v, b.v);
   if (isGoIface(a) || isGoIface(b)) return false;
   if (isGoPtr(a) && isGoPtr(b)) return samePtr(a, b);
+  if (isGoChan(a) && isGoChan(b)) return a.__g.id === b.__g.id;
   if (isGoArray(a)) return a.every((x, i) => valuesEqual(x, b[i]));
   if (isGoStruct(a)) return Object.keys(a.fields).every(k => valuesEqual(a.fields[k], b.fields[k]));
   if (a.__type__ === 'GoError' && b.__type__ === 'GoError') return a === b;

@@ -7,7 +7,7 @@
 import { go } from '@codemirror/lang-go';
 import { GoDebugger, ExecutionError } from '../engine/go-debugger.js';
 import {
-  isGoArray, isGoStruct, isGoSlice, isGoMap, isGoPtr, isGoIface, isGoFunc, decodeString, sliceElems,
+  isGoArray, isGoStruct, isGoSlice, isGoMap, isGoPtr, isGoIface, isGoFunc, isGoChan, decodeString, sliceElems,
 } from '../engine/values.js';
 import { typeString } from '../engine/types.js';
 import { formatFloatV, quoteString } from '../engine/fmt.js';
@@ -67,7 +67,7 @@ export const goValueModel = {
       case 'string': return 'string';
     }
     if (isGoFunc(v)) return 'function';
-    if (isGoPtr(v) || isTuple(v) || isError(v)) return 'string';   // 1 つの値（&x・(1, nil)・エラーの文）
+    if (isGoPtr(v) || isTuple(v) || isError(v) || isGoChan(v)) return 'string';   // チャネルは 1 つの値（箱はメモリのビューを作る人のセッションで。ADR-009 の 6）   // 1 つの値（&x・(1, nil)・エラーの文）
     if (isGoSlice(v) || isGoArray(v)) return 'sequence';
     if (isGoMap(v)) return 'mapping';
     if (isGoStruct(v)) return 'object';
@@ -85,6 +85,7 @@ export const goValueModel = {
     if (isGoPtr(v)) { const e = numErrorText(v); return e === null ? pointerText(v) : `error(${quote(e)})`; }
     if (isTuple(v)) return `(${v.values.map(x => goValueModel.literal(x)).join(', ')})`;
     if (isError(v)) return `error(${quote(v.msg)})`;
+    if (isGoChan(v)) return `${typeString(v.__g.type)} (len ${v.buf.length}, cap ${v.cap})`;
     if (isGoFunc(v)) return v.name;
     return String(v);
   },

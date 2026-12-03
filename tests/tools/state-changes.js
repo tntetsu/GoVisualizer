@@ -36,6 +36,7 @@ export function srepr(v, depth = 0) {
   if (isGoArray(v)) return `[${v.slice(0, 200).map(x => srepr(x, depth + 1)).join(', ')}]`;
   if (isGoStruct(v)) return `{${Object.keys(v.fields).map(k => `${k}=${srepr(v.fields[k], depth + 1)}`).join(', ')}}`;
   if (isGoMap(v)) return `map{${v.items.map(it => `${srepr(it.k, depth + 1)}: ${srepr(it.v, depth + 1)}`).sort().join(', ')}}`;
+  if (v?.__type__ === 'GoChan') return `chan ${v.buf.length}/${v.cap}`;   // dlv-states.js と同じ形（P7-001）
   if (v?.__type__ === 'GoError') return '<ptr>';
   return String(v);
 }

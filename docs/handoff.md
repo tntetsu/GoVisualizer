@@ -59,6 +59,10 @@
      「この流れだけ進む」は残す（田中さん。ADR-009 の 4 に書いた）
    - 進捗ファイルに P7-001〜008 を足した（チャネルの型 → 送受信 → close・range → sync → select・仮の時計 → Delve と流れごとに → 競合の候補 → サンプル・マニュアル）。GoVisualizer は cf9f206 まで push 済み（HAR-014 の直しを含む。CI run 47217363909 は成功）。
 5. **9 回目の起動**（12-04、田中さん「8 項目・5 時間で起動」）：`node scripts/loop.mjs --items 8 --hours 5`（P7-001〜008）。終わったら結果・inbox・費用を報告し、push の許可を取る。ループの実行中は、このリポジトリのファイルに触らない
+   - P7-001（チャネルの型と値）は済み：types.js の `chanOf`（向き `both`・`send`・`recv`、`chan (<-chan int)` の書き方）、parse.js の `ChannelType`（`chan<- chan int` の読み直し）・`SendStatement`・`<-x`、
+     check.js の代入の規則（向きのないチャネル → 向きのある型）・`make(chan T[, n])`・`len`・`cap`・`<` の誤り、送受信は向きと型を調べてから「まだ対応していません」（P7-002 で外す）。
+     値は `values.js` の `makeChan`（`buf`・`cap`・`closed`）、`%v`・`%#v`、`makechan: size out of range`。Delve の比べ方（`tests/tools/`）は `chan 入っている数/容量`。例は tests/cases/97・98、compile-errors/231〜242
+     確認はすべて通った（mutation は 3 つ同時の 1 回目に、壊す前の compile-errors が負荷で落ち、流し直して通った）。コミット済み・push はまだ。次は P7-002（送受信）
 
 ### 利用者とのやり取りで決まっていること
 

@@ -20,12 +20,12 @@ import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
-  isMap, typeString, arrayOf, identical, lookupMember, promotedMethod,
+  isMap, isChan, typeString, arrayOf, identical, lookupMember, promotedMethod,
 } from './types.js';
 import {
-  resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, makeSlice, makeMap, mapGet, mapSet, mapDelete,
+  resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, makeSlice, makeMap, makeChan, mapGet, mapSet, mapDelete,
   ptrTo, ptrToVar, ptrLoad, ptrStore, box, valuesEqual, wrapInt, intArith, intShift, intNot, norm, decodeRune,
-  runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, sliceElems,
+  runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, isGoChan, sliceElems,
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
 import { callPackage, strconvSentinel } from './builtins.js';
@@ -133,8 +133,8 @@ export function createRuntime(recorder, ast, { stdin = '' } = {}) {
  * @param {object} [raw] runtime.boundsError の中身 { x, y }
  */
 function runtimePanic(kind, ja, en, loc, raw = null) {
-  // nil の map への書き込みは、本物は runtime error: を付けない（plainError）
-  const text = kind === 'nil-map' ? en : `runtime error: ${en}`;
+  // nil の map への書き込み・make(chan T, 負の数) は、本物は runtime error: を付けない（plainError）
+  const text = kind === 'nil-map' || en.startsWith('makechan:') ? en : `runtime error: ${en}`;
   const p = new GoPanic(kind, ja, loc, `panic: ${text}${kind === 'nil' ? '\n[signal SIGSEGV: segmentation violation]' : ''}`);
   p.value = raw
     ? box({ __type__: 'GoError', msg: text, raw: { x: raw.x, y: raw.y, signed: true, code: 0 } }, BOUNDS_ERROR)
@@ -1231,12 +1231,14 @@ function* builtin(p, env, rt, d, cd) {
       if (isPointer(t)) return ptrLoad(v).length;
       if (isGoSlice(v)) return v.len;
       if (isGoArray(v)) return v.length;
+      if (isGoChan(v)) return v.buf.length;   // バッファに入っている値の数
       return v.items.length;   // map
     }
     case 'cap': {
       const [v] = args;
       if (v === null) return 0;
       if (isGoSlice(v)) return v.cap;
+      if (isGoChan(v)) return v.cap;
       if (isGoPtr(v)) return ptrLoad(v).length;
       return v.length;
     }
@@ -1244,6 +1246,11 @@ function* builtin(p, env, rt, d, cd) {
     case 'make': {
       const t = node.makeType;
       if (isMap(t)) return makeMap(t);
+      if (isChan(t)) {
+        const size = args.length ? Number(args[0]) : 0;
+        if (size < 0) throw runtimePanic('other', 'チャネルのバッファの大きさが負の数です', 'makechan: size out of range', node.loc);
+        return makeChan(t, size);
+      }
       const len = Number(args[0]);
       const cap = args.length > 1 ? Number(args[1]) : len;
       if (len < 0) throw runtimePanic('other', 'make の長さが負の数です', 'makeslice: len out of range', node.loc);

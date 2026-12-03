@@ -358,7 +358,21 @@ class Converter {
         }
         return this.node('TypeExpr', n.from, n.to, { kind: 'iface', methods, embeds });
       }
-      case 'ChannelType': throw this.unsupported('チャネル', n, 'channels');
+      case 'ChannelType': {
+        // chan T・chan<- T・<-chan T（P7-001）
+        const all = this.all(n);
+        const elemNode = all.find(x => x.name !== 'chan' && x.name !== '<-');
+        const dir = all[0].name === '<-' ? 'recv' : all[1]?.name === '<-' ? 'send' : 'both';
+        // chan<- chan int は、@lezer/go では chan と「<- chan int」に分かれる。本物と同じく chan<- (chan int) に読み直す
+        if (dir === 'both' && elemNode?.name === 'ChannelType' && this.all(elemNode)[0].name === '<-') {
+          const inner = this.all(elemNode);
+          const innerElem = inner.find(x => x.name !== 'chan' && x.name !== '<-');
+          const innerDir = inner[2]?.name === '<-' ? 'send' : 'both';
+          const elem = this.node('TypeExpr', inner[1].from, elemNode.to, { kind: 'chan', dir: innerDir, elem: this.type(innerElem) });
+          return this.node('TypeExpr', n.from, n.to, { kind: 'chan', dir: 'send', elem });
+        }
+        return this.node('TypeExpr', n.from, n.to, { kind: 'chan', dir, elem: this.type(elemNode) });
+      }
       case 'ParameterizedType': {
         // 総称型の実体 Stack[int]・Pair[string, int]（ADR-007）
         if (k(0).name !== 'TypeName') throw this.unsupported('パッケージの総称型', n, 'generic types of packages');
@@ -417,7 +431,7 @@ class Converter {
       // 呼び出しでないもの（go f）は、本物と同じく型の検査のエラー（check.js）
       case 'GoStatement': return [this.node('GoStatement', n.from, n.to, { call: this.expr(this.kids(n)[0]) })];
       case 'SelectStatement': throw this.unsupported('select 文', n, 'select statements');
-      case 'SendStatement': throw this.unsupported('チャネル', n, 'channels');
+      case 'SendStatement': return [this.sendStmt(n)];
       case 'TypeSwitchStatement': return [this.typeSwitchStmt(n)];
     }
     throw this.unsupported(`文（${n.name}）`, n, `statement (${n.name})`);
@@ -446,7 +460,14 @@ class Converter {
     if (n.name === 'Assignment' || n.name === 'IncDecStatement') {
       return this.node('ExpressionStatement', n.from, n.to, { expression: this.simpleStmtExpr(n) });
     }
+    if (n.name === 'SendStatement') return this.sendStmt(n);
     return this.node('ExpressionStatement', n.from, n.to, { expression: this.expr(n) });
+  }
+
+  /** ch <- v（送信。型の検査は check.js。評価はまだ。P7-002） */
+  sendStmt(n) {
+    const kids = this.kids(n);
+    return this.node('SendStatement', n.from, n.to, { channel: this.expr(kids[0]), value: this.expr(kids[1]) });
   }
 
   isSimpleStmt(n) {
@@ -653,7 +674,6 @@ class Converter {
         return out;
       case 'UnaryExp': {
         const op = this.text(all[0]);
-        if (op === '<-') throw this.unsupported('チャネル', n, 'channels');
         out.push({ k: 'unary', op, from: all[0].from });
         this.flatten(all[1], out);
         return out;
