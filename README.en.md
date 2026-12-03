@@ -80,7 +80,7 @@ npm run mutation:check   # mutation check: deliberately breaks the engine and ha
 | `tests/engine.test.js`, `tests/parse.test.js` | Unit tests of the engine and parser (including stopping with “not supported yet”) |
 | `tests/messages-en.test.js` | No Japanese left in English error messages |
 | `tests/adr-examples.test.js`, `tests/value-model.test.js` | User-visible examples of design decisions (ADRs) and how values are shown on screen |
-| `tests/ui-memory.test.js`, `tests/ui-deep-recursion.test.js`, `tests/manual.test.js` | Slices and arrows on screen (in a browser), deep recursion, images and links of the manual |
+| `tests/ui-memory.test.js`, `tests/ui-flows.test.js`, `tests/ui-deep-recursion.test.js`, `tests/manual.test.js` | Slices and arrows, goroutine flows on screen (in a browser), deep recursion, images and links of the manual |
 | `tests/harness.test.js`, `tests/docs.test.js`, `tests/loop.test.js` | The harness (hooks, CI), documents, and the loop launcher |
 
 ## How it is built

@@ -80,7 +80,7 @@ npm run mutation:check   # わざと壊す確認（mutation）：わざとエン
 | `tests/engine.test.js`・`tests/parse.test.js` | エンジンとパーサーの単体のテスト（まだ対応していない書き方を「まだ対応していません」で止めることを含む） |
 | `tests/messages-en.test.js` | エラーメッセージの英語表示に日本語が残らないこと |
 | `tests/adr-examples.test.js`・`tests/value-model.test.js` | 設計の決定（ADR）の利用者に見える例、画面への値の見せ方 |
-| `tests/ui-memory.test.js`・`tests/ui-deep-recursion.test.js`・`tests/manual.test.js` | 画面のスライス・矢印（ブラウザで開く）、深い再帰、マニュアルの画像・リンク |
+| `tests/ui-memory.test.js`・`tests/ui-flows.test.js`・`tests/ui-deep-recursion.test.js`・`tests/manual.test.js` | 画面のスライス・矢印、ゴルーチンの流れ（ブラウザで開く）、深い再帰、マニュアルの画像・リンク |
 | `tests/harness.test.js`・`tests/docs.test.js`・`tests/loop.test.js` | ハーネス（hooks・CI）、文書、ループの起動スクリプト |
 
 ## 作り方

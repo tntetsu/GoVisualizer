@@ -179,6 +179,8 @@ export const createGoProfile = (samples, { groups, defaultSample } = {}) => ({
   // 変数の宣言の型（コールスタック・メモリのビューで int x と表示する）。エンジンがフレームに持たせた表を引く
   varType: (name, frame, callStack) => (frame ? frame.varTypes?.[name] : callStack?.[0]?.globalTypes?.[name]) ?? null,
   globalScope: { hideEmpty: true },
+  // 実行の流れ（ADR-008・ADR-009）：本物の Go の書き方（goroutine 1 が main）
+  flowLabel: (f) => `goroutine ${f.id}`,
   controlFlow: { switchCases: true },
   valueModel: goValueModel,
   // コード表示の色分け。先頭の 2 つは HTML エスケープの前に順に当てる。文字列を先にして、文字列の中の // をコメントにしない
