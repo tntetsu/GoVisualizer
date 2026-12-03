@@ -436,7 +436,20 @@
         <figure><img src="manual/ja/view-memory-slice.png" alt="メモリビュー。配列 arr の 5 つのマスと、スライス s の len 3・cap 4・ptr のマス。ptr から arr の 1 番の要素へ矢印が引かれ、s の範囲が帯で示されている" loading="lazy" /><figcaption>メモリ（サンプル「Slices」。<code>s</code> は <code>arr</code> の 1 番からを使い、<code>append</code> しても同じ配列を共有している）</figcaption></figure>
         <figure><img src="manual/ja/view-memory-heap.png" alt="メモリビュー。main の変数 head から、HEAP の側の Node の箱へ矢印が引かれ、箱どうしが Next の矢印でつながっている" loading="lazy" /><figcaption>メモリ（サンプル「Linked List」。<code>&amp;Node{…}</code> で作ったノードを <code>Next</code> でつなぐ）</figcaption></figure>
       </div>
-      <p class="todo">（Phase 4 でループが書く：P4-015 スライスのメモリの見方（<code>len</code>・<code>cap</code>・<code>ptr</code>、<code>append</code> で容量が足りないと新しい配列になり共有が切れること、<code>s[i:j]</code>）と、HEAP の箱の番号）</p>
+      <h4>スライスのメモリの見方</h4>
+      <p>Go のスライスは、要素を自分では持ちません。<strong>元の配列のどこから（<code>ptr</code>）・何個使うか（<code>len</code>）・どこまで使えるか（<code>cap</code>）</strong>の 3 つの組です。メモリのビューは、スライスの変数をこの 3 つのマスで描き、<code>ptr</code> から元の配列のマスへ矢印を引きます。元の配列の下には、そのスライスが使う範囲を帯で描きます（<code>len</code> までは実線、<code>cap</code> の残りは点線。帯の右に変数の名前）。</p>
+      <table>
+        <thead><tr><th>コード</th><th>メモリのビューで起きること</th></tr></thead>
+        <tbody>
+          <tr><td><code>s := arr[1:3]</code></td><td><code>s</code> は <code>arr</code> の 1 番から 2 個（<code>len 2</code>）。<code>cap</code> は元の配列の終わりまでの 4。<code>ptr</code> の矢印は <code>arr</code> の 1 番のマスを指します。要素の写しは作られません</td></tr>
+          <tr><td><code>s[i:j]</code></td><td>新しいスライスは、<code>s</code> の <code>i</code> 番から <code>j-1</code> 番まで（<code>len</code> は <code>j-i</code>、<code>cap</code> は <code>cap(s)-i</code>）。<strong>同じ元の配列を指す</strong>ので、帯が縦に重なります。<code>j</code> は <code>len(s)</code> を超えても、<code>cap(s)</code> までなら書けます（点線の所が見えるようになる）</td></tr>
+          <tr><td><code>s[0] = 20</code></td><td>元の配列のマス（<code>arr[1]</code>）が 20 になります。同じ配列を指すほかのスライス・配列の変数からも、変わった値が見えます</td></tr>
+          <tr><td><code>s = append(s, 40)</code><br>（<code>cap</code> に収まる）</td><td>点線の所の次のマス（<code>arr[3]</code>）に 40 が書かれ、<code>s</code> の帯の実線が 1 つ伸びます。<strong>元の配列を共有したまま</strong>なので、<code>arr</code> も変わります</td></tr>
+          <tr><td><code>t = append(t, i)</code><br>（<code>cap</code> が足りない）</td><td>大きな新しい配列が HEAP の側に作られ、要素が写されて、<code>t</code> の矢印の先が新しい配列に移ります。<strong>ここで共有が切れます</strong>。前の配列を指していたスライスは前の配列を指したままで、<code>t</code> への書き込みは見えません。どの変数からも指されなくなった配列は描かれなくなります</td></tr>
+        </tbody>
+      </table>
+      <p>サンプル「Slices」で、上の順に確かめられます（<code>t</code> の <code>cap</code> は 1・2・4・4・8 と増えます）。<code>make([]int, 2, 5)</code>・<code>[]int{…}</code>・<code>append</code> が作った元の配列は、HEAP の側に <code>[8]int（元の配列）</code> のような見出しの箱で描かれます。<code>nil</code> のスライス（<code>var z []int</code>）は、指す配列がないので <code>nil</code> と書きます。<code>[][]int</code> の行・構造体のフィールド・<code>map</code> の値のスライスは、マスに <code>len 2 cap 2</code> と書いて矢印を引きます（帯は変数のスライスだけに描きます）。</p>
+      <p><strong>HEAP の箱の番号</strong>（<code>#1</code> など）は、その時点で描いている配列・構造体を、<strong>作った順</strong>に 0 から数えた番号です（小さいほど先に作られた）。STACK の中に描く配列・構造体（サンプル「Slices」の <code>arr</code>）も数に入るので、HEAP の側が <code>#1</code> から始まることがあります。番号はステップごとに数え直すので、どの変数からも指されなくなった箱が消えると、後の箱の番号が詰まります。</p>
 
       <h3>振る舞いを見るビュー</h3>
       <table>
