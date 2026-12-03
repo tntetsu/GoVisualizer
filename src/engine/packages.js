@@ -63,6 +63,18 @@ export const STRCONV_NUMERROR = named('strconv.NumError', structOf([
 ]));
 nativeMethods(STRCONV_NUMERROR, [['Error', f([], [T.string])], ['Unwrap', f([], [ERROR])]], true);
 
+/**
+ * strings.Builder（本物と同じく、小文字のフィールド addr（写したかを調べるための自分の場所）と buf（書いたバイト）を持つ。
+ * 検査は外から addr・buf を使わせない。メソッドは評価器の中で動く（native）。ゼロ値のまま使える
+ */
+export const STRINGS_BUILDER = named('strings.Builder');
+STRINGS_BUILDER.underlying = structOf([{ name: 'addr', type: pointerTo(STRINGS_BUILDER) }, { name: 'buf', type: bytes }]);
+nativeMethods(STRINGS_BUILDER, [
+  ['WriteString', f([T.string], [T.int, ERROR])], ['WriteByte', f([T.uint8], [ERROR])], ['WriteRune', f([T.rune], [T.int, ERROR])],
+  ['Write', f([bytes], [T.int, ERROR])], ['String', f([], [T.string])], ['Len', f([], [T.int])], ['Cap', f([], [T.int])],
+  ['Reset', f([], [])], ['Grow', f([T.int], [])],
+], true);
+
 /** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
 export const PACKAGES = {
   fmt: {
@@ -78,6 +90,7 @@ export const PACKAGES = {
     Stringer: { isType: true, type: FMT_STRINGER },
   },
   strings: {
+    Builder: { isType: true, type: STRINGS_BUILDER },
     Contains: { type: f([T.string, T.string], [T.bool]) },
     HasPrefix: { type: f([T.string, T.string], [T.bool]) },
     HasSuffix: { type: f([T.string, T.string], [T.bool]) },

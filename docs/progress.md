@@ -36,5 +36,5 @@
 - [x] P2-027 インターフェースの値の大小の比較（`var v any = 1; _ = v < 1`）を本物と同じエラー（`operator < not defined on interface`）にし、空でないインターフェースと文字列・真偽の定数の演算（`var e error; _ = e + "a"`）の英語の文面を本物と同じにする — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [x] P2-028 メソッドの引数の型だけが違う型をインターフェースに代入したときの英語の文面を本物（`(wrong type for method M)`）と同じにする（エンジンは `(missing method M)`）— `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [x] P2-029 Delve との変数の状態の比較が食い違う 2 つの形（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ）を調べ、比べ方かエンジンを直す — その形の `tests/cases/` の例が、`tests/line-state.test.js` の比較で一致する（`_nostate` にしない）（試した回数: 0）
-- [ ] P2-030 import の別名を付けたパッケージの型（`import str "strings"` の `var b str.Builder`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
+- [x] P2-030 import の別名を付けたパッケージの型（`import str "strings"` の `var b str.Builder`）— `tests/cases/` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-031 `strings.Title`・`strings.EqualFold` のまれな文字（タイトル文字・Unicode の大文字小文字の対応）と、`strconv.ParseFloat(s, 32)` の丸め — `tests/cases/` の例が本物と同じ出力（試した回数: 0）

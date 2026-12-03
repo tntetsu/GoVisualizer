@@ -25,6 +25,10 @@
  *   おらず、Delve は初期化していないメモリ（ゼロ値のことも、前に使ったごみのこともある）を読む。本物の Go のプログラムからは
  *   見えない値なので、見出しの 2 行目からの停止では、その range が宣言した変数を読まない（P2-029。エンジンは見出しの
  *   途中の行で止まらず、変数は最初の繰り返しで初めて見える）
+ * - 標準パッケージの関数（strings.(*Builder).WriteRune など）から stepOut で戻ると、Delve は同じ行の途中（戻り値を変数に
+ *   入れる前）でもう一度止まる。エンジンは標準パッケージの関数をフレームにしないので、そこでは止まらない。
+ *   `n, err := b.WriteRune('あ')` では、本物は b の変化を先に、n・err を次の停止で記録し、エンジンは名前の順（b・err・n）に
+ *   1 つの停止で記録して食い違った。main.go を通らずに同じフレームの同じ行へ戻った停止は記録せず、変化は次の停止に回す（P2-030）
  *
  * 結果は tests/.cache/ に、このファイル・Go の版・ソース・入力のハッシュで残す。
  */
@@ -216,6 +220,8 @@ async function trace(call, funcLines, rangeHeads, maxLine) {
     // 呼ぶときは、呼び出し元の main.go で止まらない）
     const info = funcLines.get(name);
     const entering = !last || stack.length > last.depth || (outside && th.line === info.line);
+    // 標準パッケージの関数から、main.go を通らずに同じフレームの同じ行へ戻った（下のコメントの P2-030）
+    const midLine = outside && !entering && last?.key === key && last.line === th.line;
     outside = false;
     if (entering) {
       prev.delete(key);
@@ -224,8 +230,8 @@ async function trace(call, funcLines, rangeHeads, maxLine) {
     }
     if (entering && th.line === info.line) {
       // 関数に入った最初の停止（func の行）：まだ引数が入っていない
-    } else if (panicking.has(key) || info.oneLine) {
-      // パニックの後のフレーム・1 行で書いた関数
+    } else if (panicking.has(key) || info.oneLine || midLine) {
+      // パニックの後のフレーム・1 行で書いた関数・標準パッケージの関数から戻った行の途中
     } else {
       const args = (await call('ListFunctionArgs', { Scope: { GoroutineID: -1, Frame: 0 }, Cfg: CFG })).result?.Args ?? [];
       const locals = (await call('ListLocalVars', { Scope: { GoroutineID: -1, Frame: 0 }, Cfg: CFG })).result?.Variables ?? [];

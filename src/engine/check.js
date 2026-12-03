@@ -35,6 +35,12 @@ class Env {
   }
 }
 
+/** パッケージの型（strings.Builder）の小文字で始まるフィールドか（パッケージの外からは使えない）。t はポインタでもよい */
+function unexportedPkgField(t, name) {
+  const s = isPointer(t) ? under(t).elem : t;
+  return s.kind === 'named' && s.name.includes('.') && !/^\p{Lu}/u.test(name);
+}
+
 const BUILTIN_NAMES = ['len', 'cap', 'append', 'make', 'new', 'delete', 'copy', 'panic', 'recover', 'print', 'println', 'min', 'max', 'clear'];
 
 function universe() {
@@ -1456,6 +1462,10 @@ class Checker {
       throw this.error(`${typeString(t)} には ${name} というフィールドもメソッドもありません`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
     }
     if (m.kind === 'field') {
+      if (unexportedPkgField(t, name)) {
+        throw this.error(`${name} は ${typeString(under(t).elem ?? t).split('.')[0]} パッケージの中だけで使うフィールドです（小文字で始まる名前は、パッケージの外からは使えません）`, n.property,
+          `${exprString(n)} undefined (cannot refer to unexported field ${name})`);
+      }
       n.fieldPath = m.path;
       // 変数（の中）のフィールド・ポインタの先のフィールドは、代入できる
       const mode = x.mode === 'var' || isPointer(t) ? 'var' : 'value';
@@ -1648,9 +1658,17 @@ class Checker {
             if (el.key.type !== 'Identifier') throw this.error('フィールドの名前を書きます', el.key, `invalid field name ${exprString(el.key)} in struct literal`);
             f = u.fields.find(x => x.name === el.key.name);
             if (!f) throw this.error(`${typeString(t)} に ${el.key.name} というフィールドはありません`, el.key, `unknown field ${el.key.name} in struct literal of type ${typeString(t)}`);
+            if (unexportedPkgField(t, f.name)) {
+              throw this.error(`${f.name} は ${typeString(t).split('.')[0]} パッケージの中だけで使うフィールドです（小文字で始まる名前は、パッケージの外からは使えません）`, el.key,
+                `cannot refer to unexported field ${f.name} in struct literal of type ${typeString(t)}`);
+            }
             el.field = f.name;
           } else {
             f = u.fields[i];
+            if (unexportedPkgField(t, f.name)) {
+              throw this.error(`${f.name} は ${typeString(t).split('.')[0]} パッケージの中だけで使うフィールドなので、${typeString(t)} の値を並べて書くことはできません`, el.value,
+                `implicit assignment to unexported field ${f.name} in struct literal of type ${typeString(t)}`);
+            }
             el.field = f.name;
           }
           const x = this.expr(el.value, env, { elemType: f.type });

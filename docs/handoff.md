@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜029 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜030 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,14 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた。P2-029 で済み）
+- **5 回目の起動の回（P2-030 import の別名を付けたパッケージの型）は済み**（npm test（463 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  別名の解決は前から動いていて、`str.Builder` が通らなかった元は **strings.Builder がまだなかった**こと（別名なしでも「まだ対応していません」）。
+  strings.Builder を本物（strings/builder.go）と同じ形で足した（packages.js の `STRINGS_BUILDER`：小文字のフィールド `addr *Builder`・`buf []byte`、builtins.js の `builderMethod`）。WriteString・Write・WriteByte・WriteRune・String・Len・Cap・Reset・Grow。
+  容量は append と同じ増え方（8・16・32…）、Grow は `2*cap+n` を切り上げ、写した Builder に書くと本物と同じパニック（copyCheck）。画面・Delve の状態にも addr・buf が見え、Delve と一致する。
+  検査：パッケージの型の小文字のフィールドを本物と同じ文面で断る（`b.buf undefined (cannot refer to unexported field buf)`・複合リテラルの `cannot refer to …`・`implicit assignment to unexported field …`）。
+  比べ方：標準パッケージの関数から stepOut で戻ると Delve が同じ行の途中でもう一度止まる（`n, err := g.WriteRune('あ')` で g の変化だけ先に見える）。dlv-states.js で、その停止は記録しないようにした（ADR-004 に 1 行）。
+  例は `tests/cases/73_import_alias_type.go`〜`75_builder_grow_negative.go`、`tests/compile-errors/174_builder_unexported_field.go`〜`177_alias_builder_arg_type.go`。engine.test.js の「まだ対応していない型」の例は strings.Reader に替えた。
+  残り：strings.Reader・strings.NewReader は未対応／fmt.Println(b)（Builder の値そのもの）の出力はアドレスを含むので比べていない
 - **5 回目の起動の回（P2-029 Delve との状態の比較が食い違う 2 つの形）は済み**（npm test（454 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
   **range の見出しが複数の行にまたがる形**（`for _, c := range []struct {…}{{…}} {`）は比べ方の問題だった。Delve は最初の繰り返しの前に見出しの途中の行（リテラルを作る行）で止まり、まだ代入していない range の変数を読む（初期化していないメモリで、ゼロ値のことも、ごみのこともある）。
   tests/tools/dlv-states.js で、見出しの 2 行目からの停止では、その range が宣言した変数（Delve の DeclLine が for の行）を読まないようにした（ADR-004 にも 1 行足した）。エンジンは変えていない。

@@ -13,6 +13,7 @@ import {
   isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
 } from './values.js';
 import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR } from './packages.js';
+import { growCap, roundupsize } from './sizes.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
@@ -440,6 +441,73 @@ function callSplit(name, data, atEOF) {
   }
 }
 
+/**
+ * strings.Builder の中身（本物の strings/builder.go と同じ動き）。
+ * 書くメソッドは、最初に addr（自分の場所）を覚え、写した Builder（addr が自分を指していない）に書くとパニックにする（copyCheck）。
+ * buf は append と同じく容量を増やす（容量 8・16・32…）。Grow は 2*cap+n を割り当ての大きさの区分に切り上げる（bytealg.MakeNoZero）
+ */
+function builderCheck(p, ctx) {
+  const b = ptrLoad(p);
+  if (b.fields.addr === null) { noteHeapWrite(); b.fields.addr = p; }
+  else if (ptrLoad(b.fields.addr) !== b) {
+    throw stringPanic('strings.Builder を写した（値をコピーした）あとで書き込もうとしました。Builder は写さずに、ポインタで渡します',
+      'strings: illegal use of non-zero Builder copied by value', ctx);
+  }
+  return b;
+}
+
+/** buf の後ろにバイトの列（文字列）を足す（append(b.buf, s...) と同じ容量の増え方） */
+function builderAppend(b, bytes) {
+  if (!bytes.length) return;
+  const s = b.fields.buf;
+  const len = s?.len ?? 0, cap = s?.cap ?? 0;
+  const newLen = len + bytes.length;
+  noteHeapWrite();
+  if (s && newLen <= cap) {
+    for (let i = 0; i < bytes.length; i++) s.array[s.offset + len + i] = bytes.charCodeAt(i);
+    b.fields.buf = makeSlice(s.__g.type, s.array, s.offset, newLen, cap);
+    return;
+  }
+  b.fields.buf = builderRealloc(s, newLen > cap ? growCap(newLen, cap, T.uint8) : cap);
+  const t = b.fields.buf;
+  for (let i = 0; i < bytes.length; i++) t.array[len + i] = bytes.charCodeAt(i);
+  t.len = newLen;
+}
+
+/** 容量 cap の新しい配列に、今の buf の中身を写したスライス（長さは今のまま） */
+function builderRealloc(s, cap) {
+  const len = s?.len ?? 0;
+  const arr = makeArray(arrayOf(T.uint8, cap));
+  arr.__g.backing = true;
+  for (let i = 0; i < len; i++) arr[i] = s.array[s.offset + i];
+  return makeSlice(sliceOf(T.uint8), arr, 0, len, cap);
+}
+
+function builderMethod(name, args, ctx) {
+  const [p, x] = args;
+  const read = () => ptrLoad(p).fields.buf;
+  switch (name) {
+    case 'String': return sliceElems(read()).map(c => String.fromCharCode(c)).join('');
+    case 'Len': return read()?.len ?? 0;
+    case 'Cap': return read()?.cap ?? 0;
+    case 'Reset': { const b = ptrLoad(p); noteHeapWrite(); b.fields.addr = null; b.fields.buf = null; return undefined; }
+    case 'Grow': {
+      const b = builderCheck(p, ctx);
+      if (x < 0) throw stringPanic('strings.Builder の Grow に負の数を渡しました', 'strings.Builder.Grow: negative count', ctx);
+      const s = b.fields.buf, len = s?.len ?? 0, cap = s?.cap ?? 0;
+      if (cap - len < Number(x)) { noteHeapWrite(); b.fields.buf = builderRealloc(s, roundupsize(2 * cap + Number(x), true)); }
+      return undefined;
+    }
+  }
+  const b = builderCheck(p, ctx);
+  switch (name) {
+    case 'WriteString': builderAppend(b, x); return tuple([x.length, null]);
+    case 'Write': { const bs = sliceElems(x).map(c => String.fromCharCode(c)).join(''); builderAppend(b, bs); return tuple([bs.length, null]); }
+    case 'WriteByte': builderAppend(b, String.fromCharCode(Number(x))); return null;
+    default: { const r = runeToString(x); builderAppend(b, r); return tuple([r.length, null]); }   // WriteRune
+  }
+}
+
 /** バイトの列（文字列）→ []byte のスライス（長さと容量は同じ） */
 function byteSlice(bytes) {
   const arr = makeArray(arrayOf(T.uint8, bytes.length), [...bytes].map(c => c.charCodeAt(0)));
@@ -594,6 +662,10 @@ export function callPackage(name, args, ctx) {
       }
       return out;
     }
+
+    case 'strings.Builder.WriteString': case 'strings.Builder.Write': case 'strings.Builder.WriteByte': case 'strings.Builder.WriteRune':
+    case 'strings.Builder.String': case 'strings.Builder.Len': case 'strings.Builder.Cap': case 'strings.Builder.Reset': case 'strings.Builder.Grow':
+      return builderMethod(name.slice('strings.Builder.'.length), args, ctx);
 
     // ── bufio ──
     case 'bufio.NewScanner': {
