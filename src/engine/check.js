@@ -943,8 +943,8 @@ class Checker {
           if (t && !isIface(t) && !notIface) {
             const miss = missingMethod(t, x.type);
             if (miss) {
-              throw this.error(`${exprString(expression)} の型 ${typeString(x.type)} は、${at.text} の値を持てません（${at.text} にはメソッド ${miss.name} が${miss.ptrRecv ? 'ありません（ポインタのレシーバのメソッドです）' : 'ありません'}）`, { loc: at.loc },
-                `impossible type switch case: ${at.text}\n\t${exprString(expression)} (${this.desc(x)}) cannot have dynamic type ${at.text} (${miss.ptrRecv ? `method ${miss.name} has pointer receiver` : `missing method ${miss.name}`})`);
+              throw this.error(`${exprString(expression)} の型 ${typeString(x.type)} は、${at.text} の値を持てません（${at.text} ${missJa(miss)}）`, { loc: at.loc },
+                `impossible type switch case: ${at.text}\n\t${exprString(expression)} (${this.desc(x)}) cannot have dynamic type ${at.text} (${missDetail(miss)}`);
             }
           }
           c.typeList.push(t);
@@ -1040,9 +1040,11 @@ class Checker {
 
   notImplement(x, t, context, miss) {
     const node = x.node;
-    const detail = miss?.ptrRecv ? `method ${miss.name} has pointer receiver` : `missing method ${miss?.name}`;
-    return this.error(`${typeString(x.type)} は ${typeString(t)} のメソッド ${miss?.name} を持っていません${miss?.ptrRecv ? `（${miss.name} はポインタのレシーバのメソッドなので、&${exprString(node)} を渡します）` : ''}`, node,
-      `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}: ${typeString(x.type)} does not implement ${typeString(t)} (${detail})`);
+    const ja = miss?.wrongType
+      ? `${typeString(x.type)} ${missJa(miss)}ので、${typeString(t)} の場所に入れられません`
+      : `${typeString(x.type)} は ${typeString(t)} のメソッド ${miss?.name} を持っていません${miss?.ptrRecv ? `（${miss.name} はポインタのレシーバのメソッドなので、&${exprString(node)} を渡します）` : ''}`;
+    return this.error(ja, node,
+      `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}: ${typeString(x.type)} does not implement ${typeString(t)} (${missDetail(miss)}`);
   }
 
   /** 型 from の値を型 to の場所に入れられるか（型だけで） */
@@ -1177,7 +1179,7 @@ class Checker {
         n.assertType = t;
         if (!isIface(t)) {
           const miss = missingMethod(t, x.type);
-          if (miss) throw this.error(`${typeString(t)} は ${typeString(x.type)} のメソッド ${miss.name} を持っていません`, n.typeExpr, `impossible type assertion: ${exprString(n)}\n\t${typeString(t)} does not implement ${typeString(x.type)} (missing method ${miss.name})`);
+          if (miss) throw this.error(miss.wrongType ? `${typeString(t)} ${missJa(miss)}ので、${typeString(x.type)} の値を ${typeString(t)} として取り出せません` : `${typeString(t)} は ${typeString(x.type)} のメソッド ${miss.name} を持っていません`, n.typeExpr, `impossible type assertion: ${exprString(n)}\n\t${typeString(t)} does not implement ${typeString(x.type)} (${missDetail(miss)}`);
         }
         return { mode: 'value', type: t };
       }
@@ -1942,6 +1944,21 @@ class Checker {
 
 /** 英語の序数（1st・2nd・3rd・4th） */
 /** 利用者が書いた関数（関数リテラル・宣言した関数・メソッドの値）か */
+/** メソッドが足りない理由の英語（本物の types2 と同じ。型だけが違えば、続きの行に have・want を書く。閉じ括弧まで） */
+function missDetail(miss) {
+  if (miss?.wrongType) {
+    const sig = (t) => `${miss.name}${typeString({ ...t, names: undefined }).slice(4)}`; // 本物は引数の名前を書かない
+    return `wrong type for method ${miss.name})\n\t\thave ${sig(miss.wrongType)}\n\t\twant ${sig(miss.want)}`;
+  }
+  return (miss?.ptrRecv ? `method ${miss.name} has pointer receiver` : `missing method ${miss?.name}`) + ')';
+}
+
+/** メソッドが足りない理由の日本語（「〜には」に続ける。型だけが違うときは、持っている型と求められる型を書く） */
+function missJa(miss) {
+  if (miss.wrongType) return `のメソッド ${miss.name} の型が ${typeString(miss.wrongType)} で、求められる ${typeString(miss.want)} と違う`;
+  return `にはメソッド ${miss.name} が${miss.ptrRecv ? 'ありません（ポインタのレシーバのメソッドです）' : 'ありません'}`;
+}
+
 function isUserFunc(n) {
   return n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression' || (n.type === 'Identifier' && n.ref?.kind === 'func') || !!n.methodValue;
 }

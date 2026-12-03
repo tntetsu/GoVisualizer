@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜027 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜028 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,9 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **5 回目の起動の回（P2-028 メソッドの型だけが違うときの文面）は済み**（npm test（449 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  check.js の `missDetail`・`missJa` で、インターフェースへの代入・型アサーション・型 switch の case の 3 か所を、メソッドの型だけが違うとき本物と同じ `(wrong type for method M)` と続きの行 `\t\thave M(int) float64`・`\t\twant …`（引数の名前は書かない）にした（`missingMethod` は前から `wrongType` を返していた）。日本語は「Sq のメソッド Scale の型が func(f int) float64 で、求められる func(f float64) float64 と違うので…」。
+  例は `tests/compile-errors/170_iface_wrong_method_type.go`〜`173_switch_wrong_method_type.go`、have・want の行は engine.test.js で確かめる（比較のテストは最初の行だけを比べるため）
 - **5 回目の起動の回（P2-027 インターフェースの大小の比較・定数との演算）は済み**（npm test（445 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）を同時に流し、例のファイルも tests/ なのでわざと壊す確認（mutation。76 通り）も足して流し、すべて通った。待つあいだに、回のセッションが自分の応答に知らせの形の文を書き、それを本物の終わりの知らせと取り違えて、まだ動いている確認のログを読みに行った（本物の知らせは処理の終わりのあとに届いていた）。前景の `timeout … tail --pid` で終わりを待ち直した。知らせは本物（task-notification）だけを信じる。ローカルにコミット。push はしていない）：
   check.js の `binaryTypes` で、インターフェースの値の `<`・`<=`・`>`・`>=`（相手が定数・具体的な型・インターフェースのどれでも）を本物と同じ `invalid operation: v < 1 (operator < not defined on interface)` にした（前は any と定数・具体的な型の比べは通って実行できていた）。
   メソッドを持つインターフェースと型の決まっていない文字列・真偽の定数（`e + "a"`・`e == "a"`・`true && s`・`e += "a"`）は、本物と同じ `cannot convert "a" (untyped string constant) to type interface{Error() string}`（型は中身で書く）。例は `tests/compile-errors/164_iface_ordered_cmp_const.go`〜`169_iface_string_const_eq.go`。

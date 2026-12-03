@@ -283,3 +283,11 @@ test('%w を fmt.Errorf の外で使うと %!w(型=&{…})。包んだ error は
   ].join('\n'), '', 'import (\n\t"errors"\n\t"fmt"\n)'));
   assert.match(Buffer.from(r.stdout).toString(), /^%!w\(\*fmt\.wrapError=&\{a: x 0x[0-9a-f]+\}\)\n%!w\(\*fmt\.wrapErrors=&\{b a: x a: x \[(0x[0-9a-f]+) \1\]\}\)\n%!w\(\*fmt\.wrapError=&\{c %!w\(<nil>\) <nil>\}\)\n$/);
 });
+
+test('メソッドの型だけが違うとき、本物と同じく続きの行に have・want を書く（引数の名前は書かない。P2-028）', () => {
+  const pre = 'type Shape interface{ Scale(f float64) float64 }\ntype Sq struct{}\nfunc (q Sq) Scale(f int) float64 { return 0 }\n';
+  let e = null;
+  try { check(parse(main('\tvar s Shape = Sq{}\n\t_ = s', pre))); } catch (err) { e = err; }
+  assert.equal(e.go.split('\n').slice(1).join('\n'), '\t\thave Scale(int) float64\n\t\twant Scale(float64) float64');
+  assert.match(e.message, /Sq のメソッド Scale の型が func\(f int\) float64 で、求められる func\(f float64\) float64 と違うので、Shape の場所に入れられません/);
+});
