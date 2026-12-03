@@ -664,6 +664,108 @@ function* chanRecv(ch, rt) {
   return yield park(rt, 'chan receive', ch.recvq, {});
 }
 
+// ── sync（ADR-009 の 2） ──────────────────────────────────────────────────────
+
+/** WaitGroup・Mutex の待っているゴルーチンの列（値の外に持つ。写した値は列を持たない） */
+const syncWaiters = new WeakMap();
+const waitersOf = (o) => { let q = syncWaiters.get(o); if (!q) syncWaiters.set(o, q = []); return q; };
+
+/** WaitGroup の state（数は上位 32 ビット、待っている数は下位 32 ビット。本物と同じ） */
+const wgCount = (wg) => Number(BigInt.asIntN(32, BigInt(wg.fields.state) >> 32n));
+function wgSet(wg, count, waiters) {
+  noteHeapWrite();
+  wg.fields.state = norm((BigInt.asUintN(32, BigInt(count)) << 32n) | BigInt(waiters));
+}
+
+/** Mutex の state（ロック中 1・起こした相手がいる 2・待っている数 × 8。本物と同じ） */
+function muSet(mu, locked, woken, waiters) {
+  noteHeapWrite();
+  mu.fields.state = (locked ? 1 : 0) | (woken ? 2 : 0) | (waiters << 3);
+}
+
+/**
+ * sync のメソッド。待つもの（Wait・Lock）は本物の待ちの理由（sync.WaitGroup.Wait・sync.Mutex.Lock）で待つ。
+ * 起こすときは、本物の semrelease と同じく、待っていた相手を次に動く席へ（自分は続ける）
+ */
+function* syncCall(p, rt) {
+  const loc = p.node?.loc;
+  const [recv, ...args] = p.args;
+  const o = ptrLoad(recv);
+  switch (p.name) {
+    case 'sync.WaitGroup.Add': return wgAdd(o, Number(args[0]), rt, loc);
+    case 'sync.WaitGroup.Done': return wgAdd(o, -1, rt, loc);
+    case 'sync.WaitGroup.Wait': {
+      if (wgCount(o) === 0) return undefined;
+      const q = waitersOf(o);
+      wgSet(o, wgCount(o), q.length + 1);
+      yield park(rt, 'sync.WaitGroup.Wait', q, {});
+      return undefined;
+    }
+    case 'sync.WaitGroup.Go': {
+      // 本物：Add(1) してから go func() { defer wg.Done(); f() }()
+      wgAdd(o, 1, rt, loc);
+      const f = args[0];
+      const body = function* () {
+        yield invoke(funcCall(f, [], p.node), null, rt, 1, 0);
+        wgAdd(o, -1, rt, loc);
+      };
+      rt.sched.spawn(body(), { name: 'sync.(*WaitGroup).Go.func1', kind: 'goroutine', createdAt: loc });
+      return undefined;
+    }
+    case 'sync.Mutex.Lock': {
+      // 起こされたら、もう一度ロックを試す（その間にほかのゴルーチンが取っていれば、列の先頭でまた待つ。本物の lockSlow）
+      const q = waitersOf(o);
+      let woken = false;
+      for (;;) {
+        const st = o.fields.state;
+        if (!(st & 1)) { muSet(o, true, woken ? false : (st & 2) !== 0, q.length); return undefined; }
+        muSet(o, true, woken ? false : (st & 2) !== 0, q.length + 1);
+        const g = rt.sched.cur;
+        g.wait = 'sync.Mutex.Lock';
+        if (woken) q.unshift({ g }); else q.push({ g });
+        yield BLOCK;
+        woken = true;
+      }
+    }
+    default: {
+      // sync.Mutex.Unlock（sync の native のメソッドはこれで全部）
+      const st = o.fields.state;
+      if (!(st & 1)) {
+        const pn = new GoPanic('other', 'ロックしていない Mutex を Unlock しました', loc, 'fatal error: sync: unlock of unlocked mutex');
+        pn.fatal = true;
+        throw pn;
+      }
+      const q = waitersOf(o);
+      // 待っている相手がいて、まだ誰も起こしていなければ、1 つ起こす（起こされた相手がロックを取り直す）
+      if (q.length && !(st & 2)) {
+        const w = q.shift();
+        muSet(o, false, true, q.length);
+        rt.sched.ready(w.g);
+      } else muSet(o, false, (st & 2) !== 0, q.length);
+      return undefined;
+    }
+  }
+}
+
+/** WaitGroup の数を delta だけ変える。負になればパニック。0 になれば、待っていた全員を起こす */
+function wgAdd(wg, delta, rt, loc) {
+  const n = wgCount(wg) + delta;
+  if (n < 0) {
+    const en = 'sync: negative WaitGroup counter';
+    const pn = new GoPanic('custom', 'WaitGroup の数が負になりました（Add より Done が多い）', loc, `panic: ${en}`);
+    pn.value = en;
+    throw pn;
+  }
+  const q = waitersOf(wg);
+  if (n === 0 && q.length) {
+    wgSet(wg, 0, 0);
+    for (const w of q.splice(0)) rt.sched.ready(w.g);
+    return undefined;
+  }
+  wgSet(wg, n, q.length);
+  return undefined;
+}
+
 // ── スライス・複合リテラル ──────────────────────────────────────────────────────
 
 /** スライスの元の配列（箱）。画面のメモリのビューで、スライスが共有する配列として見せる */
@@ -1082,6 +1184,7 @@ function* invoke(p, env, rt, d, cd) {
     case 'pkg':
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
       if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length;
+      if (p.name.startsWith('sync.')) return yield syncCall(p, rt);
       return callPackage(p.name, p.args, pkgCtx(p.node, rt, d, cd));
     case 'errorMethod': return p.recv.msg;
     case 'user': return yield callFunction(p.fn, p.args, rt, d, cd, p.node?.loc, { recv: p.recv, closureEnv: p.closureEnv, callNode: p.node });

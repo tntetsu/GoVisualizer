@@ -62,6 +62,10 @@
    ループの案のとおり壊し方を足し（見つけるのは単体のテスト）、108 を _anyorder にして、ループの作業と合わせて 3 つの確認を流している。7323777 でコミットし push 済み。
    **起動し直し**（12-04、田中さん「push して、残りの 5 項目・4 時間で」）：`node scripts/loop.mjs --items 5 --hours 4`（P7-004〜008）。終わったら結果・inbox・費用を報告し、push の許可を取る
    - 各回の中身（P7-001〜003）は [handoff-history.md](handoff-history.md) の 12-04 の節と各回のコミット
+   - P7-004 は済み（ループの回。3 つの確認は通り、コミットした。push はまだ）：`sync.WaitGroup`（Add・Done・Wait・Go）・`sync.Mutex`（Lock・Unlock）。packages.js の SYNC_WAITGROUP・SYNC_MUTEX（中身は本物と同じ形の state・sema）、
+     interpreter.js の syncCall（起こした相手は次に動く席へ。Mutex は起こされた相手がロックを取り直し、取られていれば列の先頭で待つ＝本物の lockSlow）。例は tests/cases/109〜116（すべて本物と同じ）。
+     残したこと：Mutex の飢餓モード（1 ms 以上待つと直接渡す。仮の時計の P7-005 と合わせて考える）・`f := wg.Done` のようなメソッドの値（callPackage を通るので sync は断られる）・
+     Delve の比較（P7-006）では、本物の WaitGroup・Mutex のフィールドの入れ子（noCopy・atomic.Uint64・internal/sync.Mutex）とそろえる必要がある
 
 ### 利用者とのやり取りで決まっていること
 

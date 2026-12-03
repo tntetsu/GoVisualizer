@@ -94,6 +94,16 @@ nativeMethods(STRINGS_BUILDER, [
   ['Reset', f([], [])], ['Grow', f([T.int], [])],
 ], true);
 
+/**
+ * sync.WaitGroup・sync.Mutex（ADR-009 の 2）。中身は本物と同じ形の小文字のフィールド（検査は外から使わせない）：
+ * WaitGroup の state は「数（上位 32 ビット）・待っている数（下位 32 ビット）」、Mutex の state は「ロック中（1）・起こした相手がいる（2）・待っている数 × 8」。
+ * メソッドは評価器の中で動く（native。待つものがあるので interpreter.js の syncCall）。ゼロ値のまま使える
+ */
+export const SYNC_WAITGROUP = named('sync.WaitGroup', structOf([{ name: 'state', type: T.uint64 }, { name: 'sema', type: T.uint32 }]));
+nativeMethods(SYNC_WAITGROUP, [['Add', f([T.int], [])], ['Done', f([], [])], ['Wait', f([], [])], ['Go', f([f([], [])], [])]], true);
+export const SYNC_MUTEX = named('sync.Mutex', structOf([{ name: 'state', type: T.int32 }, { name: 'sema', type: T.uint32 }]));
+nativeMethods(SYNC_MUTEX, [['Lock', f([], [])], ['Unlock', f([], [])]], true);
+
 /** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
 /** cmp.Ordered：大小を比べられる型の集まり（型パラメータの制約にだけ書ける。ADR-007） */
 export const CMP_ORDERED = named('cmp.Ordered', Object.assign(ifaceOf([]), {
@@ -214,6 +224,10 @@ export const PACKAGES = {
     Unwrap: { type: f([ERROR], [ERROR]) },
     As: { type: f([ERROR, ANY], [T.bool]) },
     Join: { type: f([sliceOf(ERROR)], [ERROR], true) },
+  },
+  sync: {
+    WaitGroup: { isType: true, type: SYNC_WAITGROUP },
+    Mutex: { isType: true, type: SYNC_MUTEX },
   },
   runtime: {
     Gosched: { type: f([], []) },
