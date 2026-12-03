@@ -71,10 +71,14 @@ test('CLAUDE.md・docs/ の文書が指す、このリポジトリのファイ�
     'tests/eval-order.test.js', 'tests/manual.test.js']);
   // エンジン（src/）は Phase 0 で作る。src/ ができたら、この行を消す
   const engineLater = (p) => p.startsWith('src/') && !existsSync(join(ROOT, 'src'));
+  // .gitignore に当たる場所（tests/.cache/ など）は、テストを流すうちに作られる。あるかどうかが流す順で変わるので、調べない
+  // （HAR-012：ADR-004 の tests/.cache/ が、CI でテストの順が変わったときだけ「ない」になった）
+  // ディレクトリだけに当たる書き方（tests/.cache/）もあるので、末尾に / を付けた形でも調べる
+  const ignored = (p) => [p, `${p}/`].some(q => { try { execFileSync('git', ['check-ignore', '-q', '--no-index', q], { cwd: ROOT }); return true; } catch { return false; } });
   const missing = [];
   for (const f of files) {
     for (const p of referencedPaths(f)) {
-      if (!existsSync(join(ROOT, p)) && !planned.has(p) && !engineLater(p)) missing.push(`${f} → ${p}`);
+      if (!existsSync(join(ROOT, p)) && !planned.has(p) && !engineLater(p) && !ignored(p)) missing.push(`${f} → ${p}`);
     }
   }
   assert.deepEqual(missing, []);

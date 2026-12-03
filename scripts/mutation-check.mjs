@@ -144,6 +144,8 @@ const MUTATIONS = [
   { name: '文書：台帳の番号のない、他のリポジトリに回した課題', file: 'docs/adr/ADR-098-probe.md', from: null,
     to: '# ADR-098\n\n## 影響\n\n- 画面の変更になるので、使ってみてから決める\n', test: 'tests/docs.test.js' },
   { name: '文書：台帳にない番号（XR-NNN）を引継ぎに書く（HAR-001・Cpp-HAR-030）', file: 'docs/handoff.md', from: '\n### 今の状態\n', to: '\n### 今の状態\n\n- 台帳 XR-999 の probe\n', test: 'tests/docs.test.js' },
+  { name: '文書：引継ぎが、ないファイル（.gitignore に当たらない）を指す（HAR-012：.gitignore の場所を調べないようにした所が、ほかの場所まで見逃さない）', file: 'docs/handoff.md',
+    from: '\n### 今の状態\n', to: '\n### 今の状態\n\n- `scripts/no-such-probe.mjs` を見る\n', test: 'tests/docs.test.js' },
   { name: '文書：引継ぎに古い「0.」の節を残す', file: 'docs/handoff.md', from: '\n## 0. 最新', to: "\n## 0'. 前のセッション\n\n## 0. 最新", test: 'tests/docs.test.js' },
   { name: '文書：agentic-coding-notes のファイルを、このリポジトリのファイルとして探す', file: 'tests/docs.test.js',
     from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
