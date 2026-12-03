@@ -30,10 +30,9 @@ test('ADR-001 例 3：if の { を次の行に書くと、本物と同じ文面�
 });
 
 // go 文は ADR-009（Phase 7 の土台）で読むようになったので、例をチャネルに替えた（2026-12-04）。
-// チャネルの型と make は P7-001 で使えるようになったので、例を送信に替えた（送受信は P7-002）
-test('ADR-001 例 4：チャネルの送信は「まだ対応していません」と説明する', () => {
-  assert.match(error(prog('\tch := make(chan int, 1)\n\tch <- 1', { imports: [] })).message, /チャネルの送信 はまだ対応していません/);
-  assert.match(error(prog('\tch := make(chan int, 1)\n\t_ = <-ch', { imports: [] })).message, /チャネルの受信 はまだ対応していません/);
+// チャネルの型と make は P7-001、送受信は P7-002 で使えるようになったので、例を select に替えた（select は P7-005）
+test('ADR-001 例 4：select 文は「まだ対応していません」と説明する', () => {
+  assert.match(error(prog('\tch := make(chan int, 1)\n\tselect {\n\tcase v := <-ch:\n\t\t_ = v\n\t}', { imports: [] })).message, /select 文 はまだ対応していません/);
 });
 
 test('ADR-002 例 1：int8 の 127 に 1 を足すと -128（折り返す）', () => {

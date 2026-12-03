@@ -621,6 +621,8 @@ class Checker {
       return [x.type, T.bool];
     }
     if (node.type === 'TypeAssertion' && n === 2) { node.commaOk = true; return [x.type, T.bool]; }
+    // v, ok := <-ch
+    if (node.type === 'UnaryExpression' && node.operator === '<-' && n === 2) { node.commaOk = true; return [x.type, T.bool]; }
     if (types.length !== n) {
       throw this.error(`左の${what === 'variable' ? '変数' : '式'}は ${n} 個ですが、${call ?? exprString(node)} が返す値は ${types.length} 個です`, node,
         `assignment mismatch: ${n} ${what}${n > 1 ? 's' : ''} but ${call ? `${call} returns` : `${exprString(node)} has`} ${types.length} value${types.length > 1 ? 's' : ''}`);
@@ -812,7 +814,7 @@ class Checker {
         return x;
       }
       case 'SendStatement': {
-        // 送信 ch <- v：向きと型を調べる。送信そのものはまだ（P7-002）
+        // 送信 ch <- v：向きと型を調べる
         const c = this.expr(s.channel, env);
         this.single(c, s.channel);
         const v = this.expr(s.value, env);
@@ -821,7 +823,8 @@ class Checker {
         if (u?.kind !== 'chan') throw this.error(`${exprString(s.channel)} はチャネルではないので、<- で送れません`, s, `invalid operation: cannot send to non-channel ${typeString(u)} ${exprString(s.channel)} (${this.desc(c)})`);
         if (u.dir === 'recv') throw this.error(`${exprString(s.channel)} は受け取るだけのチャネル（${typeString(c.type)}）なので、送れません`, s, `invalid operation: cannot send to receive-only channel ${typeString(u)} ${exprString(s.channel)} (${this.desc(c)})`);
         this.assign(v, u.elem, 'send');
-        throw new GoUnsupportedError('チャネルの送信', s.loc, 'channel send');
+        s.elemType = u.elem;
+        return;
       }
       case 'FallthroughStatement': {
         if (!this.fallthroughOk?.has(s)) throw this.error('fallthrough は switch の case の最後の文にだけ書けます', s, 'fallthrough statement out of place');
@@ -861,6 +864,7 @@ class Checker {
       return;
     }
     const x = this.expr(e, env, { stmt: true });
+    if (e.type === 'UnaryExpression' && e.operator === '<-') return;   // 受け取った値を捨てる <-ch
     if (e.type === 'CallExpression' && e.callKind !== 'conversion' && !(e.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(e.callee.name))) return;
     throw this.error(`${exprString(e)} の値を使っていません（式だけの文は書けません）`, e, `${exprString(e)} (${this.desc(x)}) is not used`);
   }
@@ -1534,11 +1538,11 @@ class Checker {
     if (op === '*' && x.mode === 'type') return { mode: 'type', type: pointerTo(x.type) };
     this.single(x, n.argument);
     if (op === '<-') {
-      // 受信 <-ch：向きと型を調べる。受信そのものはまだ（P7-002）
+      // 受信 <-ch：向きと型を調べる
       const u = under(x.type);
       if (u?.kind !== 'chan') throw this.error(`${exprString(n.argument)} はチャネルではないので、<- で受け取れません`, n.argument, `invalid operation: cannot receive from non-channel ${typeString(u)} ${exprString(n.argument)} (${this.desc(x)})`);
       if (u.dir === 'send') throw this.error(`${exprString(n.argument)} は送るだけのチャネル（${typeString(x.type)}）なので、受け取れません`, n.argument, `invalid operation: cannot receive from send-only channel ${typeString(u)} ${exprString(n.argument)} (${this.desc(x)})`);
-      throw new GoUnsupportedError('チャネルの受信', n.loc, 'channel receive');
+      return { mode: 'value', type: u.elem };
     }
     if (op === '*') {
       if (x.mode === 'nil') throw this.error('nil の指す先は読めません', n, 'invalid operation: cannot indirect nil');

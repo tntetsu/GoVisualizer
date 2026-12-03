@@ -93,7 +93,7 @@ ADR-009 の範囲。順は本物の `GOMAXPROCS=1`（trampoline.js の `Schedule
 出力の順が同期（チャネル・`WaitGroup`）で決まらない例（スケジューラーまかせの順）は、本物でもマシンの速さで順が変わるので、名前に `_anyorder` を付ける（行を並べ替えて比べる。HAR-014）。
 
 - [x] P7-001 チャネルの型と値：`chan T`・`chan<- T`・`<-chan T`（parse・check・types の型の書き方と代入の規則・`%v`・`%T`）、`make(chan T)`・`make(chan T, n)`、`len`・`cap`、`nil` のチャネル、ゼロ値。送受信はまだ「まだ対応していません」でよい — `tests/compile-errors/` の例（向きの誤り・`invalid operation: cannot send to receive-only channel` など）が本物と同じ最初のエラー（試した回数: 0）
-- [ ] P7-002 送信・受信・待つ：`ch <- v`・`<-ch`・`v, ok := <-ch`。待っている相手がいれば値を直接渡し、相手を `sched.ready` で次に動く席へ（自分は続ける）。バッファの空き・値を使う。どちらもなければ `BLOCK`（待ちの理由は本物の `chan send`・`chan receive`・`chan receive (nil chan)`）。デッドロックの例 — `tests/cases/` の例（生産者と消費者・バッファあり）が本物と同じ出力（順まで）と終了コード（試した回数: 0）
+- [x] P7-002 送信・受信・待つ：`ch <- v`・`<-ch`・`v, ok := <-ch`。待っている相手がいれば値を直接渡し、相手を `sched.ready` で次に動く席へ（自分は続ける）。バッファの空き・値を使う。どちらもなければ `BLOCK`（待ちの理由は本物の `chan send`・`chan receive`・`chan receive (nil chan)`）。デッドロックの例 — `tests/cases/` の例（生産者と消費者・バッファあり）が本物と同じ出力（順まで）と終了コード（試した回数: 0）
 - [ ] P7-003 `close`・`for v := range ch`・閉じたチャネルからの受信（ゼロ値と `false`）・閉じたチャネルへの送信と 2 回の `close` と `nil` の `close` のパニック（本物の文面）。scripts/mutation-check.mjs に「Gosched を全体の列でなく自分の列に入れる」壊し方を足す（チャネルで起こされるゴルーチンがあると順が変わる） — `tests/cases/` の例が本物と同じ（試した回数: 0）
 - [ ] P7-004 `sync.WaitGroup`（`Add`・`Done`・`Wait`・`Go`。負の数のパニック）・`sync.Mutex`（`Lock`・`Unlock`。ロックしていない `Unlock` の fatal error）。待ちの理由は本物の `sync.WaitGroup.Wait`・`sync.Mutex.Lock` — `tests/cases/` の例（`worker 4 0 1 2 3` の順を含む）が本物と同じ（試した回数: 0）
 - [ ] P7-005 `select`（`default` を含む。準備のできた case が複数なら、決まった種の乱数で選ぶ。本物との比較は 1 つだけ準備できた形で）と、`time.Sleep`・`time.After`・`time.Duration`・`time.Millisecond` など（仮の時計：本当には待たない。眠っているゴルーチンは起きる時刻の順。全員が止まったら時計を進める） — `tests/cases/` の例が本物と同じ（試した回数: 0）

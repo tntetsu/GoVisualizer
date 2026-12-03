@@ -14,7 +14,7 @@
  * 記録は共通コアの Recorder の enter()・exit() で、子を評価する間を yield ではさむ
  */
 import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
-import { drive, TICK, GOSCHED, Scheduler } from './trampoline.js';
+import { drive, TICK, GOSCHED, BLOCK, Scheduler } from './trampoline.js';
 import { registerEnglish } from './messages-en.js';
 import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
@@ -177,7 +177,8 @@ function conv(v, from, to) {
 
 /** 文に入った所（ゴルーチンを切り替えられる所。ADR-005 の 'tick'）。ブロックは中の文で止まるので入れない */
 const TICK_TYPES = new Set(['ExpressionStatement', 'VariableDeclaration', 'IfStatement', 'ForStatement', 'ForOfStatement', 'SwitchStatement',
-  'LabeledStatement', 'BreakStatement', 'ContinueStatement', 'FallthroughStatement', 'ReturnStatement', 'DeferStatement', 'GoStatement', 'EmptyStatement']);
+  'LabeledStatement', 'BreakStatement', 'ContinueStatement', 'FallthroughStatement', 'ReturnStatement', 'DeferStatement', 'GoStatement', 'EmptyStatement',
+  'SendStatement']);
 
 /**
  * ノードを評価して記録する。os.Exit は ExitSignal を投げるが、各ノードの記録は閉じてから投げ直す
@@ -284,6 +285,14 @@ function* _eval(node, env, rt, depth, callDepth) {
       const call = node.call;
       const prepared = yield prepareCall(call, env, rt, d, callDepth);
       rt.sched.spawn(invoke(prepared, null, rt, 1, 0), { name: goName(prepared, call), kind: 'goroutine', createdAt: node.loc });
+      return undefined;
+    }
+
+    case 'SendStatement': {
+      // 送信 ch <- v：チャネル、値の順に評価してから送る（本物と同じ）
+      const ch = yield val(node.channel);
+      const v = conv(yield val(node.value), node.value.gtype, node.elemType);
+      yield chanSend(ch, v, rt);
       return undefined;
     }
 
@@ -570,6 +579,10 @@ function* unary(node, env, rt, d, cd) {
   }
   if (op === '*') return (yield place(node, env, rt, d, cd)).get();
   const v = yield value(node.argument, env, rt, d, cd);
+  if (op === '<-') {
+    const r = yield chanRecv(v, rt);
+    return node.commaOk ? tuple([r.value, r.ok]) : r.value;
+  }
   const t = node.gtype;
   switch (op) {
     case '!': return !v;
@@ -578,6 +591,45 @@ function* unary(node, env, rt, d, cd) {
     case '^': return intNot(v, t);
   }
   throw new GoCompileError(`まだ対応していない演算子です（${op}）`, node.loc, `unsupported operator ${op}`);
+}
+
+// ── チャネル（ADR-009 の 1） ──────────────────────────────────────────────────────
+
+/** 今のゴルーチンを待たせる（待ちの理由は本物の goroutine の一覧の [chan send] など）。相手が来たら渡された値を返す */
+function* park(rt, reason, queue, item) {
+  const g = rt.sched.cur;
+  g.wait = reason;
+  if (queue) queue.push({ g, ...item });
+  return yield BLOCK;
+}
+
+/**
+ * 送信 ch <- v。待っている受け手がいれば値を直接渡し、受け手を次に動く席へ（自分は続ける）。
+ * バッファに空きがあれば入れる。どちらもなければ、受け手が来るまで待つ。nil のチャネルにはずっと待つ
+ */
+function* chanSend(ch, v, rt) {
+  if (ch === null) { yield park(rt, 'chan send (nil chan)'); return; }
+  if (ch.recvq.length) { rt.sched.ready(ch.recvq.shift().g, { value: v, ok: true }); return; }
+  if (ch.buf.length < ch.cap) { ch.buf.push(v); return; }
+  yield park(rt, 'chan send', ch.sendq, { value: v });
+}
+
+/**
+ * 受信 <-ch（{ value, ok } を返す）。待っている送り手がいれば、バッファのないチャネルなら直接受け取り、
+ * バッファのあるチャネルなら先頭を受け取って送り手の値を後ろに入れる（どちらも送り手を次に動く席へ）。
+ * バッファに値があれば取り出す。どれでもなければ、送り手が来るまで待つ（閉じたチャネルは close の項目 P7-003）
+ */
+function* chanRecv(ch, rt) {
+  if (ch === null) { yield park(rt, 'chan receive (nil chan)'); return undefined; }
+  if (ch.sendq.length) {
+    const s = ch.sendq.shift();
+    let value = s.value;
+    if (ch.cap > 0) { value = ch.buf.shift(); ch.buf.push(s.value); }
+    rt.sched.ready(s.g);
+    return { value, ok: true };
+  }
+  if (ch.buf.length) return { value: ch.buf.shift(), ok: true };
+  return yield park(rt, 'chan receive', ch.recvq, {});
 }
 
 // ── スライス・複合リテラル ──────────────────────────────────────────────────────

@@ -62,7 +62,11 @@
    - P7-001（チャネルの型と値）は済み：types.js の `chanOf`（向き `both`・`send`・`recv`、`chan (<-chan int)` の書き方）、parse.js の `ChannelType`（`chan<- chan int` の読み直し）・`SendStatement`・`<-x`、
      check.js の代入の規則（向きのないチャネル → 向きのある型）・`make(chan T[, n])`・`len`・`cap`・`<` の誤り、送受信は向きと型を調べてから「まだ対応していません」（P7-002 で外す）。
      値は `values.js` の `makeChan`（`buf`・`cap`・`closed`）、`%v`・`%#v`、`makechan: size out of range`。Delve の比べ方（`tests/tools/`）は `chan 入っている数/容量`。例は tests/cases/97・98、compile-errors/231〜242
-     確認はすべて通った（mutation は 3 つ同時の 1 回目に、壊す前の compile-errors が負荷で落ち、流し直して通った）。コミット済み・push はまだ。次は P7-002（送受信）
+     確認はすべて通った（mutation は 3 つ同時の 1 回目に、壊す前の compile-errors が負荷で落ち、流し直して通った）。コミット済み・push はまだ
+   - P7-002（送受信）は済み：interpreter.js の `chanSend`・`chanRecv`・`park`（待ちの列はチャネルの列挙しない `recvq`・`sendq`。待っている相手に直接渡して `sched.ready`、満杯のバッファから受けたら送り手の値を後ろへ）、
+     `SendStatement`・`<-ch`・`v, ok := <-ch`（check.js の `commaOk`）・式だけの文の `<-ch`。例は tests/cases/99〜103（生産者と消費者・バッファ・デッドロック 3 つ。本物と順まで同じ）。ADR-001 例 4 は select に替えた。
+     残したこと：閉じたチャネルの受信（ゼロ値・false）は P7-003 で。デッドロックの行番号は最後のイベントの行（103 は本物の main の 11 行目でなく 8 行目）。ゴルーチンの番号は本物（7〜）でなく作った順（2〜）。次は P7-003。
+     確認はすべて通った（coverage 行 99.3%・test:dom 31 本すべて同じ・mutation 83 通り）。コミット済み・push はまだ
 
 ### 利用者とのやり取りで決まっていること
 

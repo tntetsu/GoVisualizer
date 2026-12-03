@@ -242,7 +242,11 @@ export function sliceElems(s) {
 
 /** make(chan T, cap) のチャネル（buf：バッファの値。closed：閉じたか。送受信は P7-002） */
 export function makeChan(t, cap = 0) {
-  return { __type__: 'GoChan', __g: { id: newId(), type: t }, cap, buf: [], closed: false };
+  const c = { __type__: 'GoChan', __g: { id: newId(), type: t }, cap, buf: [], closed: false };
+  // 待っているゴルーチンの列（受け手・送り手）。記録の写しには入れない（列挙しない）
+  Object.defineProperty(c, 'recvq', { value: [], enumerable: false });
+  Object.defineProperty(c, 'sendq', { value: [], enumerable: false });
+  return c;
 }
 
 // ── map ────────────────────────────────────────────────────────────────────────
