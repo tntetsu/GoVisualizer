@@ -2,6 +2,20 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（5 回目の起動の回：P2-026・P2-027。引継ぎの 80 行に収めるために移した）
+
+- **5 回目の起動の回（P2-027 インターフェースの大小の比較・定数との演算）は済み**（npm test（445 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）を同時に流し、例のファイルも tests/ なのでわざと壊す確認（mutation。76 通り）も足して流し、すべて通った。待つあいだに、回のセッションが自分の応答に知らせの形の文を書き、それを本物の終わりの知らせと取り違えて、まだ動いている確認のログを読みに行った（本物の知らせは処理の終わりのあとに届いていた）。前景の `timeout … tail --pid` で終わりを待ち直した。知らせは本物（task-notification）だけを信じる。ローカルにコミット。push はしていない）：
+  check.js の `binaryTypes` で、インターフェースの値の `<`・`<=`・`>`・`>=`（相手が定数・具体的な型・インターフェースのどれでも）を本物と同じ `invalid operation: v < 1 (operator < not defined on interface)` にした（前は any と定数・具体的な型の比べは通って実行できていた）。
+  メソッドを持つインターフェースと型の決まっていない文字列・真偽の定数（`e + "a"`・`e == "a"`・`true && s`・`e += "a"`）は、本物と同じ `cannot convert "a" (untyped string constant) to type interface{Error() string}`（型は中身で書く）。例は `tests/compile-errors/164_iface_ordered_cmp_const.go`〜`169_iface_string_const_eq.go`。
+  残り（今回は手を付けない）：`v + w`（どちらも any）の本物の文面は `(variable of interface type any)` で、こちらは `(variable of type any)`（`desc` がインターフェースの型の変数を「interface type」と書かない。ほかの文面にも効くかもしれない）
+- **5 回目の起動の回（P2-026 `fmt.Scan` と `bufio` を混ぜて読む順序）は済み**（npm test（438 件）は 1 回目に 1 件落ち、2・3 回目は通った（落ちたのは新しい例を本物の go で初めて動かしたときと思われる。キャッシュができたあとは通る。名前は残っていない）。1 回目の確認では coverage が「token too long」の行を通っていないと落ちた。64 KiB を超える行の例（70）を足し、止まったあとの Scan が本物と食い違っていたのを直した。引継ぎを 80 行に収めるため P2-022・023 の回を履歴へ移した。npm test（439 件）は通り、流し直しでは coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）は通った。わざと壊す確認（mutation）は「壊す前から tests/loop.test.js が失敗している」で止まった（直接流すと loop.test.js は通る。3 つを同時に流した負荷で落ちたと思われる）。mutation だけを流し直し、76 通りすべてを見つけて通った。ローカルにコミット。push はしていない）：
+  **fmt.Scan・Scanln** を本物の fmt（ss と readRune）と同じく 1 文字ずつ読む形にした（builtins.js の `scanState`・`skipSpace`・`scanOne`）。語の終わりを確かめるために読んだ次の 1 文字（先読み）は呼び出しの終わりに捨てる（`5\n` を Scan すると改行も読んだことになり、あとの Scanner は次の行から読む）。
+  int は符号と 10 進の数字だけを読む（`12ab` は 12 で、`a` は捨てられる。数字でなければ最初の 1 文字を捨てて `expected integer`）。bool は本物の scanBool（1 文字目で決め、`true`・`false` の残りだけ読む。合わなければ `syntax error scanning boolean`）。
+  Scanln は改行で `unexpected newline`（1 つ目の値でも）、最後の値のあとに空白でない文字があれば `expected newline`。値を 1 つ以上読んだあとの入力の終わりは本物と同じ `EOF`（前は `unexpected newline`）。
+  **bufio.Scanner・Reader** は、本物と同じく os.Stdin からバッファの空きの分（最初は 4096 バイト。Scanner は満ちると倍にし、64 KiB で `token too long`）をまとめて読み、その中で語・delim を探す（`readStdin`・`newScannerState`。バイト数は UTF-8 で数える）。
+  例は `tests/cases/65_scan_mix_scanner.go`〜`70_scanner_too_long.go`（`.stdin` つき。69 は 14,400 バイトの入力で、4096 バイト目からの続きが本物と同じ。70 は 64 KiB を超える行で、止まったあとの Scan がバッファの残りを返すのも本物と同じ）。
+  残り（今回は手を付けない）：Scan の int の `0x`・`0b`・`0o`・先頭の `0`（本物は 8 進）・`_` の読み方／float は空白までを 1 語として読む（本物は数の文字だけ読み、残りの 1 文字を捨てる。`1.5abc` が食い違う）／int の範囲の外（本物は `strconv.ParseInt: … value out of range`）
+
 ## 2026-12-03（5 回目の起動の回：P2-024・P2-025。引継ぎの 80 行に収めるために移した）
 
 - **5 回目の起動の回（P2-025 `bufio` の残り）は済み**（npm test（433 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流し、1 回で 3 つとも通った（coverage は行 99.1%、test:dom は 18 本・1278 件の表示が変更前と同じ、mutation は 76 通り）。ローカルにコミット。push はしていない）：

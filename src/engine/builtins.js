@@ -144,12 +144,12 @@ function trimCutset(s, cutset, left, right) {
   return a === b ? '' : s.slice(rs[a][1], rs[b - 1][2]);
 }
 
-/** strings.EqualFold の 1 文字：大文字・小文字を区別しない比較（単純な畳み込み） */
-const foldEq = (x, y) => {
-  if (x === y) return true;
-  const a = String.fromCodePoint(x), b = String.fromCodePoint(y);
-  return a.toLowerCase() === b.toLowerCase() || a.toUpperCase() === b.toUpperCase();
-};
+/**
+ * strings.EqualFold の 1 文字：本物の unicode.SimpleFold の輪（k・K・K（ケルビン）など）が同じか。
+ * 正規表現の i・u は Unicode の単純な畳み込み（CaseFolding.txt の C と S）で比べ、本物の輪と同じ組に分かれる
+ * （ı と I・İ と i は別の組。大文字・小文字に変えて比べると ı と I が同じになってしまう）
+ */
+const foldEq = (x, y) => x === y || new RegExp(`^\\u{${x.toString(16)}}$`, 'iu').test(String.fromCodePoint(y));
 
 /** strings.Title の区切り（本物の isSeparator と同じ） */
 function isTitleSep(r) {
@@ -159,11 +159,23 @@ function isTitleSep(r) {
   }
   const c = String.fromCodePoint(r);
   if (/[\p{L}\p{Nd}]/u.test(c)) return false;
-  return /\s/u.test(c);
+  return /\p{White_Space}/u.test(c);   // 本物の unicode.IsSpace（U+0085 は空白、U+FEFF は空白でない）
 }
 
-/** 1 文字を大文字（タイトル文字）に。1 文字に収まらない変換（ß → SS）はしない（本物の unicode.ToTitle と同じ） */
+/**
+ * 1 文字をタイトル文字に（本物の unicode.ToTitle。UnicodeData の単純なタイトル文字の対応）。
+ * ほとんどは大文字と同じで、違うのは：2 文字を合わせた文字（ǆ → ǅ）・ジョージア文字（そのまま）・
+ * イオタの下書きのあるギリシャ文字（ᾳ → ᾼ。JS の toUpperCase は 2 文字の ΑΙ にする）。
+ * 1 文字に収まらない変換（ß → SS）はしない
+ */
 function titleRune(r, bytes) {
+  let t = null;
+  if (r >= 0x1c4 && r <= 0x1cc) t = 0x1c5 + 3 * Math.floor((r - 0x1c4) / 3);
+  else if (r >= 0x1f1 && r <= 0x1f3) t = 0x1f2;
+  else if ((r >= 0x10d0 && r <= 0x10fa) || (r >= 0x10fd && r <= 0x10ff)) t = r;
+  else if (r >= 0x1f80 && r <= 0x1fa7 && (r & 8) === 0) t = r + 8;
+  else if (r === 0x1fb3 || r === 0x1fc3 || r === 0x1ff3) t = r + 9;
+  if (t !== null) return t === r ? bytes : encodeString(String.fromCodePoint(t));
   const u = String.fromCodePoint(r).toUpperCase();
   return [...u].length === 1 ? encodeString(u) : bytes;
 }

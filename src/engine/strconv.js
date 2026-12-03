@@ -166,6 +166,30 @@ function roundBinary(m, E, prec, emin) {
 
 const FLOAT32_MAX = 3.4028234663852886e38;
 
+/**
+ * 10 進の digits × 10^k を、float32 にちょうど 1 回だけ丸める（本物の ParseFloat(s, 32) と同じ）。
+ * いったん float64 にしてから float32 にすると、丸めが 2 回になり、真ん中のすぐ上・すぐ下で本物と食い違う
+ */
+function decimalToFloat32(digits, k) {
+  digits = digits.replace(/^0+/, '');
+  if (!digits) return 0;
+  const mag = digits.length + k;   // 値は 10^(mag-1) 以上 10^mag 未満
+  if (mag > 40) return Infinity;
+  if (mag < -46) return 0;
+  const m = BigInt(digits);
+  if (k >= 0) return clamp32(roundBinary(m * 10n ** BigInt(k), 0, 24, -149));
+  // m / 10^-k を、仮数 24 ビットより 2 ビット以上多く取り出し、余りを最後のビット（sticky）に入れてから丸める
+  const den = 10n ** BigInt(-k);
+  let s = Math.max(151, 27 + den.toString(2).length - m.toString(2).length);   // 商が 26 ビット以上・2^-151 の桁まで
+  const num = m << BigInt(s);
+  let q = num / den;
+  if (num % den !== 0n) q = (q << 1n) | 1n, s++;
+  return clamp32(roundBinary(q, -s, 24, -149));
+}
+
+/** float32 の最大を超えたら +Inf（丸めた結果が 2^128 になったとき） */
+const clamp32 = (f) => (f > FLOAT32_MAX ? Infinity : f);
+
 /** strconv.ParseFloat。→ { f, why? } */
 export function parseFloat(s, bitSize) {
   const sp = special(s);
@@ -178,9 +202,10 @@ export function parseFloat(s, bitSize) {
     const m = BigInt(`0x${r.digits}`);
     f = f32 ? roundBinary(m, 4 * (r.dp - r.digits.length) + r.exp, 24, -149) : roundBinary(m, 4 * (r.dp - r.digits.length) + r.exp, 53, -1074);
     if (f32 && f > FLOAT32_MAX) f = Infinity;
+  } else if (f32) {
+    f = decimalToFloat32(r.digits, r.dp - r.digits.length + r.exp);
   } else {
     f = Number(`${r.digits}e${r.dp - r.digits.length + r.exp}`);
-    if (f32) f = Math.fround(f);
   }
   if (r.neg) f = -f;
   return Number.isFinite(f) ? { f } : { f, why: 'range' };
