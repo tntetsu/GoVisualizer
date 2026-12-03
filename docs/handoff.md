@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜022 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜023 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,11 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **5 回目の起動の回（P2-023 インターフェースの埋め込み）は済み**（npm test（423 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
+  `type Named interface { Stringer; Name() string }`・`error`・`fmt.Stringer` を埋め込む形を、解析（parse.js の `embeds`）と検査（check.js の `resolveType` の `iface`）で、埋め込んだメソッドを足したインターフェースにした（同じ名前・同じ型は 1 つにまとめる）。
+  本物と同じエラー：違う型の同じ名前は `duplicate method M`、互いに埋め込み合うと `invalid recursive type A`（check.js の `resolving`）。無名のインターフェースの文面は書いたとおり `interface{Name() string; fmt.Stringer}`（types.js の `written`）。
+  足りないメソッドの文面は、本物と同じく名前の順で最初に足りないもの（types.js の `missingMethod`。前は宣言の順で、埋め込みのない `Animal` でも食い違っていた）。型のない定数を非空のインターフェースに入れると、本物と同じく `1 (constant of type int)`・`int does not implement …`（前は `untyped int`）。
+  例は `tests/cases/57_iface_embed.go`・`tests/compile-errors/157〜163_iface_*.go`。型の制約（`int | float64`・`~int`）は「まだ対応していません」のまま
 - **5 回目の起動の回（P2-022 `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッド）は済み**（npm test（414 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。1 回目は coverage が埋め込んだ型のメソッドの行を通っていないと落ち、例を足して流し直し、3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
   `sort.Stable`・`sort.IsSorted`・`sort.Reverse`（値は本物と同じ `*sort.reverse`）・`sort.IntSlice`・`StringSlice`・`Float64Slice` を足した（packages.js の `nativeMethods`、builtins.js）。
   インターフェースの値のメソッドを呼ぶとき（interpreter.js の `ifaceCall`）、パッケージの型のメソッド（native）と、埋め込んだフィールドから上がってきたメソッド（`promotedCall`。埋め込んだのがインターフェースなら、その動的な型のメソッド）を選ぶようにした。
@@ -45,12 +50,7 @@
   例は `tests/cases/51_iface_method_expr.go`・`52_panic_iface_method_expr.go`・`tests/compile-errors/151_method_expr_ptr_to_iface.go`。
   engine.test.js の「まだ対応していない」の確認から、この形を外した。
   残り（今回は手を付けない）：インターフェースの埋め込み（`type Named interface { Stringer; Name() string }`）は「まだ対応していません」（構文の段階で止まる）
-- **4 回目の起動の回（P2-018 初期化の文のある型 switch の状態の比較）は済み**（npm test（399 件）・coverage・わざと壊す確認（mutation。74 通り）が通った。src は変えていないので test:dom は要らない。ローカルにコミット。push はしていない）：
-  食い違いは並び順でなく時点だった。Delve は `switch y := a; t := y.(type)` の `y` を switch の行で、`t` を case の中の最初の行で読む（`t` の有効範囲は case の中の文から）。
-  エンジンは当てはまった case の行（CaseMatch）で `t` を見せるので、比べる列では `y` と `t` が同じ停止に名前の順（t・y）で並んでいた。
-  比べ方（`tests/tools/state-changes.js` の `caseBindings`）：CaseMatch の停止で新しく現れた変数は記録せず、次の停止に回す。エンジン・画面は変えていない（case の行で t を見せるのはそのまま）。
-  両側の名前の順をやめて宣言の順にする案は、ほかの 5 例（`n, err :=` など）が崩れたのでやめた。例は `tests/cases/50_switch_init_binding.go`（関数の中・main・中に文のない case・for の中）
-- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
+- P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）・P2-018（初期化の文のある型 switch の状態の比較）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
 - **ハーネスの直し**（すべて push 済み）：HAR-006（API の断り）・007（map の順序）・008（実行中の印・ログの書き足し）・009（見張りが自分に当たる・わざと壊す確認を 4 つ並べて流す）。
   HAR-009 は台帳 XR-022 で、正の CppVisualizer に戻して Java・Py に写す。**HAR-010**（12-03。0015 の hook の誤判定：引用符の中の `>`・`|`・`;` を数えない。台帳 XR-023）はまだ push していない
 - 12-03（田中さん「1、2、3 全て進めて」）：3・4 回目が残した課題を P2-023〜031 として進捗ファイルに足した。人の判断が要る「誤りの文の中の**変数**を使ったと数えるか」は項目にしていない

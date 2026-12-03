@@ -162,6 +162,7 @@ export function typeString(t, qualified = false) {
     }
     case 'iface':
       if (t === ANY) return qualified ? 'interface {}' : 'any';
+      if (t.written && !qualified) return `interface{${t.written.join('; ')}}`;
       return t.methods.length ? `interface{${t.methods.map(m => `${m.name}${typeString(m.type).slice(4)}`).join('; ')}}` : (qualified ? 'interface {}' : 'interface{}');
     case 'tuple': return `(${t.types.map(s).join(', ')})`;
   }
@@ -245,7 +246,9 @@ export function fieldTypeAt(t, path) {
 /** 型 t（値）のメソッドの集まりが、インターフェース it のメソッドをすべて持つか。足りない名前を返す（足りていれば null） */
 export function missingMethod(t, it) {
   const iu = under(it);
-  for (const m of iu.methods) {
+  // 本物（types2）と同じく、メソッドを名前の順（書き出しが大文字の名前が先）に調べ、最初に足りない名前を返す
+  const key = (m) => (/^[A-Z]/.test(m.name) ? '0' : '1') + m.name;
+  for (const m of [...iu.methods].sort((a, b) => (key(a) < key(b) ? -1 : 1))) {
     if (isIface(t)) {
       if (!under(t).methods.some(x => x.name === m.name)) return { name: m.name };
       continue;

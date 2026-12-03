@@ -324,14 +324,19 @@ class Converter {
       case 'InterfaceType': {
         const body = this.kids(n).find(x => x.name === 'InterfaceBody');
         const methods = [];
+        const embeds = [];   // 埋め込んだインターフェース（Stringer・fmt.Stringer・error）
         for (const m of this.kids(body)) {
-          if (m.name !== 'MethodElem') throw this.unsupported('インターフェースの埋め込み・型の制約', m, 'embedded interfaces and type constraints');
+          if (m.name === 'TypeName' || m.name === 'QualifiedType') {
+            embeds.push(this.type(m));
+            continue;
+          }
+          if (m.name !== 'MethodElem') throw this.unsupported('インターフェースの型の制約', m, 'type constraints');
           const kids = this.kids(m);
           const params = this.params(kids[1]);
           const results = kids[2] ? this.results(kids[2]) : [];
           methods.push({ name: this.text(kids[0]), params, results, loc: this.pm.loc(m.from) });
         }
-        return this.node('TypeExpr', n.from, n.to, { kind: 'iface', methods });
+        return this.node('TypeExpr', n.from, n.to, { kind: 'iface', methods, embeds });
       }
       case 'ChannelType': throw this.unsupported('チャネル', n, 'channels');
       case 'ParameterizedType': throw this.unsupported('型パラメータ（ジェネリクス）', n, 'type parameters');

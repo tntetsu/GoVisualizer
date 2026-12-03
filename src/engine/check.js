@@ -130,6 +130,7 @@ class Checker {
   constructor(ast) {
     this.ast = ast;
     this.errors = [];
+    this.resolving = new Map();   // いま中身を決めている型の名前 → 宣言の名前（互いに埋め込み合うインターフェースを見つける）
     this.universe = universe();
     this.pkg = new Env(this.universe, 'package');
     this.imports = new Map();   // 名前 → { path, used, node }
@@ -310,7 +311,29 @@ class Checker {
       case 'func': return this.signature(te.params, te.results, env).type;
       case 'iface': {
         const methods = te.methods.map(m => ({ name: m.name, type: this.signature(m.params, m.results, env).type }));
-        return methods.length ? ifaceOf(methods) : ANY;
+        if (!te.embeds?.length) return methods.length ? ifaceOf(methods) : ANY;
+        // 埋め込んだインターフェースのメソッドを足す（同じ名前・同じ型なら 1 つにまとめる。本物の Go 1.14 から）
+        const all = [...methods];
+        for (const ee of te.embeds) {
+          const et = this.resolveType(ee, env);
+          if (et.kind === 'named' && !et.underlying) {
+            // 埋め込んだ型の中身がまだ決まっていない：いま中身を決めている型なら、互いに埋め込み合っている
+            if (this.resolving.has(et.name)) {
+              throw this.error(`インターフェース ${et.name} が、埋め込みをたどると自分自身を含んでいます`, this.resolving.get(et.name), `invalid recursive type ${et.name}`);
+            }
+            this.resolveTypeDecl(env.lookup(et.name).decl, env);
+          }
+          if (!isIface(et)) throw new GoUnsupportedError('インターフェースの型の制約', ee.loc, 'type constraints');
+          for (const m of under(et).methods) {
+            const dup = all.find(x => x.name === m.name);
+            if (!dup) all.push(m);
+            else if (!identical(dup.type, m.type)) throw this.error(`メソッド ${m.name} が、違う型で 2 回あります`, ee, `duplicate method ${m.name}`);
+          }
+        }
+        const t = ifaceOf(all);
+        // 型の書き方（文面）は、本物と同じく書いたメソッド・埋め込んだ型の順
+        t.written = [...methods.map(m => `${m.name}${typeString(m.type).slice(4)}`), ...te.embeds.map(e => e.name)];
+        return t;
       }
     }
     throw new GoUnsupportedError('この型の書き方', te.loc, 'this type syntax');
@@ -323,7 +346,9 @@ class Checker {
       return;
     }
     if (entry.type.underlying) return;
-    const u = this.resolveType(d.typeExpr, env);
+    this.resolving.set(d.id.name, d.id);
+    let u;
+    try { u = this.resolveType(d.typeExpr, env); } finally { this.resolving.delete(d.id.name); }
     entry.type.underlying = u.kind === 'named' ? (u.underlying ?? (this.resolveTypeDecl(env.lookup(u.name).decl, env), u.underlying)) : u;
   }
 
@@ -994,7 +1019,8 @@ class Checker {
     }
     if (isUntyped(x.type)) {
       if (isIface(t)) {
-        if (under(t).methods.length) throw this.notImplement(x, t, context, { name: under(t).methods[0].name });
+        // 本物は、定数の型を先に決めて（1 なら int）から、メソッドが足りるかを調べる
+        if (under(t).methods.length) throw this.notImplement({ ...x, type: defaultType(x.type) }, t, context, missingMethod(defaultType(x.type), t));
         this.convertUntyped(x, defaultType(x.type), context);
         node.box = true;
         return;
@@ -1093,7 +1119,8 @@ class Checker {
           const lit = x.node.type === 'Literal' || (x.node.type === 'Identifier' && ['true', 'false'].includes(x.node.name)) ? '' : ` ${constString(x.val, x.type)}`;
           return `${x.type.name} constant${lit}`;
         }
-        return `constant ${constString(x.val, x.type)} of ${typeDesc(x.type)}`;
+        // 本物と同じく、リテラル（1）は値を繰り返さない（constant of type int）
+        return x.node.type === 'Literal' ? `constant of ${typeDesc(x.type)}` : `constant ${constString(x.val, x.type)} of ${typeDesc(x.type)}`;
       case 'var': case 'mapindex':
         return x.node.type === 'Identifier' ? `variable of ${typeDesc(x.type)}` : `variable of ${typeDesc(x.type)}`;
       case 'nil': return 'untyped nil';
