@@ -14,6 +14,20 @@
 
 <!-- ここから下に、新しいものを足す -->
 
+## 2026-12-04 項目 P7-003（状態: まだ）
+
+- 理由：ハーネスの仕組みを変える必要がある。項目の題が「scripts/mutation-check.mjs に Gosched を自分の列に入れる壊し方を足す」と言うが、
+  このスクリプトはループの hook（loop-guard.py の GUARDED）が変更を止める。ループには済ませられない
+- 済ませたこと（**コミットしていない。作業ツリーに残した**）：エンジンの close・range・閉じたチャネルは済み、確認も通った（引継ぎの「0. 最新」の P7-003）。
+  - `src/engine/check.js`：組み込みの `close`（チャネルでない・受け取るだけのチャネル・引数の数）、チャネルの `range`（送るだけ・変数 2 つの誤り）
+  - `src/engine/interpreter.js`：`chanClose`（待っている受け手はゼロ値と false、送り手はパニック。本物の closechan と同じく積んだ後ろから起こす）、閉じたチャネルの受信・送信、
+    `send on closed channel`・`close of closed channel`・`close of nil channel`（runtime error: を付けない）、`for v := range ch`
+  - 例：`tests/cases/104〜108`、`tests/compile-errors/243〜247`（どれも本物と同じ。104 の起きる順 worker 3・2・1 も本物どおり）
+  - 108（`tests/cases/108_channel_gosched_global_nostate.go`）は、Gosched を自分の列に入れる壊し方を見つける例。手で壊して、出力から `x` が消えるのを確かめた（本物で 15 回、毎回同じ順）
+- 人に決めてほしいこと：`scripts/mutation-check.mjs` の 188〜190 行目の注釈「Gosched を全体の列でなく…チャネルの項目で足す」を、次の定義に置き換えてよいか：
+  `{ name: 'エンジン：runtime.Gosched() のゴルーチンを全体の列でなく自分の列に入れる（ADR-009）', file: 'src/engine/trampoline.js', from: "        g.state = 'runnable';\n        this.global.push(g);", to: "        g.state = 'runnable';\n        this.local.push(g);", test: 'tests/oracle.test.js' }`。
+  足したら `npm run mutation:check` を流し、作業ツリーの変更と合わせてコミットし、P7-003 を `[x]` にする
+
 ## 2026-12-03 項目 P4-001（状態: 済み）
 
 - 理由：ハーネスの仕組みを変える必要がある。わざと壊す確認（mutation）の定義 `scripts/mutation-check.mjs` の 137〜138 行目が、マニュアルの文面 `18種類のサンプルコード` を固定で持っている。
