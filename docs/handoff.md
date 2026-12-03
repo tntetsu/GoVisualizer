@@ -43,10 +43,10 @@
 
 ### 次にやること
 
-1. 道具の写しの確認（npm test・coverage・test:dom・わざと壊す確認（mutation））を流してコミットする。push は許可を取る（3756b9c まで push 済み、agentic-coding-notes は 7012428 まで）
-2. ループの起動（項目数・時間を田中さんに確かめる。P4-001〜016 の 16 項目＋P2-032〜039 の 8 項目）
-3. Phase 4 の項目が済んだら：全サンプル × 全タブでブラウザのエラー 0 件（`node scripts/capture-spike.mjs`）、マニュアルの画像を撮り直す、Phase 4 の報告書（phase4-report.md）を書く
-4. 公開の前に、リポジトリの中身を見直す（`.loop/` は .gitignore 済み。非公開の agentic-coding-notes への参照は Java・Cpp と同じ扱いでよいか）。公開・Pages の設定・ワークフローの実行は、そのたびに許可を取る
+1. **6 回目の起動**（12-03、田中さん「P4 の 16 項目・5 時間」）：`node scripts/loop.mjs --items 16 --hours 5`（P4-001〜016）。様子は `.loop/NNNN.jsonl`。0a6b3eb まで push 済み。
+   終わったら、結果・inbox・費用を報告し、push の許可を取る。アプリの項目（サンプル・マニュアルの文章）の出来を見てから、P2-032〜039 に進むかを確かめる
+2. Phase 4 の項目が済んだら：全サンプル × 全タブでブラウザのエラー 0 件（`node scripts/capture-spike.mjs`）、マニュアルの画像を撮り直す、Phase 4 の報告書（phase4-report.md）を書く
+3. 公開の前に、リポジトリの中身を見直す（`.loop/` は .gitignore 済み。非公開の agentic-coding-notes への参照は Java・Cpp と同じ扱いでよいか）。公開・Pages の設定・ワークフローの実行は、そのたびに許可を取る
 
 ### 利用者とのやり取りで決まっていること
 
