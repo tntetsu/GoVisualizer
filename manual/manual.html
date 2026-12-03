@@ -205,7 +205,26 @@
         <li>結果の確認には <code>fmt.Println</code>・<code>fmt.Printf</code> などを使ってください。出力はコンソールに表示されます。ファイルの読み書きはできません。</li>
         <li>書き換えたコードは保存されません。ページを再読み込みすると元に戻るので、残したいコードは別の場所に控えておいてください。</li>
       </ul>
-      <p class="todo">（Phase 4 でループが書く：P4-011 使える Go の範囲の表と、本物の Go と違うところ。C 版のマニュアルの同じ節が手本）</p>
+      <p>使える Go の範囲は次のとおりです（本物の <code>go run</code> と同じ意味で動きます）。</p>
+      <table>
+        <thead><tr><th></th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td>型</td><td><code>int</code>・<code>int8</code>〜<code>int64</code>・<code>uint</code>〜<code>uint64</code>・<code>byte</code>・<code>rune</code>・<code>float64</code>・<code>float32</code>・<code>bool</code>・<code>string</code>、配列、スライス、<code>map</code>、構造体（埋め込みも）、ポインタ、関数の型、インターフェース（<code>any</code>・<code>error</code> も）、<code>type</code> で名前を付けた型、<code>const</code> と <code>iota</code>。整数の大きさと折り返しは本物（64 ビットの Linux）と同じです（<code>int</code> は 8 バイト）</td></tr>
+          <tr><td>文</td><td><code>var</code>・<code>:=</code>・代入（多重代入・<code>+=</code>・<code>++</code> などを含む）、<code>if</code>／<code>else</code>、<code>for</code>（3 つの部分・条件だけ・無限ループ・<code>for range</code>（スライス・配列・文字列・<code>map</code>・整数））、<code>switch</code>（<code>fallthrough</code> も）、型 <code>switch</code>、<code>break</code>／<code>continue</code>（ラベル付きも）、<code>return</code>、<code>defer</code></td></tr>
+          <tr><td>式</td><td>算術（整数の割り算・折り返しも本物の Go と同じ。定数の計算は正確）、比較、<code>&amp;&amp;</code>／<code>||</code>／<code>!</code>、ビット演算・シフト、型の変換（<code>float64(x)</code>・<code>string(r)</code> など）、型アサーション（<code>v.(T)</code>）、<code>&amp;</code>・<code>*</code>、スライス式（<code>s[i:j]</code>・<code>s[i:j:k]</code>）、複合リテラル（<code>[]int{1, 2}</code>・<code>Point{X: 1}</code>・<code>&amp;Node{}</code>）、関数リテラル（クロージャ）</td></tr>
+          <tr><td>関数とメソッド</td><td>複数の戻り値・名前付きの戻り値、可変長引数（<code>...</code>）、再帰、メソッド（値とポインタのレシーバ）、インターフェースを通したメソッドの呼び出し、<code>panic</code> と <code>recover</code></td></tr>
+          <tr><td>組み込みの関数</td><td><code>len</code>・<code>cap</code>・<code>append</code>・<code>copy</code>・<code>make</code>・<code>new</code>・<code>delete</code>・<code>clear</code>・<code>min</code>・<code>max</code>・<code>panic</code>・<code>recover</code>・<code>print</code>・<code>println</code></td></tr>
+          <tr><td>標準パッケージ</td><td><code>fmt</code>：<code>Println</code>・<code>Print</code>・<code>Printf</code>・<code>Sprintf</code>・<code>Sprint</code>・<code>Sprintln</code>・<code>Errorf</code>・<code>Scan</code>・<code>Scanln</code>・<code>Stringer</code><br><code>strings</code>：<code>Contains</code>・<code>ContainsRune</code>・<code>HasPrefix</code>・<code>HasSuffix</code>・<code>Index</code>・<code>IndexByte</code>・<code>LastIndex</code>・<code>Count</code>・<code>ToUpper</code>・<code>ToLower</code>・<code>Title</code>・<code>TrimSpace</code>・<code>Trim</code>・<code>TrimLeft</code>・<code>TrimRight</code>・<code>TrimPrefix</code>・<code>TrimSuffix</code>・<code>Repeat</code>・<code>Replace</code>・<code>ReplaceAll</code>・<code>Split</code>・<code>SplitN</code>・<code>Fields</code>・<code>Join</code>・<code>EqualFold</code>・<code>Builder</code><br><code>strconv</code>：<code>Itoa</code>・<code>Atoi</code>・<code>ParseInt</code>・<code>ParseFloat</code>・<code>ParseBool</code>・<code>FormatInt</code>・<code>FormatFloat</code>・<code>Quote</code><br><code>math</code>：<code>Sqrt</code>・<code>Pow</code>・<code>Abs</code>・<code>Floor</code>・<code>Ceil</code>・<code>Round</code>・<code>Trunc</code>・<code>Max</code>・<code>Min</code>・<code>Mod</code>・<code>Log</code>・<code>Sin</code>・<code>Cos</code>・<code>Hypot</code>・<code>Inf</code>・<code>IsNaN</code>・<code>NaN</code>・<code>Pi</code>・<code>E</code>・<code>MaxInt</code>・<code>MinInt</code> など<br><code>sort</code>：<code>Ints</code>・<code>Strings</code>・<code>Float64s</code>・<code>Slice</code>・<code>SliceStable</code>・<code>Sort</code>・<code>Stable</code>・<code>IsSorted</code>・<code>Reverse</code><br><code>errors</code>：<code>New</code>・<code>Is</code>・<code>As</code>・<code>Unwrap</code>・<code>Join</code><br><code>bufio</code>：<code>NewScanner</code>・<code>NewReader</code>（<code>os.Stdin</code> から）<br><code>unicode</code>：<code>IsUpper</code>・<code>IsLower</code>・<code>IsLetter</code>・<code>IsDigit</code>・<code>IsSpace</code>・<code>ToUpper</code>・<code>ToLower</code><br><code>os</code>：<code>Exit</code>・<code>Stdin</code>、<code>io</code>：<code>EOF</code></td></tr>
+          <tr><td>まだ使えないもの</td><td>ゴルーチン（<code>go</code> 文）、チャネル（<code>chan</code>・<code>&lt;-</code>）、<code>select</code>、ジェネリクス（型パラメータ）、関数を <code>for range</code> で回すこと（イテレーター）、<code>goto</code>、複素数、<code>import</code> の <code>.</code>、上の表にないパッケージ（<code>time</code>・<code>math/rand</code> など）、ファイルの読み書き。多くは「〜はまだ対応していません」というエラーになります</td></tr>
+        </tbody>
+      </table>
+      <p>本物の Go と違うところがあります。</p>
+      <ul>
+        <li>エラーのメッセージは、初学者向けの日本語の説明です。英語表示のときは、本物の <code>go build</code>・<code>go run</code> と同じ文面です</li>
+        <li><code>map</code> を <code>for range</code> で回す順は、入れた順です（本物の Go では、実行するたびに順が変わります。順に頼らないプログラムを書いてください）。<code>fmt.Println(m)</code> はキーの順に並べて表示します（本物と同じ）</li>
+        <li><code>fmt.Printf("%p", p)</code> などで表示するアドレスの数は、本物とは違います（実行するたびに同じ数になります）。ビューでは、アドレスの数ではなく矢印で、どこを指しているかを見せます</li>
+        <li>使っていない変数・<code>import</code> は、本物の Go と同じくコンパイルエラーになります</li>
+      </ul>
       <p>関数の呼び出しは、深さが 1,000 段（<code>main</code> を含めて）を超えると「関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）」という実行時エラーになります（本物の Go では、スタックが伸びるので、もっと深くまで動きます）。</p>
 
       <h3 id="input">入力を読むとき</h3>
