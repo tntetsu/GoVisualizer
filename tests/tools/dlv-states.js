@@ -24,7 +24,9 @@
  *   見出しの途中の行（リテラルを作る行）で止まる。そこでは range の変数（c）がもう有効範囲に入っているが、まだ代入されて
  *   おらず、Delve は初期化していないメモリ（ゼロ値のことも、前に使ったごみのこともある）を読む。本物の Go のプログラムからは
  *   見えない値なので、見出しの 2 行目からの停止では、その range が宣言した変数を読まない（P2-029。エンジンは見出しの
- *   途中の行で止まらず、変数は最初の繰り返しで初めて見える）
+ *   途中の行で止まらず、変数は最初の繰り返しで初めて見える）。複数の行にまたがる変数の宣言（`students := []Student{` から `}` まで）も同じで、
+ *   Delve は宣言の途中の行（要素の行）で止まり、まだ代入していない変数のごみ（len が 5 兆など）を読む。宣言の 2 行目から
+ *   最後の行までの停止では、その宣言の変数を読まない（HAR-013）
  * - 標準パッケージの関数（strings.(*Builder).WriteRune など）から stepOut で戻ると、Delve は同じ行の途中（戻り値を変数に
  *   入れる前）でもう一度止まる。エンジンは標準パッケージの関数をフレームにしないので、そこでは止まらない。
  *   `n, err := b.WriteRune('あ')` では、本物は b の変化を先に、n・err を次の停止で記録し、エンジンは名前の順（b・err・n）に
@@ -140,6 +142,34 @@ async function withDelve(dir, fn) {
   }
 }
 
+/** 構文の変換から、関数の宣言の行と、Delve が途中で止まる複数の行の見出し・宣言（その間は変数を読まない）を求める */
+export function sourceInfo(source) {
+  const ast = check(parse(source));
+  nameFunctions(ast);
+  const funcLines = new Map();
+  const rangeHeads = [];   // 複数の行にまたがる range の見出しと変数の宣言（上のコメント）
+  const seen = new WeakSet();
+  const walk = (n) => {
+    if (!n || typeof n !== 'object' || seen.has(n) || n instanceof GoType) return;
+    seen.add(n);
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.displayName) {
+      funcLines.set(n.displayName, { line: n.loc.line, captures: n.captures ?? new Set(), oneLine: n.body.body.length > 0 && n.body.body[0].loc.line === n.loc.line });
+    }
+    if (n.type === 'ForOfStatement' && n.define && n.body.loc.line > n.loc.line) {
+      rangeHeads.push({ from: n.loc.line, to: n.body.loc.line, names: new Set([n.key, n.value].filter(Boolean).map(v => v.name)) });
+    }
+    // 複数の行にまたがる変数の宣言（students := []Student{\n…\n}）：途中の行では、その変数はまだ代入されていない（P5 の後。CI で見つけた）
+    if (n.type === 'VariableDeclaration' && n.range) {
+      const to = source.slice(0, n.range[1]).split('\n').length;
+      if (to > n.loc.line) rangeHeads.push({ from: n.loc.line, to, names: new Set(n.declarations.map(d => d.id?.name ?? d.name).filter(Boolean)) });
+    }
+    for (const k of Object.keys(n)) if (!['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'method', 'litType', 'recvType', 'resultVars'].includes(k)) walk(n[k]);
+  };
+  walk(ast.body);
+  return { funcLines, rangeHeads };
+}
+
 /** @returns {Promise<{ changes: string[], error: string|null }>} */
 export async function dlvChanges(source, stdin = '') {
   const key = createHash('sha256').update(readFileSync(SELF)).update('\0').update(goVersionString()).update('\0').update(source).update('\0').update(stdin).digest('hex').slice(0, 24);
@@ -152,24 +182,7 @@ export async function dlvChanges(source, stdin = '') {
     writeFileSync(join(dir, 'in.txt'), stdin);
     const b = spawnSync('go', ['build', '-gcflags=all=-N -l', '-o', 'prog', 'main.go'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GOTOOLCHAIN: 'local' } });
     if (b.status !== 0) return { changes: [], error: `go build: ${b.stderr}` };
-    const ast = check(parse(source));
-    nameFunctions(ast);
-    const funcLines = new Map();
-    const rangeHeads = [];   // 複数の行にまたがる range の見出し（上のコメント）
-    const seen = new WeakSet();
-    const walk = (n) => {
-      if (!n || typeof n !== 'object' || seen.has(n) || n instanceof GoType) return;
-      seen.add(n);
-      if (Array.isArray(n)) { n.forEach(walk); return; }
-      if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.displayName) {
-        funcLines.set(n.displayName, { line: n.loc.line, captures: n.captures ?? new Set(), oneLine: n.body.body.length > 0 && n.body.body[0].loc.line === n.loc.line });
-      }
-      if (n.type === 'ForOfStatement' && n.define && n.body.loc.line > n.loc.line) {
-        rangeHeads.push({ from: n.loc.line, to: n.body.loc.line, names: new Set([n.key, n.value].filter(Boolean).map(v => v.name)) });
-      }
-      for (const k of Object.keys(n)) if (!['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'method', 'litType', 'recvType', 'resultVars'].includes(k)) walk(n[k]);
-    };
-    walk(ast.body);
+    const { funcLines, rangeHeads } = sourceInfo(source);
     const r = await withDelve(dir, (call) => trace(call, funcLines, rangeHeads, source.split('\n').length));
     writeFileSync(cacheFile, JSON.stringify(r));
     return r;

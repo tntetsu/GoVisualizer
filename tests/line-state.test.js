@@ -17,7 +17,7 @@ import { cpus } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { runGo } from '../src/engine/go-debugger.js';
 import { stateChanges } from './tools/state-changes.js';
-import { dlvChanges } from './tools/dlv-states.js';
+import { dlvChanges, sourceInfo } from './tools/dlv-states.js';
 import { runGoReal, hasGo } from './tools/go-oracle.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -70,3 +70,12 @@ for (const f of files) {
     assert.equal(mine.length, expected.changes.length);
   });
 }
+
+// Delve は複数の行にまたがる range の見出し・変数の宣言の途中の行でも止まり、まだ代入していない変数のごみを読む（P2-029・HAR-013）。
+// ごみが出るかは実行ごとに変わるので（6 回に 3 回ほど）、本物との比較では必ずは見つからない。読まない範囲を求める所を直接確かめる
+test('比べ方：複数の行にまたがる range の見出し・変数の宣言は、途中の行でその変数を読まない範囲になる（HAR-013）', () => {
+  const src = 'package main\n\nimport "fmt"\n\nfunc main() {\n\txs := []int{\n\t\t1,\n\t\t2,\n\t}\n\tvar ys = []string{\n\t\t"a",\n\t}\n\tz := 3\n\tfor _, c := range []int{\n\t\t4,\n\t} {\n\t\tfmt.Println(xs, ys, z, c)\n\t}\n}\n';
+  const heads = sourceInfo(src).rangeHeads.map(h => `${h.from}-${h.to}:${[...h.names].join(',')}`).sort();
+  assert.deepEqual(heads, ['10-12:ys', '14-16:_,c', '6-9:xs'].sort());
+});
+

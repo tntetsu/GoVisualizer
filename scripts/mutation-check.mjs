@@ -200,6 +200,9 @@ const MUTATIONS = [
     from: 'if (isGoSlice(v)) return `${v.len}/${v.cap}[', to: 'if (isGoSlice(v)) return `${v.len}/${v.len}[', test: 'tests/line-state.test.js' },
   { name: '比較：エンジンの変数の状態をフレームの最初だけ記録する', file: 'tests/tools/state-changes.js',
     from: '    if (!(first || leaving || newLine || returned)) continue;', to: '    if (!first) continue;', test: 'tests/line-state.test.js' },
+  { name: '比較：複数の行にまたがる変数の宣言の途中で、まだ代入していない変数のごみを読む（HAR-013）', file: 'tests/tools/dlv-states.js',
+    // 本物の Delve がごみを読むかは実行ごとに変わる（6 回に 3 回ほど）ので、読まない範囲を求める所を直接確かめるテストで見張る
+    from: '      if (to > n.loc.line) rangeHeads.push(', to: '      if (false) rangeHeads.push(', test: 'tests/line-state.test.js' },
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。Cpp-HAR-031）
