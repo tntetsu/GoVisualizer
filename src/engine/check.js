@@ -123,8 +123,13 @@ function constString(v, t) {
 
 /** 型の種類の言葉（variable of struct type P。名前を付けた型のうち、本物が種類を書くもの） */
 function typeDesc(t) {
-  if (t?.kind === 'named' && !t.predeclared && t.underlying) {
-    const k = { struct: 'struct', iface: 'interface', slice: 'slice', map: 'map', pointer: 'pointer', func: 'func', array: 'array' }[t.underlying.kind];
+  // 本物（types2 の operand）は、名前の付いた型と別名（any・error を含む）に中身の種類を添える：
+  // interface type any・interface type error・struct type P・int type MyInt
+  if (t === ANY) return 'interface type any';
+  if (t?.kind === 'named' && t.underlying) {
+    const u = t.underlying;
+    const k = { struct: 'struct', iface: 'interface', slice: 'slice', map: 'map', pointer: 'pointer', func: 'func', array: 'array', chan: 'chan' }[u.kind]
+      ?? (u.kind === 'basic' ? typeString(u) : null);
     if (k) return `${k} type ${typeString(t)}`;
   }
   return `type ${typeString(t)}`;
@@ -1040,6 +1045,11 @@ class Checker {
       return;
     }
     if (isIface(t) && !isIface(x.type)) throw this.notImplement(x, t, context, missingMethod(x.type, t));
+    // 本物は、インターフェースの値を、そのインターフェースを満たす型の場所に入れようとしたとき、型アサーションが要ると添える
+    if (isIface(x.type) && !isIface(t) && !missingMethod(t, x.type)) {
+      throw this.error(`${exprString(node)}（${typeString(x.type)}）は ${typeString(t)} の場所にそのままは入れられません（${exprString(node)}.(${typeString(t)}) のように型アサーションで取り出します）`, node,
+        `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}: need type assertion`);
+    }
     throw this.error(`${exprString(node)}（${typeString(x.type)}）は ${typeString(t)} の場所に入れられません（型が違います）`, node,
       `cannot use ${exprString(node)} (${this.desc(x)}) as ${typeString(t)} value in ${context}`);
   }

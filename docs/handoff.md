@@ -58,6 +58,9 @@
      メソッド Len・Size・Read・ReadByte・ReadRune、`io.Reader`（型）、`*os.File` の Read。`bufio.NewScanner`・`NewReader` の引数を io.Reader にした（tests/cases/79・compile-errors/180）。
      残したこと：自分で書いた io.Reader を NewScanner・NewReader に渡すのは「まだ対応していません」（実行のとき）。UnreadByte・UnreadRune・Seek・ReadAt・WriteTo・Reset は未対応。
      os.Stdin.Read は文字の途中で切らない（本物はバイトで切る。小さいバッファで複数バイトの文字を読むと n が違う）
+   - P2-034（interface type any）は済み：check.js の `typeDesc` を本物の operand の書き方に（`interface type any`・`interface type error`・`int type MyInt`）。インターフェースの値を、それを満たす型の場所に入れると `: need type assertion` を添える（compile-errors/181〜184）。
+     残したこと：`interface{}` と書いた型も ANY と同じ物なので `interface type any` と出る（本物は `type interface{}`）。rune・byte の変数を int32・uint8 と書く（本物は rune）。
+     式がエラーの文の中の変数を「declared and not used」と先に出す（本物は出さない。`fmt.Println(s == 1, e)`）。`type A = any` の別名を A と書かない
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること
