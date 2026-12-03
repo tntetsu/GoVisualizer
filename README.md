@@ -14,7 +14,7 @@ Go のプログラムの実行過程をステップごとに可視化する、�
 
 ブラウザで開くだけで使えます（Go のインストールは要りません）。コードはすべてブラウザの中で実行され、サーバーには送られません。
 
-サンプルは 30 本（JS 版の 21 本に対応するものと、Go 向けのもの）。開発の状況は[開発計画書](docs/development-plan.md)を見てください。
+サンプルは 31 本（JS 版の 21 本に対応するものと、Go 向けのもの）。開発の状況は[開発計画書](docs/development-plan.md)を見てください。
 
 ---
 
@@ -44,11 +44,11 @@ Go の入門でいちばんつまずきやすいのは、スライスです。�
 
 ## 使える Go の範囲
 
-基本の型（整数の各型・`float64`・`string`・`rune`・`byte`・`bool`）、`:=`・`var`・`const`（`iota`）、`if`・`for`（範囲 `for` を含む）・`switch`（型 `switch` を含む）、配列とスライス（`append`・`copy`・`s[i:j]`）、`map`、構造体とメソッド（値・ポインタのレシーバ、埋め込み）、ポインタ、インターフェース（埋め込みを含む）、関数の値とクロージャ、複数の戻り値と `error`、`defer`／`panic`／`recover`、`init`。
+基本の型（整数の各型・`float64`・`string`・`rune`・`byte`・`bool`）、`:=`・`var`・`const`（`iota`）、`if`・`for`（範囲 `for` を含む）・`switch`（型 `switch` を含む）、配列とスライス（`append`・`copy`・`s[i:j]`）、`map`、構造体とメソッド（値・ポインタのレシーバ、埋め込み）、ポインタ、インターフェース（埋め込みを含む）、関数の値とクロージャ、複数の戻り値と `error`、`defer`／`panic`／`recover`、`init`、ジェネリクス（型パラメータのある関数と型、制約 `any`・`comparable`・`cmp.Ordered`・型の和。コールスタックの名前は `Max[int]`。ADR-007）。
 
-標準ライブラリ：`fmt`（`Println`・`Printf`・`Sprintf`・`Errorf`・`Scan` など）、`strings`（`Builder` を含む）、`strconv`、`sort`、`errors`（`Is`・`As`・`Unwrap`・`Join`）、`bufio`（`Scanner`・`Reader`）、`os`・`io`（標準入力・`io.EOF`）、`math`、`unicode`。
+標準ライブラリ：`fmt`（`Println`・`Printf`・`Sprintf`・`Errorf`・`Scan` など）、`strings`（`Builder` を含む）、`strconv`、`sort`、`errors`（`Is`・`As`・`Unwrap`・`Join`）、`bufio`（`Scanner`・`Reader`）、`os`・`io`（標準入力・`io.EOF`）、`math`、`unicode`、`cmp`、`slices`（`Sort`・`SortFunc`・`Contains`・`Index`・`Max`・`Min`・`Reverse`・`Equal`・`BinarySearch`）。
 
-まだ使えないもの：ゴルーチンとチャネル（Phase 7 で、決まった順序で動かして見せる予定）、ジェネリクス（Phase 5）、`range` で回す関数（Phase 8）。
+まだ使えないもの：ゴルーチンとチャネル（Phase 7 で、決まった順序で動かして見せる予定）、総称関数を値として使うこと（`f := Max[int]`）、`range` で回す関数（Phase 8）。
 
 ## 動かし方
 

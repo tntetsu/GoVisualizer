@@ -1881,6 +1881,12 @@ class Checker {
       if (te.kind === 'inst' && t?.generic?.base === te.name) { te.args.forEach((a, k) => unify(a, x, t.generic.targs[k])); return; }
       const u = under(t);
       if (te.kind === u?.kind && (te.kind === 'slice' || te.kind === 'array' || te.kind === 'pointer')) unify(te.elem, x, u.elem);
+      else if (te.kind === 'map' && u?.kind === 'map') { unify(te.key, x, u.key); unify(te.elem, x, u.elem); }
+      // 関数の型 func(T) U と、渡した関数（関数リテラル・strings.ToUpper など）の型：引数・結果どうしを合わせる
+      else if (te.kind === 'func' && u?.kind === 'func' && te.params.length === u.params.length && te.results.length === u.results.length) {
+        te.params.forEach((p, k) => unify(p.typeExpr, x, u.params[k]));
+        te.results.forEach((r, k) => unify(r.typeExpr, x, u.results[k]));
+      }
     };
     xs.forEach((x, i) => d.params.length && unify(d.params[Math.min(i, d.params.length - 1)].typeExpr, x, x.type));
     // 制約が ~ のない 1 つの型だけ（[T int8]）の型パラメータは、その型に決まる（定数の既定の型より先）

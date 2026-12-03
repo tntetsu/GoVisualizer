@@ -18,8 +18,8 @@
 - **P5-004（総称型）は済み**：parse.js が `type Stack[T any] …` と `Stack[int]`（`inst`）を読む。check.js の `instantiateType` が型引数ごとに名前の型 `Pair[string,int]` を作り（同じ型引数は同じ型。`Node[T]` の再帰も）、
   メソッド `func (s *Stack[T]) Push` を実体ごとに写す（`instantiateMethod`。本体は `pendingBodies` で最後に検査。名前は `(*Stack[string]).Push`）。`%T` は `main.Pair[main.P,int]`。推論は `Pair[K, V]` の型引数も合わせる。例は tests/cases/92・compile-errors/212〜221・ADR-007 例 3。
   残したこと：使われない総称型のメソッドの本体は検査しない（総称関数の genericBody に当たるもの）・`List[int](x)` の変換・型パラメータの数がレシーバと宣言で違う誤り・パッケージの総称型
-
-- **6 回目の起動は、最初の回（0032、P4-001）で人に返った**（12-03 12:35）：わざと壊す確認の壊し方がサンプルの数を固定で持っていた。数・todo に依らない形に直した（HAR-011。inbox は済み）
+- **P5-006（サンプル・マニュアル・README）は済み**：samples/go/40_generics.go（Max・Map・Stack[T]・slices。31 本に）、マニュアルの使える範囲・まだ使えないもの・README を直した。推論に関数の型 `func(T) U`・`map[K]V` の引数を足した（tests/cases/94）。
+  残したこと：`f := Max[int]`（値としての実体化）が without instantiation の誤ったエラーになる（マニュアルには「まだ使えない」と書いた）。マニュアルの画像は撮り直していない（P5 の項目は 6 つとも済み）
 - **P5-005（cmp・slices）は済み**：packages.js の `gen(…)` が総称関数の形（'T'・'S'）・制約・型を持ち、check.js の `pkgGenericCall` が引数から型を決める（値として使うと without instantiation）。builtins.js の `SortFunc` は gosort.js の pdqsort（呼ぶ順も本物どおり）。
   例は tests/cases/93・compile-errors/222〜229。残したこと：`slices.Sort` の -0／NaN の並び・総称関数の本体の中での slices の呼び出し（型パラメータのスライス）・`strings.Compare`
 - 6 回目の起動のやり直し（0033〜0048）の中身・前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
