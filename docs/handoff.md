@@ -21,6 +21,10 @@
   回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027 と同じ）。ps で気づき、前景で待ち直した。push なし
 - 0040 で P4-008 を済ませた（`samples/go/20_study_warmup.go`〜`23_study_task3.go`。C の 20〜23 と同じ問い・Task 1 は同じバグ（`minIdx := i + 1`）で本物と同じ `[1 2 3 8 5 9]`。
   4 本とも本物と同じ出力・Delve と同じ状態。samples.json の末尾に「Study Tasks」の分類、マニュアルを 29 種類・表に Study Tasks の行（C 版と同じ文面）。push なし
+- 0041 で P4-009 を済ませた（`samples/go/39_scanner_input.go`・`.stdin`。Cpp の 34_scanf_input に倣い、`bufio.Scanner` で 1 行ずつ読んで個数・合計・最大値。空の行は飛ばし、数でない行は知らせる。
+  入力欄が空なら `no input`。本物と同じ出力（.stdin でも空でも）。.stdin があるので Delve の比較からは外れる。samples.json の Go の末尾に「Input (bufio.Scanner)」、マニュアルを 30 種類・Go の行に入力。
+  画面はサンプルの .stdin を入力欄に入れない（C 版と同じく、コメントで入力欄に書くよう促す）。coverage・test:dom は通った（既存 29 本は変わらない）。
+  回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027・0039 と同じ。3 回目）。ps で気づき前景で待ち直した。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
