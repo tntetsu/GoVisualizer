@@ -2,26 +2,11 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。Phase 2〜4 と P2-032〜039 は済み。GitHub Pages に公開した。ADR-007 を採用。次は Phase 5 のループ）
+## 0. 最新（2026-12-03。Phase 2〜4 と P2-032〜039 は済み。GitHub Pages に公開した。ADR-007 を採用し、Phase 5 の 6 項目もループで済んだ。次は Phase 5 の報告書）
 
 ### 今の状態
 
-- **8 回目の起動の P5-001（総称関数の骨組み）は済み**：検査が呼び出しごとに型引数を決め（推論・一部だけ書く形も）、本体を型引数ごとに写して検査する（`instantiate`。名前は `Max[int]`、変数は実際の型）。
-  制約は `any`・`cmp.Ordered`（packages.js の `cmp`）。例は tests/cases/89・compile-errors/185〜191（推論のエラー 4 つも本物どおり）・ADR-007 例。Delve の名前の型引数は両方で外して比べる（tests/tools）。
-  残したこと（P5-002 以降）：`f := Max[int]`（値としての実体化）・`xs...` での推論・パッケージの総称関数は未対応
-- **P5-002（制約）は済み**：parse.js が制約の和（`int | float64`・`~int`・インターフェースの中の和）を `union` に読む。check.js：制約は `terms`・`comparable` を持つインターフェース（`cmp.Ordered` も terms）、
-  `satisfy` が型の和・`~`・comparable・メソッドを検査（本物の 4 つの文面）。`genericBody` が本体を型パラメータのまま 1 回検査し（呼ばれない関数も）、演算子・定数の変換・型の違いだけを拾う（`typeParamBinary`）。
-  例は tests/cases/90・compile-errors/192〜203（203 は呼ばれない総称関数の引数の型の誤り）。残したこと：単項演算子（`-x`）・`T(x)`・`nil` との比較は型パラメータのまま検査しない（写しの検査だけ）
-- **P5-003（推論とそのエラー）は済み**：推論の順を本物どおりに（型のある引数 → 制約が ~ のない 1 つの型（`[T int8]`）ならその型 → 定数の既定の型）。`[T int8]` のような制約はその型だけのインターフェースにする（前は落ちた）。
-  書いた型引数は推論しない（`Pick[int](x, 1)` は代入の誤り）。型引数を書いた呼び出しは文面で `Pair[int]`（`in call to Conv[int], cannot infer To` も）。例は tests/cases/91・compile-errors/204〜211。
-  残したこと：エラーの文面の `rune`・`byte`（エンジンは `int32`・`uint8` と書く。types.js の別名。Phase 0 からの既知の違い）・制約の中の型パラメータ（`[S ~[]E, E any]`、`undefined: E` になる）・`missing method` の文面の `in call to` に型引数を書いた形
-- **P5-004（総称型）は済み**：parse.js が `type Stack[T any] …` と `Stack[int]`（`inst`）を読む。check.js の `instantiateType` が型引数ごとに名前の型 `Pair[string,int]` を作り（同じ型引数は同じ型。`Node[T]` の再帰も）、
-  メソッド `func (s *Stack[T]) Push` を実体ごとに写す（`instantiateMethod`。本体は `pendingBodies` で最後に検査。名前は `(*Stack[string]).Push`）。`%T` は `main.Pair[main.P,int]`。推論は `Pair[K, V]` の型引数も合わせる。例は tests/cases/92・compile-errors/212〜221・ADR-007 例 3。
-  残したこと：使われない総称型のメソッドの本体は検査しない（総称関数の genericBody に当たるもの）・`List[int](x)` の変換・型パラメータの数がレシーバと宣言で違う誤り・パッケージの総称型
-- **P5-006（サンプル・マニュアル・README）は済み**：samples/go/40_generics.go（Max・Map・Stack[T]・slices。31 本に）、マニュアルの使える範囲・まだ使えないもの・README を直した。推論に関数の型 `func(T) U`・`map[K]V` の引数を足した（tests/cases/94）。
-  残したこと：`f := Max[int]`（値としての実体化）が without instantiation の誤ったエラーになる（マニュアルには「まだ使えない」と書いた）。マニュアルの画像は撮り直していない（P5 の項目は 6 つとも済み）
-- **P5-005（cmp・slices）は済み**：packages.js の `gen(…)` が総称関数の形（'T'・'S'）・制約・型を持ち、check.js の `pkgGenericCall` が引数から型を決める（値として使うと without instantiation）。builtins.js の `SortFunc` は gosort.js の pdqsort（呼ぶ順も本物どおり）。
-  例は tests/cases/93・compile-errors/222〜229。残したこと：`slices.Sort` の -0／NaN の並び・総称関数の本体の中での slices の呼び出し（型パラメータのスライス）・`strings.Compare`
+- 8 回目の起動（P5-001〜006）の各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-03 の節と各回のコミット
 - 6 回目の起動のやり直し（0033〜0048）の中身・前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
@@ -68,7 +53,9 @@
    各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-03 の節と各回のコミット。5061fa5 から f3b6ea2 まで、push はまだ（田中さんの許可を待つ）
 4. **ADR-007（ジェネリクス）を採用した**（12-03、田中さんが 3 つの論点を案のとおりに）：[adr/ADR-007-generics.md](adr/ADR-007-generics.md)。見せ方は案 A（名前に型引数 `Max[int]`・変数は実際の型）。
    進捗ファイルに P5-001〜006 を足した。例の見出しは P5-001 で例のテストを足したら「利用者に見える例」に改める。106f981 まで push 済み（田中さんの許可）
-5. **8 回目の起動**（12-03、田中さん「P5 の 6 項目・4 時間で」）：`node scripts/loop.mjs --items 6 --hours 4`（P5-001〜006）。終わったら結果・inbox・費用を報告し、push の許可を取る
+5. **8 回目の起動は済み**（12-03 16:08〜19:27、田中さん「P5 の 6 項目・4 時間で」）：0057〜0062 で P5-001〜006 すべてが 1 回目で済み。inbox なし。計 12.12 ドル。push はまだ（ffddccc から）。
+   人のセッションが 40_generics をブラウザで見た：コールスタックに `Max[int](3, 7)`・`int a = 3`、メモリに `Map[string, int](…)`（ADR-007 の案 A のとおり）
+6. 次：Phase 5 の報告書（docs/phase5-report.md）、開発計画書の表と CLAUDE.md のステータス、マニュアルの画像の撮り直しの要否（P5-006 は撮り直していない）、Java・C++ に回す台帳の項目（ADR-007 の 7）
 
 ### 利用者とのやり取りで決まっていること
 

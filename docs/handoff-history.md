@@ -2,6 +2,25 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（8 回目の起動の回：P5-001〜P5-006。起動が終わり、引継ぎを 80 行に収めるために移した）
+
+- **8 回目の起動の P5-001（総称関数の骨組み）は済み**：検査が呼び出しごとに型引数を決め（推論・一部だけ書く形も）、本体を型引数ごとに写して検査する（`instantiate`。名前は `Max[int]`、変数は実際の型）。
+  制約は `any`・`cmp.Ordered`（packages.js の `cmp`）。例は tests/cases/89・compile-errors/185〜191（推論のエラー 4 つも本物どおり）・ADR-007 例。Delve の名前の型引数は両方で外して比べる（tests/tools）。
+  残したこと（P5-002 以降）：`f := Max[int]`（値としての実体化）・`xs...` での推論・パッケージの総称関数は未対応
+- **P5-002（制約）は済み**：parse.js が制約の和（`int | float64`・`~int`・インターフェースの中の和）を `union` に読む。check.js：制約は `terms`・`comparable` を持つインターフェース（`cmp.Ordered` も terms）、
+  `satisfy` が型の和・`~`・comparable・メソッドを検査（本物の 4 つの文面）。`genericBody` が本体を型パラメータのまま 1 回検査し（呼ばれない関数も）、演算子・定数の変換・型の違いだけを拾う（`typeParamBinary`）。
+  例は tests/cases/90・compile-errors/192〜203（203 は呼ばれない総称関数の引数の型の誤り）。残したこと：単項演算子（`-x`）・`T(x)`・`nil` との比較は型パラメータのまま検査しない（写しの検査だけ）
+- **P5-003（推論とそのエラー）は済み**：推論の順を本物どおりに（型のある引数 → 制約が ~ のない 1 つの型（`[T int8]`）ならその型 → 定数の既定の型）。`[T int8]` のような制約はその型だけのインターフェースにする（前は落ちた）。
+  書いた型引数は推論しない（`Pick[int](x, 1)` は代入の誤り）。型引数を書いた呼び出しは文面で `Pair[int]`（`in call to Conv[int], cannot infer To` も）。例は tests/cases/91・compile-errors/204〜211。
+  残したこと：エラーの文面の `rune`・`byte`（エンジンは `int32`・`uint8` と書く。types.js の別名。Phase 0 からの既知の違い）・制約の中の型パラメータ（`[S ~[]E, E any]`、`undefined: E` になる）・`missing method` の文面の `in call to` に型引数を書いた形
+- **P5-004（総称型）は済み**：parse.js が `type Stack[T any] …` と `Stack[int]`（`inst`）を読む。check.js の `instantiateType` が型引数ごとに名前の型 `Pair[string,int]` を作り（同じ型引数は同じ型。`Node[T]` の再帰も）、
+  メソッド `func (s *Stack[T]) Push` を実体ごとに写す（`instantiateMethod`。本体は `pendingBodies` で最後に検査。名前は `(*Stack[string]).Push`）。`%T` は `main.Pair[main.P,int]`。推論は `Pair[K, V]` の型引数も合わせる。例は tests/cases/92・compile-errors/212〜221・ADR-007 例 3。
+  残したこと：使われない総称型のメソッドの本体は検査しない（総称関数の genericBody に当たるもの）・`List[int](x)` の変換・型パラメータの数がレシーバと宣言で違う誤り・パッケージの総称型
+- **P5-006（サンプル・マニュアル・README）は済み**：samples/go/40_generics.go（Max・Map・Stack[T]・slices。31 本に）、マニュアルの使える範囲・まだ使えないもの・README を直した。推論に関数の型 `func(T) U`・`map[K]V` の引数を足した（tests/cases/94）。
+  残したこと：`f := Max[int]`（値としての実体化）が without instantiation の誤ったエラーになる（マニュアルには「まだ使えない」と書いた）。マニュアルの画像は撮り直していない（P5 の項目は 6 つとも済み）
+- **P5-005（cmp・slices）は済み**：packages.js の `gen(…)` が総称関数の形（'T'・'S'）・制約・型を持ち、check.js の `pkgGenericCall` が引数から型を決める（値として使うと without instantiation）。builtins.js の `SortFunc` は gosort.js の pdqsort（呼ぶ順も本物どおり）。
+  例は tests/cases/93・compile-errors/222〜229。残したこと：`slices.Sort` の -0／NaN の並び・総称関数の本体の中での slices の呼び出し（型パラメータのスライス）・`strings.Compare`
+
 ## 2026-12-03（7 回目の起動の回：P2-032〜P2-039。起動が終わり、引継ぎを今の状態にするために移した）
 
 - P2-032（BOM）は済み（確認 3 つは通った。コミット済み・push はまだ）：`parse()` の入口で、先頭以外の U+FEFF を `invalid BOM in the middle of the file` にし、先頭の BOM は読み飛ばす（前はエラーだった。tests/cases/78）。本物と違うまま残したこと：数のすぐ後ろの BOM（本物は先に `malformed constant`）、import までのコメントの中の BOM（本物は go/build の `illegal byte order mark`）
