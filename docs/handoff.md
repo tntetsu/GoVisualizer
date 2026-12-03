@@ -52,8 +52,7 @@
    最初の実行は HAR-012（文書のテストが tests/.cache/ の有無を数えた）で落ち、直して実行し直した。公開したサイトで 30 本をすべて実行し、ブラウザのエラー 0 件。
    README・報告書・開発計画書・CLAUDE.md に URL と公開を書いた（1a661f2 まで push 済み）
 3. **7 回目の起動**（12-03、田中さん「P2 の 8 項目で」）：`node scripts/loop.mjs --items 8 --hours 4`（P2-032〜039）。様子は `.loop/NNNN.jsonl`。終わったら結果・inbox・費用を報告し、push の許可を取る
-   - P2-032（BOM）は済み（確認 3 つは通った。コミット済み・push はまだ）：`parse()` の入口で、先頭以外の U+FEFF を `invalid BOM in the middle of the file` にし、先頭の BOM は読み飛ばす（前はエラーだった。tests/cases/78）。
-     本物と違うまま残したこと：数のすぐ後ろの BOM（本物は先に `malformed constant`）、import までのコメントの中の BOM（本物は go/build の `illegal byte order mark`）
+   - P2-032（BOM）は済み（確認 3 つは通った。コミット済み・push はまだ）：`parse()` の入口で、先頭以外の U+FEFF を `invalid BOM in the middle of the file` にし、先頭の BOM は読み飛ばす（前はエラーだった。tests/cases/78）。本物と違うまま残したこと：数のすぐ後ろの BOM（本物は先に `malformed constant`）、import までのコメントの中の BOM（本物は go/build の `illegal byte order mark`）
    - P2-033（strings.Reader）は済み（確認 3 つは通った。coverage の抜けに tests/cases/80（os.Stdin.Read）を足した。コミット済み・push はまだ）：`strings.NewReader`・型 `strings.Reader`（本物と同じ小文字のフィールド s・i・prevRune。Delve と一致）・
      メソッド Len・Size・Read・ReadByte・ReadRune、`io.Reader`（型）、`*os.File` の Read。`bufio.NewScanner`・`NewReader` の引数を io.Reader にした（tests/cases/79・compile-errors/180）。
      残したこと：自分で書いた io.Reader を NewScanner・NewReader に渡すのは「まだ対応していません」（実行のとき）。UnreadByte・UnreadRune・Seek・ReadAt・WriteTo・Reset は未対応。
@@ -68,6 +67,7 @@
      ReadLine の返すスライスがバッファを共有すること（本物は次の読み込みで書き換わる・cap が違う）、ゼロ値の Reader（本物は ReadByte が `bufio: tried to fill full buffer`、ReadRune は 0 と nil）
    - P2-037（repanicked）は直した（確認 3 つは通った。coverage の抜けに defer の中の defer の例を足した。コミット済み・push はまだ）：defer の中のパニックに走っていたパニックをつなぎ（本物の _panic.link）、古い順に `panic: …`・recover したものに ` [recovered]`・同じ値（同じ物）なら古い方を省いて ` [recovered, repanicked]`、signal の行は最後（tests/cases/83〜85・engine.test.js。defer の中の defer のパニックも本物と同じ）。
      残したこと：本物は同じかを eface の語で比べる（小さい整数・定数の文字列は別に書いても同じになることがある。エンジンは recover した物そのものだけ）。日本語の説明は新しいパニックだけ
+   - P2-038（errors.As の As）は済み（確認 3 つの結果は回のコミット）：`errorAs` が、代入できるかの次に `As(any) bool` のメソッドへ target を渡して聞く（本物の errors.as と同じ順。形の違う As は使わない。tests/cases/86）。残したこと：`errors.Join` の文面を作るとき先に Error() を呼ぶ（本物は Error() を呼ぶまで待つ。変数の状態の列が違う）
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること

@@ -6,7 +6,7 @@
  */
 import { ExitSignal, unsupportedSplit, unsupportedReader } from './errors.js';
 import {
-  T, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
+  T, ANY, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
 } from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
@@ -91,16 +91,19 @@ function errorIs(err, target, targetComparable, ctx) {
 const errorMessage = (err, ctx) => (err.v?.__type__ === 'GoError' ? err.v.msg : ctx.callMethod(err.v, err.t, 'Error'));
 
 /** errors.As の繰り返し（本物の errors.as）：鎖をたどり、*target の型に代入できる最初の error を *target に入れる */
-function errorAs(err, ptr, et, ctx) {
+function errorAs(err, target, et, ctx) {
+  const ptr = target.v;
   for (;;) {
     // *target が error なら、どの error も入る（*errors.errorString などはメソッドの表を持たないので、先に調べる）
     if (isIface(et) ? identical(et, ERROR) || missingMethod(err.t, et) === null : identical(err.t, et)) {
       ptrStore(ptr, isIface(et) ? err : err.v);
       return true;
     }
+    // As(any) bool のメソッドを持つなら、target（any にした *T）を渡して聞く
+    if (methodShape(ctx, err.t, 'As', [ANY], [T.bool]) && ctx.callIfaceMethod(err, 'As', [target])) return true;
     const u = unwrapError(err, ctx);
     if (!u) return false;
-    if (u.many) return u.many.some(e => e !== null && errorAs(e, ptr, et, ctx));
+    if (u.many) return u.many.some(e => e !== null && errorAs(e, target, et, ctx));
     if (u.one === null) return false;
     err = u.one;
   }
@@ -1022,7 +1025,7 @@ export function callPackage(name, args, ctx) {
         throw stringPanic('errors.As の 2 つ目の引数は、インターフェースか error を満たす型を指すポインタにします',
           'errors: *target must be interface or implement error', ctx);
       }
-      return err !== null && errorAs(err, target.v, et, ctx);
+      return err !== null && errorAs(err, target, et, ctx);
     }
     case 'errors.Join': {
       const list = sliceElems(args[0]).filter(e => e !== null);
