@@ -20,6 +20,11 @@
  *   これを nil と書くと、nil → <func> と 2 回変わったことになって食い違った（P2-015）。読めない変数は、その停止では
  *   列に「保留」の場所だけを取り（その停止の中の名前の順のまま）、同じフレームで次に読めた値をその場所に入れる。
  *   読めないまま関数を出たら、保留を捨てる（nil の関数を渡したときも、次の停止で nil と読めて同じ扱いになる）
+ * - range の見出しが複数の行にまたがる（for _, c := range []struct {\n…\n}{{…}} {）と、Delve は最初の繰り返しの前に、
+ *   見出しの途中の行（リテラルを作る行）で止まる。そこでは range の変数（c）がもう有効範囲に入っているが、まだ代入されて
+ *   おらず、Delve は初期化していないメモリ（ゼロ値のことも、前に使ったごみのこともある）を読む。本物の Go のプログラムからは
+ *   見えない値なので、見出しの 2 行目からの停止では、その range が宣言した変数を読まない（P2-029。エンジンは見出しの
+ *   途中の行で止まらず、変数は最初の繰り返しで初めて見える）
  *
  * 結果は tests/.cache/ に、このファイル・Go の版・ソース・入力のハッシュで残す。
  */
@@ -144,6 +149,7 @@ export async function dlvChanges(source, stdin = '') {
     const ast = check(parse(source));
     nameFunctions(ast);
     const funcLines = new Map();
+    const rangeHeads = [];   // 複数の行にまたがる range の見出し（上のコメント）
     const seen = new WeakSet();
     const walk = (n) => {
       if (!n || typeof n !== 'object' || seen.has(n) || n instanceof GoType) return;
@@ -152,10 +158,13 @@ export async function dlvChanges(source, stdin = '') {
       if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.displayName) {
         funcLines.set(n.displayName, { line: n.loc.line, captures: n.captures ?? new Set(), oneLine: n.body.body.length > 0 && n.body.body[0].loc.line === n.loc.line });
       }
+      if (n.type === 'ForOfStatement' && n.define && n.body.loc.line > n.loc.line) {
+        rangeHeads.push({ from: n.loc.line, to: n.body.loc.line, names: new Set([n.key, n.value].filter(Boolean).map(v => v.name)) });
+      }
       for (const k of Object.keys(n)) if (!['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'method', 'litType', 'recvType', 'resultVars'].includes(k)) walk(n[k]);
     };
     walk(ast.body);
-    const r = await withDelve(dir, (call) => trace(call, funcLines, source.split('\n').length));
+    const r = await withDelve(dir, (call) => trace(call, funcLines, rangeHeads, source.split('\n').length));
     writeFileSync(cacheFile, JSON.stringify(r));
     return r;
   } catch (e) {
@@ -167,7 +176,7 @@ export async function dlvChanges(source, stdin = '') {
 
 const CFG = { FollowPointers: true, MaxVariableRecurse: 3, MaxStringLen: 1000, MaxArrayValues: 200, MaxStructFields: -1 };
 
-async function trace(call, funcLines, maxLine) {
+async function trace(call, funcLines, rangeHeads, maxLine) {
   const changes = [];
   const prev = new Map();   // フレーム（深さと関数の名前）→ 最後に記録した値
   const pending = new Map();   // フレーム → 読めなかった変数の名前 → 列の中の保留の場所（上のコメント）
@@ -224,10 +233,13 @@ async function trace(call, funcLines, maxLine) {
       const closure = /\.func\d+(\.\d+)*$/.test(fn);
       const vars = {};
       const unreadable = new Set();
+      // range の見出しの途中の行：その range の変数はまだ代入されていない（上のコメント）
+      const heads = rangeHeads.filter(h => th.line > h.from && th.line <= h.to);
       for (const v of [...args, ...locals]) {
         if (v.name.startsWith('~') || v.name === '_' || v.name.startsWith('&')) continue;
         if (closure && ((v.DeclLine && v.DeclLine < fstart) || info.captures.has(v.name))) continue;   // 取り込んだ変数（検査が記録した名前）
         if (v.flags & 4) continue;   // VariableShadowed（内側の同じ名前の変数に隠れた外側の変数）
+        if (heads.some(h => v.DeclLine === h.from && h.names.has(v.name))) continue;
         if (v.unreadable) unreadable.add(v.name);   // 関数の最初の文の行の、関数の値の引数（上のコメント）
         vars[v.name] = dlvRepr(v);
       }

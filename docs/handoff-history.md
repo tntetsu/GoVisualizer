@@ -2,6 +2,26 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（5 回目の起動の回：P2-024・P2-025。引継ぎの 80 行に収めるために移した）
+
+- **5 回目の起動の回（P2-025 `bufio` の残り）は済み**（npm test（433 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流し、1 回で 3 つとも通った（coverage は行 99.1%、test:dom は 18 本・1278 件の表示が変更前と同じ、mutation は 76 通り）。ローカルにコミット。push はしていない）：
+  `bufio.NewReader(os.Stdin)`（`*bufio.Reader`）の `ReadString(delim)`（delim を含めて返す。delim がないまま終われば残り全部と `io.EOF`）、
+  `Scanner` の `Bytes`（`[]byte`。読み終わったあとと最初の Scan の前は nil）・`Split`（`bufio.ScanLines`・`ScanWords`・`ScanRunes`・`ScanBytes`。Scan のあとに呼ぶと本物と同じ string の値 `Split called after Scan` でパニック。`Split(nil)` のあとの Scan は nil の参照のパニック）、
+  `bufio.SplitFunc` の型、4 つの区切り方の関数を直接呼ぶこと（token は data の部分のスライス）を足した（packages.js・builtins.js）。
+  パッケージ `io`（`io.EOF`。実行ごとに 1 つの値。`fmt.Scan` が入力の終わりで返す error も同じ値にした。builtins.js の `strconvSentinel`）。
+  **パッケージの関数を呼ばずに使う形**（`f := strings.ToUpper`・`sc.Split(bufio.ScanWords)`）は、前は実行で JS の例外になっていた。check.js の `pkgFuncValue`・interpreter.js の `pkgFuncValue`・`funcCall` で、呼ぶとパッケージの関数として動く値にした（今回の例は bufio だけ。ほかのパッケージの関数の値は例をまだ足していない）。
+  自分で書いた区切り方の関数は「まだ対応していません」（関数リテラル・宣言した関数は検査で、変数に入れて渡したものは実行のとき。errors.js の `unsupportedSplit`）。
+  NewReader で作っていない Reader を読むと説明つきで止まる（本物は止まらずに読み続けて殺される。比べない）。
+  例は `tests/cases/60_bufio_reader.go`〜`64_panic_bufio_split_nil.go`（それぞれ `.stdin` つき）、engine.test.js に断りの確認。
+  残り（今回は手を付けない）：recover して同じ値で再び panic したときの本物の文面 `[recovered, repanicked]` が出ない（例を recover だけの形にして避けた）／`fmt.Scan` と bufio を混ぜたときの順序（本物は bufio が先に 4096 バイト読む）／`ReadLine`・`ReadRune`・`Buffer` は未対応
+- **5 回目の起動の回（P2-024 `errors.As`・`errors.Join`・`*strconv.NumError`）は済み**（3 つの確認を同時に流した。1 回目は test:dom で 34_errors の変数の表示が `error("…")` から `&strconv.NumError{…}` に変わったので、言語プロファイル（src/lang/go.js の `numErrorText`）で前と同じ `error("文面")` と見せるようにした（tests/value-model.test.js に確認を足した。2 回目は coverage がこの行を通っていないと落ちたため）。3 回目は npm test（427 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）がすべて通った。ローカルにコミット。push はしていない）：
+  strconv の Parse の関数のエラーを、本物と同じ `*strconv.NumError`（`Func`・`Num`・`Err` を持つ構造体を指すポインタ。packages.js の `STRCONV_NUMERROR`、メソッド `Error`・`Unwrap` は native）にした。
+  `Err` は構文・範囲の誤りなら `strconv.ErrSyntax`・`ErrRange`（実行ごとに 1 つの値。builtins.js の `strconvSentinel`。パッケージの変数として読める）、基数・ビット数の誤りは `errors.New` の値。
+  `errors.As`（鎖をたどり、`*target` の型に代入できる最初の error を入れる。本物と同じ 3 つのパニック：`target cannot be nil`・`target must be a non-nil pointer`・`*target must be interface or implement error`。値は string）、
+  `errors.Join`（`*errors.joinError`。nil を除き、全部 nil なら nil。文面は改行でつなぐ。`errors.Is`・`As` は中の error をたどる。`errors.Unwrap` は nil）。
+  fmt が native の `Error()` を呼べるようにした（interpreter.js の `callMethodOf`）。例は `tests/cases/58_errors_as_numerror.go`・`59_panic_errors_as.go`。
+  残り（今回は手を付けない）：`As(any) bool` のメソッドを持つ error は見ない。`*errors.errorString` などは、`Error()` だけを持つ利用者の名前つきインターフェースを `*target` にしたとき合わないと判定する
+
 ## 2026-12-03（5 回目の起動の回：P2-022・P2-023。引継ぎの 80 行に収めるために移した）
 
 - **5 回目の起動の回（P2-023 インターフェースの埋め込み）は済み**（npm test（423 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：

@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜028 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜029 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -21,7 +21,12 @@
   - 3 回目の回が残したこと（進捗ファイルにはまだない。田中さんが戻ったら、項目にするかを確かめる）：
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
-    Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+    Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた。P2-029 で済み）
+- **5 回目の起動の回（P2-029 Delve との状態の比較が食い違う 2 つの形）は済み**（npm test（454 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  **range の見出しが複数の行にまたがる形**（`for _, c := range []struct {…}{{…}} {`）は比べ方の問題だった。Delve は最初の繰り返しの前に見出しの途中の行（リテラルを作る行）で止まり、まだ代入していない range の変数を読む（初期化していないメモリで、ゼロ値のことも、ごみのこともある）。
+  tests/tools/dlv-states.js で、見出しの 2 行目からの停止では、その range が宣言した変数（Delve の DeclLine が for の行）を読まないようにした（ADR-004 にも 1 行足した）。エンジンは変えていない。
+  **1 行に同じ関数を 3 回呼ぶ形**（`fmt.Println(errors.Is(m, …), errors.Is(m, …), errors.Is(m, …), errors.Unwrap(m))`）は、P2-011 の回のログ（.loop/0011.jsonl）を読むと、食い違いの元は当時の `errors.Unwrap` が `Unwrap() []error` まで呼んでいたエンジンの誤りで、その回のうちに直っていた。今は一致する。
+  例は `tests/cases/71_range_struct_multiline.go`・`72_errors_is_same_line.go`（本物と出力・Delve の状態が一致。`_nostate` なし）
 - **5 回目の起動の回（P2-028 メソッドの型だけが違うときの文面）は済み**（npm test（449 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
   check.js の `missDetail`・`missJa` で、インターフェースへの代入・型アサーション・型 switch の case の 3 か所を、メソッドの型だけが違うとき本物と同じ `(wrong type for method M)` と続きの行 `\t\thave M(int) float64`・`\t\twant …`（引数の名前は書かない）にした（`missingMethod` は前から `wrongType` を返していた）。日本語は「Sq のメソッド Scale の型が func(f int) float64 で、求められる func(f float64) float64 と違うので…」。
   例は `tests/compile-errors/170_iface_wrong_method_type.go`〜`173_switch_wrong_method_type.go`、have・want の行は engine.test.js で確かめる（比較のテストは最初の行だけを比べるため）
@@ -36,23 +41,7 @@
   **bufio.Scanner・Reader** は、本物と同じく os.Stdin からバッファの空きの分（最初は 4096 バイト。Scanner は満ちると倍にし、64 KiB で `token too long`）をまとめて読み、その中で語・delim を探す（`readStdin`・`newScannerState`。バイト数は UTF-8 で数える）。
   例は `tests/cases/65_scan_mix_scanner.go`〜`70_scanner_too_long.go`（`.stdin` つき。69 は 14,400 バイトの入力で、4096 バイト目からの続きが本物と同じ。70 は 64 KiB を超える行で、止まったあとの Scan がバッファの残りを返すのも本物と同じ）。
   残り（今回は手を付けない）：Scan の int の `0x`・`0b`・`0o`・先頭の `0`（本物は 8 進）・`_` の読み方／float は空白までを 1 語として読む（本物は数の文字だけ読み、残りの 1 文字を捨てる。`1.5abc` が食い違う）／int の範囲の外（本物は `strconv.ParseInt: … value out of range`）
-- **5 回目の起動の回（P2-025 `bufio` の残り）は済み**（npm test（433 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流し、1 回で 3 つとも通った（coverage は行 99.1%、test:dom は 18 本・1278 件の表示が変更前と同じ、mutation は 76 通り）。ローカルにコミット。push はしていない）：
-  `bufio.NewReader(os.Stdin)`（`*bufio.Reader`）の `ReadString(delim)`（delim を含めて返す。delim がないまま終われば残り全部と `io.EOF`）、
-  `Scanner` の `Bytes`（`[]byte`。読み終わったあとと最初の Scan の前は nil）・`Split`（`bufio.ScanLines`・`ScanWords`・`ScanRunes`・`ScanBytes`。Scan のあとに呼ぶと本物と同じ string の値 `Split called after Scan` でパニック。`Split(nil)` のあとの Scan は nil の参照のパニック）、
-  `bufio.SplitFunc` の型、4 つの区切り方の関数を直接呼ぶこと（token は data の部分のスライス）を足した（packages.js・builtins.js）。
-  パッケージ `io`（`io.EOF`。実行ごとに 1 つの値。`fmt.Scan` が入力の終わりで返す error も同じ値にした。builtins.js の `strconvSentinel`）。
-  **パッケージの関数を呼ばずに使う形**（`f := strings.ToUpper`・`sc.Split(bufio.ScanWords)`）は、前は実行で JS の例外になっていた。check.js の `pkgFuncValue`・interpreter.js の `pkgFuncValue`・`funcCall` で、呼ぶとパッケージの関数として動く値にした（今回の例は bufio だけ。ほかのパッケージの関数の値は例をまだ足していない）。
-  自分で書いた区切り方の関数は「まだ対応していません」（関数リテラル・宣言した関数は検査で、変数に入れて渡したものは実行のとき。errors.js の `unsupportedSplit`）。
-  NewReader で作っていない Reader を読むと説明つきで止まる（本物は止まらずに読み続けて殺される。比べない）。
-  例は `tests/cases/60_bufio_reader.go`〜`64_panic_bufio_split_nil.go`（それぞれ `.stdin` つき）、engine.test.js に断りの確認。
-  残り（今回は手を付けない）：recover して同じ値で再び panic したときの本物の文面 `[recovered, repanicked]` が出ない（例を recover だけの形にして避けた）／`fmt.Scan` と bufio を混ぜたときの順序（本物は bufio が先に 4096 バイト読む）／`ReadLine`・`ReadRune`・`Buffer` は未対応
-- **5 回目の起動の回（P2-024 `errors.As`・`errors.Join`・`*strconv.NumError`）は済み**（3 つの確認を同時に流した。1 回目は test:dom で 34_errors の変数の表示が `error("…")` から `&strconv.NumError{…}` に変わったので、言語プロファイル（src/lang/go.js の `numErrorText`）で前と同じ `error("文面")` と見せるようにした（tests/value-model.test.js に確認を足した。2 回目は coverage がこの行を通っていないと落ちたため）。3 回目は npm test（427 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）がすべて通った。ローカルにコミット。push はしていない）：
-  strconv の Parse の関数のエラーを、本物と同じ `*strconv.NumError`（`Func`・`Num`・`Err` を持つ構造体を指すポインタ。packages.js の `STRCONV_NUMERROR`、メソッド `Error`・`Unwrap` は native）にした。
-  `Err` は構文・範囲の誤りなら `strconv.ErrSyntax`・`ErrRange`（実行ごとに 1 つの値。builtins.js の `strconvSentinel`。パッケージの変数として読める）、基数・ビット数の誤りは `errors.New` の値。
-  `errors.As`（鎖をたどり、`*target` の型に代入できる最初の error を入れる。本物と同じ 3 つのパニック：`target cannot be nil`・`target must be a non-nil pointer`・`*target must be interface or implement error`。値は string）、
-  `errors.Join`（`*errors.joinError`。nil を除き、全部 nil なら nil。文面は改行でつなぐ。`errors.Is`・`As` は中の error をたどる。`errors.Unwrap` は nil）。
-  fmt が native の `Error()` を呼べるようにした（interpreter.js の `callMethodOf`）。例は `tests/cases/58_errors_as_numerror.go`・`59_panic_errors_as.go`。
-  残り（今回は手を付けない）：`As(any) bool` のメソッドを持つ error は見ない。`*errors.errorString` などは、`Error()` だけを持つ利用者の名前つきインターフェースを `*target` にしたとき合わないと判定する
+- P2-024（`errors.As`・`errors.Join`・`*strconv.NumError`）・P2-025（`bufio` の残り）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-03 の節
 - P2-022（`sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッド）・P2-023（インターフェースの埋め込み）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-03 の節
 - P2-020（関数リテラルの型の英語の文面）・P2-021（`strings.Repeat` の負の回数）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-03 の節
 - P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）・P2-018（初期化の文のある型 switch の状態の比較）・P2-019（インターフェースのメソッドの式）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
