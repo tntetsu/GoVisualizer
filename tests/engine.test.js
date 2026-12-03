@@ -298,3 +298,27 @@ test('メソッドの型だけが違うとき、本物と同じく続きの行�
   assert.equal(e.go.split('\n').slice(1).join('\n'), '\t\thave Scale(int) float64\n\t\twant Scale(float64) float64');
   assert.match(e.message, /Sq のメソッド Scale の型が func\(f int\) float64 で、求められる func\(f float64\) float64 と違うので、Shape の場所に入れられません/);
 });
+
+test('defer の中のパニックは本物と同じく古い順に並べ、recover したものに [recovered]、同じ値なら [recovered, repanicked]（tests/cases/83〜85 の 2 行目から先）', async () => {
+  const { messageToEnglish } = await import('../src/engine/messages-en.js');
+  const fmt = 'import "fmt"';
+  const goErr = (x) => x.cause ?? x;
+  // 別の値：古い順に、2 つ目からタブを付ける。recover した defer が戻った後のパニックはつながない
+  let e = goErr(runFail(main('\tdefer func() { r := recover(); panic(fmt.Sprint(r)) }()\n\tdefer func() { panic("second") }()\n\tdefer func() { recover() }()\n\tpanic("first")', '', fmt)));
+  assert.equal(e.go, 'panic: second [recovered]\n\tpanic: second');
+  assert.equal(messageToEnglish(e.message), 'Runtime error (line 5): panic: second [recovered]\n\tpanic: second');
+  // recover しないまま defer で別の値
+  e = goErr(runFail(main('\tdefer func() { panic("second") }()\n\tpanic("first")')));
+  assert.equal(e.go, 'panic: first\n\tpanic: second');
+  // defer の中の defer のパニック：内側でつないだ連鎖の先に、外側で走っていたパニックをつなぐ
+  e = goErr(runFail(main('\tdefer func() {\n\t\tdefer func() { panic("b") }()\n\t\tpanic("a")\n\t}()\n\tpanic("first")')));
+  assert.equal(e.go, 'panic: first\n\tpanic: a\n\tpanic: b');
+  // 同じ値：古い方を省く（recover していなければ印なし）。signal の行は最後に 1 回
+  e = goErr(runFail(main('\tdefer func() { panic(err) }()\n\tpanic(err)', 'var err = fmt.Errorf("same")', fmt)));
+  assert.equal(e.go, 'panic: same');
+  e = goErr(runFail(main('\tdefer func() { recover(); panic("other") }()\n\tvar p *int\n\t*p = 1')));
+  assert.equal(e.go, 'panic: runtime error: invalid memory address or nil pointer dereference [recovered]\n\tpanic: other\n[signal SIGSEGV: segmentation violation]');
+  // 呼び出しをまたいで 2 回 recover して同じ値で panic しても 1 行
+  e = goErr(runFail(main('\tdefer func() { panic(recover()) }()\n\tf()', 'func f() {\n\tdefer func() { panic(recover()) }()\n\tpanic(1)\n}')));
+  assert.equal(e.go, 'panic: 1 [recovered, repanicked]');
+});

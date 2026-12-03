@@ -66,6 +66,8 @@
    - P2-036（bufio.Reader）は済み（確認 3 つは通った。test:dom は同時に流すと 01_fibonacci のコンソールの改行が 1 回揺れ、単独で流し直して通った。コミット済み・push はまだ）：Reader の状態を本物の buf・r・err・lastByte・lastRuneSize にし、ReadByte・ReadRune・UnreadByte・UnreadRune・ReadLine（4096 バイトより長い行は isPrefix）・ReadBytes を足した。
      ReadString も本物の ReadSlice・collectFragments の形に。`bufio.ErrInvalidUnreadByte`・`ErrInvalidUnreadRune`（tests/cases/82）。残したこと：Read・Peek・Buffered・Discard・Reset・WriteTo、
      ReadLine の返すスライスがバッファを共有すること（本物は次の読み込みで書き換わる・cap が違う）、ゼロ値の Reader（本物は ReadByte が `bufio: tried to fill full buffer`、ReadRune は 0 と nil）
+   - P2-037（repanicked）は直した（確認 3 つは通った。coverage の抜けに defer の中の defer の例を足した。コミット済み・push はまだ）：defer の中のパニックに走っていたパニックをつなぎ（本物の _panic.link）、古い順に `panic: …`・recover したものに ` [recovered]`・同じ値（同じ物）なら古い方を省いて ` [recovered, repanicked]`、signal の行は最後（tests/cases/83〜85・engine.test.js。defer の中の defer のパニックも本物と同じ）。
+     残したこと：本物は同じかを eface の語で比べる（小さい整数・定数の文字列は別に書いても同じになることがある。エンジンは recover した物そのものだけ）。日本語の説明は新しいパニックだけ
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること

@@ -15,6 +15,7 @@
  */
 import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
 import { drive, TICK } from './trampoline.js';
+import { registerEnglish } from './messages-en.js';
 import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
 import {
@@ -1039,6 +1040,8 @@ export function* callFunction(fn, args, rt, depth, callDepth, loc, { recv, closu
     const state = { panic, recovered: false };
     while (fnInfo.defers.length) {
       const dfr = fnInfo.defers.pop();
+      // 走っているパニック（recover した defer が戻ると、それまでのパニックは終わる）
+      const active = state.recovered ? null : state.panic;
       try {
         const tok = recorder.enter({ type: 'DeferredCall', loc: dfr.node.loc, end: dfr.node.end }, fenv, depth + 1, callDepth + 1);
         const p = { ...dfr.prepared };
@@ -1049,6 +1052,7 @@ export function* callFunction(fn, args, rt, depth, callDepth, loc, { recv, closu
         recorder.exit(tok, r);
       } catch (e) {
         if (!(e instanceof GoPanic) || e.fatal) throw e;
+        if (active) chainPanic(e, active);
         state.panic = e;
         state.recovered = false;
       }
@@ -1083,7 +1087,41 @@ function resultOf(fn, types, vals) {
 function doRecover(state) {
   if (!state?.panic || state.recovered) return null;
   state.recovered = true;
+  state.panic.recovered = true;
   return state.panic.value;
+}
+
+/**
+ * defer の中で起きたパニック e に、その時に走っていたパニック prev をつなぐ（本物の _panic.link）。
+ * 本物は終わるときに、古い順に `panic: …` を並べ、recover したものに ` [recovered]` を付ける。
+ * 同じ値（インターフェースの値が同じ物）でもう一度 panic したときは、古い方を省き、recover していれば
+ * ` [recovered, repanicked]` を付ける（runtime/panic.go の printpanics。Go 1.23 から）
+ */
+function chainPanic(e, prev) {
+  // e がもうつながっていれば（defer の中の defer のパニック）、その一番古いものの先につなぐ
+  let tail = e;
+  while (tail.link) tail = tail.link;
+  tail.link = prev;
+  const chain = [];
+  for (let p = e; p; p = p.link) chain.unshift(p);
+  const lines = [];
+  let signal = '';
+  let repanicked = false;
+  chain.forEach((p, i) => {
+    const [first, ...rest] = (p.goSelf ?? p.go).split('\n');
+    if (rest.length) signal = rest.join('\n');
+    const next = chain[i + 1];
+    if (next && next.value !== undefined && next.value === p.value) {
+      repanicked = !!p.recovered;
+      return;
+    }
+    const mark = repanicked ? ' [recovered, repanicked]' : (p.recovered && next ? ' [recovered]' : '');
+    repanicked = false;
+    lines.push(`${lines.length ? '\t' : ''}${first}${mark}`);
+  });
+  e.goSelf ??= e.go;
+  e.go = lines.join('\n') + (signal ? `\n${signal}` : '');
+  registerEnglish(e.message, `Runtime error${e.loc ? ` (line ${e.loc.line})` : ''}: ${e.go}`);
 }
 
 // ── 型の変換 ───────────────────────────────────────────────────────────────────
