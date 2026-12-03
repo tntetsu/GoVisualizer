@@ -50,7 +50,7 @@
 - [x] P4-003 `07_linear_search`（線形探索）— 同上（試した回数: 0）
 - [x] P4-004 `09_quick_sort`（クイックソート）— 同上（試した回数: 0）
 - [x] P4-005 `11_sort_structs`（構造体のスライスを数値のキーで並べ替える。`sort.Slice`）・`18_sort_by_string_key`（文字列のキー）— 同上（試した回数: 0）
-- [ ] P4-006 `12_closure`（今の `38_closures` を移す。JS の Closure に当たる番号。samples.json の分類も直す）— 同上（試した回数: 0）
+- [x] P4-006 `12_closure`（今の `38_closures` を移す。JS の Closure に当たる番号。samples.json の分類も直す）— 同上（試した回数: 0）
 - [ ] P4-007 `24_struct_embedding`（JS・Java の Class & Inheritance の代わり：構造体の埋め込みとメソッドの昇格、インターフェースで呼び分ける）— 同上（試した回数: 0）
 - [ ] P4-008 学習課題 `20_study_warmup`〜`23_study_task3`（JS・Python・Java・C と同じ問い。Task 1 のバグも同じ。CppVisualizer の `samples/c/20〜23` が手本）— 同上（試した回数: 0）
 - [ ] P4-009 入力のサンプル `39_scanner_input`（`bufio.Scanner` で行を読む。`.stdin` を添える）— 同上（試した回数: 0）

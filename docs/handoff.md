@@ -14,6 +14,8 @@
 - 0036 で P4-004 を済ませた（`samples/go/09_quick_sort.go`。Cpp の 09 と同じ Lomuto 分割、交換は多重代入。本物と同じ出力 `[1 2 3 5 7 8]`。samples.json の Sort に足し、マニュアルの数を 22 種類・ソートの行にクイックソート）。push なし
 - 0037 で P4-005 を済ませた（`samples/go/11_sort_structs.go`・`18_sort_by_string_key.go`。`sort.Slice` で点数の高い順・名前の辞書順。本物と同じ出力・Delve と同じ状態。samples.json の Sort に足し、マニュアルを 24 種類・ソートの行に）。
   18 のリテラルを複数行で書くと、Delve が途中の行で止まり未初期化の `fruits`（nil）を読んで状態の比較が食い違った（P2-029 と同じ種類）。サンプルを 1 行に書いて避けた。比べ方の道具（dlv-states.js）を複数行の `:=` に広げるかは未決。push なし
+- 0038 で P4-006 を済ませた（`38_closures` を `samples/go/12_closure.go` に移した（中身は同じ。本物と同じ出力 1・2・3・42）。samples.json の Go の分類の `38_closures` を `12_closure` に。
+  分類は Py の「Scope / Python」・C の「C」の 12 と同じく言語の分類に置いた。数は 24 種類のまま・マニュアルの表は変えない）。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
