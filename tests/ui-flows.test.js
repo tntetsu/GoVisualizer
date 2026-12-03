@@ -14,7 +14,7 @@ let site;
 before(async () => { site = await openSite({ port: 8167 }); });
 after(async () => { await site?.close(); });
 
-const code = readFileSync(new URL('./cases/95_goroutines_gosched_nostate.go', import.meta.url), 'utf8');
+const code = readFileSync(new URL('./cases/95_goroutines_gosched_anyorder_nostate.go', import.meta.url), 'utf8');
 /** 動いている流れの見出しの「goroutine N」 */
 const running = async (page) => ((await page.locator('.scv-flow-running').textContent()) ?? '').trim().split('·')[0].trim();
 
@@ -24,7 +24,8 @@ test('流れ（画面）：コールスタックに、動いている流れの�
   const cards = page.locator('.scv-flow');
   assert.equal(await cards.count(), 2);
   assert.match(await cards.nth(0).locator('.scv-frame-name').textContent(), /goroutine 1 · main/);
-  assert.equal((await cards.nth(0).locator('.scv-frame-badge').textContent()).trim(), 'runnable · line 12');
+  const goschedLine = code.split('\n').findIndex(l => l.includes('runtime.Gosched()')) + 1;
+  assert.equal((await cards.nth(0).locator('.scv-frame-badge').textContent()).trim(), `runnable · line ${goschedLine}`);
   assert.deepEqual(await cards.nth(0).locator('.scv-flow-frame').allTextContents(), ['say("main", 3)', 'main()']);
   assert.deepEqual(page.errors, []);
 });

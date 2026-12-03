@@ -184,9 +184,9 @@ const MUTATIONS = [
   { name: 'エンジン：子のジェネレーターの例外を親へ投げ直さない（defer・recover が働かない）', file: 'src/engine/trampoline.js',
     // スケジューラー（Phase 7）にも同じ書き方があるので、前の行と組で探す
     from: '      stack.pop();\n      if (!stack.length) throw e;', to: '      stack.pop();\n      throw e;', test: 'tests/engine.test.js' },
-  // スケジューラー（ADR-009 の 1）：本物の GOMAXPROCS=1 の順（tests/cases/95 が本物と比べる）
+  // スケジューラー（ADR-009 の 1）：本物の GOMAXPROCS=1 の順。同期のない順は本物でも変わるので（HAR-014）、規則は単体のテストが確かめる
   { name: 'エンジン：go 文のゴルーチンを次に動く席でなく自分の列の後ろに入れる（ADR-009）', file: 'src/engine/trampoline.js',
-    from: '    this.recorder.addFlow?.(g);\n    this.#putNext(g);', to: '    this.recorder.addFlow?.(g);\n    this.local.push(g);', test: 'tests/oracle.test.js' },
+    from: '    this.recorder.addFlow?.(g);\n    this.#putNext(g);', to: '    this.recorder.addFlow?.(g);\n    this.local.push(g);', test: 'tests/engine.test.js' },
   // Gosched を全体の列でなく自分の列に入れる壊し方は、待ちが解けたゴルーチン（チャネル）がないと順が変わらず見つけられない。チャネルの項目で足す
   // 書き込みの追跡（write-tracking.js）：知らせ忘れると、外側のフレームが古い値のまま表示される
   { name: 'エンジン：添字への代入を、書き込みとして知らせない', file: 'src/engine/interpreter.js',

@@ -57,7 +57,7 @@
    - GoVisualizer：src/lang/go.js の flowLabel、tests/ui-flows.test.js（画面のテスト 3 件）、README の表。3 つの確認は通った（コミットした。push はまだ）
    - タグと push は済み（12-04、田中さん「全部進める」）：JSVisualizer の作業ブランチ f8d82bf・タグ multilang-2026.12.04。CI の VISUALIZER_REF・CLAUDE.md を更新。
      「この流れだけ進む」は残す（田中さん。ADR-009 の 4 に書いた）
-   - 進捗ファイルに P7-001〜008 を足した（チャネルの型 → 送受信 → close・range → sync → select・仮の時計 → Delve と流れごとに → 競合の候補 → サンプル・マニュアル）。GoVisualizer を push して CI が通ったら、ループを起動する（田中さん「8 項目・5 時間で起動」）
+   - 進捗ファイルに P7-001〜008 を足した（チャネルの型 → 送受信 → close・range → sync → select・仮の時計 → Delve と流れごとに → 競合の候補 → サンプル・マニュアル）。GoVisualizer は 8ef99a9 まで push 済み。その CI（run 47211446720）が例 95 の順で落ちた（本物でも同期のない順は速さで変わる。HAR-014）。_anyorder を足して直した（コミットはまだ：oracle.test.js・95 の改名・ui-flows.test.js・mutation-check.mjs・HAR-014・ADR-009 の 5 の追記・progress.md の説明）。途中で文書のテストの落ちに気づかず確認を流し、止めて片付けた。3 つの確認を流し直している。通ったらコミット・push（許可済み）し、CI が通ったらループを起動する（田中さん「8 項目・5 時間で起動」）
 
 ### 利用者とのやり取りで決まっていること
 

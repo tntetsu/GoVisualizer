@@ -34,7 +34,11 @@ for (const dir of dirs) {
       const real = runGoReal(src, stdin);
       assert.equal(real.compileError, null, `本物がビルドできない：${real.compileError}`);
       const mine = runMine(src, stdin);
-      assert.equal(mine.stdout.toString('utf8'), real.stdout.toString('utf8'));
+      // 名前に _anyorder：出力の順がスケジューラーまかせ（同期のないゴルーチン）。本物でもマシンの速さで順が変わるので、
+      // 行を並べ替えて比べる（HAR-014。ADR-009 の 5 の追記）
+      const lines = (b) => b.toString('utf8').split('\n').sort().join('\n');
+      if (f.includes('_anyorder')) assert.equal(lines(mine.stdout), lines(real.stdout));
+      else assert.equal(mine.stdout.toString('utf8'), real.stdout.toString('utf8'));
       assert.equal(mine.exitCode, real.exitCode);
       if (real.exitCode === 2) assert.equal(mine.panic, real.stderr.split('\n')[0]);
     });
