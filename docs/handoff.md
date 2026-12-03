@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-04。Phase 2〜6 は済み。Phase 5 まで GitHub Pages に公開した。ADR-008（実行の流れ）を採用。次は Phase 7 の ADR）
+## 0. 最新（2026-12-04。Phase 2〜6 は済み。Phase 5 まで GitHub Pages に公開した。ADR-009（ゴルーチンとチャネル）を採用。次は Phase 7 の土台）
 
 ### 今の状態
 
@@ -47,10 +47,11 @@
 
 1. **Phase 4・5 は済み・公開した**（12-03）：報告書 [phase4-report.md](phase4-report.md)・[phase5-report.md](phase5-report.md)。https://tntetsu.github.io/GoVisualizer/ （公開は手動の実行。最後は run 47117526435）。
    7 回目（P2-032〜039）・8 回目（P5-001〜006）の起動の各回の中身は [handoff-history.md](handoff-history.md)。公開の前に CI が Delve のごみで落ち、直した（[HAR-013](harness/HAR-013-delve-reads-multiline-declaration.md)）。4ddb424 まで push 済み
-2. **Phase 6 は済み**（12-04、田中さん「Phase 6 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-008](adr/ADR-008-execution-flows.md)、報告書 [phase6-report.md](phase6-report.md)、開発計画書・CLAUDE.md・ADR の写しの印、
-   台帳 XR-026〜029（agentic-coding-notes）。**コミット・push はまだ**（両方のリポジトリ。田中さんの許可を待つ）
-3. 次：Phase 7（ゴルーチンとチャネル）の ADR（人とのセッション）：スケジュールの順（本物の `GOMAXPROCS=1` に近づける）・チャネル・`sync`・`select`・本物との比べ方（流れごとの変数の状態の列・`-race`）。
-   その後、記録の欄（XR-026。このリポジトリの Recorder の派生で）と画面（XR-027）を人とのセッションで作り、エンジンの項目をループに任せる
+2. **Phase 6 は済み**（12-04、田中さん「Phase 6 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-008](adr/ADR-008-execution-flows.md)、報告書 [phase6-report.md](phase6-report.md)、台帳 XR-026〜029。4f26572・agentic-coding-notes 9ce5d1d まで push 済み
+3. **ADR-009（Phase 7）を採用した**（12-04、田中さん「push して、Phase 7 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-009](adr/ADR-009-goroutines-channels.md)。本物を `GOMAXPROCS=1` で動かすと順が毎回同じ（runnext・直接渡し）なのを確かめ、
+   その規則をまねて出力の順まで比べる。範囲は入門書（go・チャネル・select・WaitGroup・Mutex・仮の時計の time）、競合の候補に印（-race と比べる）、「この流れだけ進む」は試作して決める。**コミット・push はまだ**
+4. 次：Phase 7 の土台（人とのセッション）：記録の欄 `flow`・`flows`（XR-026。このリポジトリの Recorder の派生）、画面のコールスタックの流れ・メモリのチャネルの箱（XR-027。作業ブランチ）、「この流れだけ進む」の試作。
+   その後、進捗ファイルに P7 の項目（ADR-009 の 6 のループの分）を足して、ループに任せる。土台ができる前に P7 の項目を足さない（ループが土台なしで始めてしまう）
 
 ### 利用者とのやり取りで決まっていること
 
