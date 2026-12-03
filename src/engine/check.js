@@ -1260,6 +1260,18 @@ class Checker {
     const ifaceNum = (x, o) => x.mode === 'const' && isUntyped(x.type) && isNumeric(x.type) && isIface(o.type)
       && !(cmp && !under(o.type).methods.length);
     if (ifaceNum(a, b) || ifaceNum(b, a)) throw mismatch();
+    // メソッドを持つインターフェースと型の決まっていない文字列・真偽の定数（e + "a"・e == true）：
+    // 本物（types2）は定数をインターフェースの型に変換しようとして、変換できないと言う（型は中身の interface{…} で書く）
+    const ifaceConst = (x, o) => x.mode === 'const' && isUntyped(x.type) && !isNumeric(x.type) && isIface(o.type) && under(o.type).methods.length > 0;
+    for (const [x, o] of [[a, b], [b, a]]) {
+      if (ifaceConst(x, o)) {
+        throw this.error(`${exprString(x.node)} は ${typeString(o.type)} の値に変換できません（${typeString(o.type)} はメソッドを持つインターフェースで、${isString(x.type) ? '文字列' : '真偽'}の定数はその値になれません）`, x.node,
+          `cannot convert ${exprString(x.node)} (${this.desc(x)}) to type ${typeString(under(o.type))}`);
+      }
+    }
+    // インターフェースの値は大小を比べられない（v < 1・v < w）
+    const ifaceOrder = () => this.error(`${op} で大小を比べられるのは数と文字列です（インターフェースの値は == か != でだけ比べられます）`, n,
+      `invalid operation: ${exprString(n)} (operator ${op} not defined on interface)`);
     if (isUntyped(a.type) && !isUntyped(b.type)) this.convertUntypedOr(a, b.type, (why) => (why === 'overflows' || why === 'truncated' ? this.constConvError(a, b.type, why) : mismatch()));
     else if (!isUntyped(a.type) && isUntyped(b.type)) this.convertUntypedOr(b, a.type, (why) => (why === 'overflows' || why === 'truncated' ? this.constConvError(b, a.type, why) : mismatch()));
     let t;
@@ -1272,6 +1284,7 @@ class Checker {
       if (!identical(a.type, b.type)) {
         if (cmp && (isIface(a.type) || isIface(b.type)) && (this.assignableTo(a.type, b.type) || this.assignableTo(b.type, a.type))) {
           // インターフェースと具体的な型の比較
+          if (op !== '==' && op !== '!=') throw ifaceOrder();
           const it = isIface(a.type) ? a.type : b.type;
           const other = isIface(a.type) ? b : a;
           if (!isIface(other.type)) other.node.box = true;
@@ -1294,6 +1307,7 @@ class Checker {
         throw this.error(`${typeString(t)} の値は == で比べられません${what ? `（${what === 'slice' ? 'スライス' : what === 'map' ? 'map' : '関数'}は nil とだけ比べられます）` : ''}`, n,
           what ? `invalid operation: ${exprString(n)} (${what} can only be compared to nil)` : `invalid operation: ${exprString(n)} (${typeString(t)} cannot be compared)`);
       }
+      if (cmp && isIface(t)) throw ifaceOrder();
       throw this.error(`${op} は ${typeString(t)} の値には使えません`, n, `invalid operation: operator ${op} not defined on ${exprString(a.node)} (${this.desc(a)})`);
     }
     // 定数の畳み込み

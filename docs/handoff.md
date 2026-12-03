@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜026 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜027 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,10 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **5 回目の起動の回（P2-027 インターフェースの大小の比較・定数との演算）は済み**（npm test（445 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）を同時に流し、例のファイルも tests/ なのでわざと壊す確認（mutation。76 通り）も足して流し、すべて通った。バックグラウンドの終わりの知らせが処理の終わりより早く届いたので、前景の `timeout … tail --pid` で終わりを待った。ローカルにコミット。push はしていない）：
+  check.js の `binaryTypes` で、インターフェースの値の `<`・`<=`・`>`・`>=`（相手が定数・具体的な型・インターフェースのどれでも）を本物と同じ `invalid operation: v < 1 (operator < not defined on interface)` にした（前は any と定数・具体的な型の比べは通って実行できていた）。
+  メソッドを持つインターフェースと型の決まっていない文字列・真偽の定数（`e + "a"`・`e == "a"`・`true && s`・`e += "a"`）は、本物と同じ `cannot convert "a" (untyped string constant) to type interface{Error() string}`（型は中身で書く）。例は `tests/compile-errors/164_iface_ordered_cmp_const.go`〜`169_iface_string_const_eq.go`。
+  残り（今回は手を付けない）：`v + w`（どちらも any）の本物の文面は `(variable of interface type any)` で、こちらは `(variable of type any)`（`desc` がインターフェースの型の変数を「interface type」と書かない。ほかの文面にも効くかもしれない）
 - **5 回目の起動の回（P2-026 `fmt.Scan` と `bufio` を混ぜて読む順序）は済み**（npm test（438 件）は 1 回目に 1 件落ち、2・3 回目は通った（落ちたのは新しい例を本物の go で初めて動かしたときと思われる。キャッシュができたあとは通る。名前は残っていない）。1 回目の確認では coverage が「token too long」の行を通っていないと落ちた。64 KiB を超える行の例（70）を足し、止まったあとの Scan が本物と食い違っていたのを直した。引継ぎを 80 行に収めるため P2-022・023 の回を履歴へ移した。npm test（439 件）は通り、流し直しでは coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）は通った。わざと壊す確認（mutation）は「壊す前から tests/loop.test.js が失敗している」で止まった（直接流すと loop.test.js は通る。3 つを同時に流した負荷で落ちたと思われる）。mutation だけを流し直し、76 通りすべてを見つけて通った。ローカルにコミット。push はしていない）：
   **fmt.Scan・Scanln** を本物の fmt（ss と readRune）と同じく 1 文字ずつ読む形にした（builtins.js の `scanState`・`skipSpace`・`scanOne`）。語の終わりを確かめるために読んだ次の 1 文字（先読み）は呼び出しの終わりに捨てる（`5\n` を Scan すると改行も読んだことになり、あとの Scanner は次の行から読む）。
   int は符号と 10 進の数字だけを読む（`12ab` は 12 で、`a` は捨てられる。数字でなければ最初の 1 文字を捨てて `expected integer`）。bool は本物の scanBool（1 文字目で決め、`true`・`false` の残りだけ読む。合わなければ `syntax error scanning boolean`）。
