@@ -71,3 +71,11 @@ node scripts/run.mjs samples/go/40_generics.go   # エンジンだけで実行
 node scripts/shot.mjs 40_generics --human 3      # コールスタックの Max[int](3, 7)
 node scripts/capture-spike.mjs <出力先>          # 31 本 × 全タブのスクリーンショットとブラウザのエラー
 ```
+
+## 追記（2026-12-03）：公開と HAR-013
+
+田中さんの指示（「全て進めて」）で公開した。その前に、8 回目の起動のコミット（1ffff2c）の CI が、変数の状態の比較（`11_sort_structs`）で落ちていた。
+Delve が複数の行にまたがる変数の宣言の途中の行で止まり、まだ代入していない変数のごみを読んでいた（ごみが出るかは実行ごとに変わり、手元はキャッシュで隠れていた）。
+比べ方の道具を直し、決まった結果になる単体のテストとわざと壊す確認で見張る形にした（[HAR-013](harness/HAR-013-delve-reads-multiline-declaration.md)、529ee72）。
+CI が通ってから公開のワークフローを手動で実行し（run 47117526435）、公開したサイトで `40_generics` を実行して、コールスタックの `Max[int](3, 7)` とブラウザのエラー 0 件を確かめた。
+
