@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。Phase 2〜4 と P2-032〜039 は済み。GitHub Pages に公開した。ADR-007 を採用し、Phase 5 の 6 項目もループで済んだ。Phase 5 も済み・公開した。次は Phase 6 の設計）
+## 0. 最新（2026-12-04。Phase 2〜6 は済み。Phase 5 まで GitHub Pages に公開した。ADR-008（実行の流れ）を採用。次は Phase 7 の ADR）
 
 ### 今の状態
 
@@ -45,21 +45,12 @@
 
 ### 次にやること
 
-1. **Phase 4 は済み**（12-03。報告書 [phase4-report.md](phase4-report.md)）。6 回目の起動の結果と人のセッションの確認（30 本 × 全タブでブラウザのエラー 0 件・マニュアルの撮り直しと通し読み）は報告書の 4 節。e4a71a7 まで push 済み
-2. **公開は済み**（12-03、田中さん「全部進める」「push して、公開を進めて」）：https://tntetsu.github.io/GoVisualizer/ 。リポジトリは public、Pages は GitHub Actions、公開は手動の実行（run 47041230673）。
-   最初の実行は HAR-012（文書のテストが tests/.cache/ の有無を数えた）で落ち、直して実行し直した。公開したサイトで 30 本をすべて実行し、ブラウザのエラー 0 件。
-   README・報告書・開発計画書・CLAUDE.md に URL と公開を書いた（1a661f2 まで push 済み）
-3. **7 回目の起動は済み**（12-03 14:23〜16:03、田中さん「P2 の 8 項目で」）：0049〜0056 で P2-032〜039 の 8 項目すべてが 1 回目で済み。inbox なし。計 10.24 ドル。
-   各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-03 の節と各回のコミット。5061fa5 から f3b6ea2 まで、push はまだ（田中さんの許可を待つ）
-4. **ADR-007（ジェネリクス）を採用した**（12-03、田中さんが 3 つの論点を案のとおりに）：[adr/ADR-007-generics.md](adr/ADR-007-generics.md)。見せ方は案 A（名前に型引数 `Max[int]`・変数は実際の型）。
-   進捗ファイルに P5-001〜006 を足した。例の見出しは P5-001 で例のテストを足したら「利用者に見える例」に改める。106f981 まで push 済み（田中さんの許可）
-5. **8 回目の起動は済み**（12-03 16:08〜17:33、田中さん「P5 の 6 項目・4 時間で」）：0057〜0062 で P5-001〜006 すべてが 1 回目で済み。inbox なし。計 12.12 ドル。push はまだ（ffddccc から）。
-   人のセッションが 40_generics をブラウザで見た：コールスタックに `Max[int](3, 7)`・`int a = 3`、メモリに `Map[string, int](…)`（ADR-007 の案 A のとおり）
-6. **Phase 5 の仕上げは済み**（12-03、田中さん「全て進めて」）：報告書 [phase5-report.md](phase5-report.md)・計画書・CLAUDE.md・マニュアルの画像（aaf7bd1、push 済み）、台帳 XR-024・025（agentic-coding-notes 0bab929、push 済み）。
-   31 本 × 全タブ（744 枚）でブラウザのエラー 0 件。**公開はまだ**：1ffff2c の CI が `11_sort_structs` の Delve の比較で落ちた（[HAR-013](harness/HAR-013-delve-reads-multiline-declaration.md)。宣言の途中の行のごみ）。
-   dlv-states.js を直し（`sourceInfo` に切り出し）、単体のテストとわざと壊す確認を足した（529ee72、push 済み。確認 3 つは通った）。
-   CI（529ee72）は通った。公開のワークフローを手動で実行した（run 47117526435。テスト・公開とも成功）。公開したサイトで 40_generics を実行し、コールスタックに `Max[int](3, 7)`・ブラウザのエラー 0 件
-7. 次：Phase 6（実行の流れの設計。言語をまたぐ ADR。人とのセッション）
+1. **Phase 4・5 は済み・公開した**（12-03）：報告書 [phase4-report.md](phase4-report.md)・[phase5-report.md](phase5-report.md)。https://tntetsu.github.io/GoVisualizer/ （公開は手動の実行。最後は run 47117526435）。
+   7 回目（P2-032〜039）・8 回目（P5-001〜006）の起動の各回の中身は [handoff-history.md](handoff-history.md)。公開の前に CI が Delve のごみで落ち、直した（[HAR-013](harness/HAR-013-delve-reads-multiline-declaration.md)）。4ddb424 まで push 済み
+2. **Phase 6 は済み**（12-04、田中さん「Phase 6 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-008](adr/ADR-008-execution-flows.md)、報告書 [phase6-report.md](phase6-report.md)、開発計画書・CLAUDE.md・ADR の写しの印、
+   台帳 XR-026〜029（agentic-coding-notes）。**コミット・push はまだ**（両方のリポジトリ。田中さんの許可を待つ）
+3. 次：Phase 7（ゴルーチンとチャネル）の ADR（人とのセッション）：スケジュールの順（本物の `GOMAXPROCS=1` に近づける）・チャネル・`sync`・`select`・本物との比べ方（流れごとの変数の状態の列・`-race`）。
+   その後、記録の欄（XR-026。このリポジトリの Recorder の派生で）と画面（XR-027）を人とのセッションで作り、エンジンの項目をループに任せる
 
 ### 利用者とのやり取りで決まっていること
 
