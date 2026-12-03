@@ -34,7 +34,7 @@ export function underscoreOK(s) {
 }
 
 /** strconv.ParseUint（ParseInt の符号を除いた部分）。→ { n: BigInt } か { why, n?, base?, bits? } */
-function parseUint(s, base, bitSize) {
+export function parseUint(s, base, bitSize) {
   if (s === '') return { why: 'syntax' };
   const base0 = base === 0;
   const s0 = s;

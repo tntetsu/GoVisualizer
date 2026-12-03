@@ -61,6 +61,8 @@
    - P2-034（interface type any）は済み：check.js の `typeDesc` を本物の operand の書き方に（`interface type any`・`interface type error`・`int type MyInt`）。インターフェースの値を、それを満たす型の場所に入れると `: need type assertion` を添える（compile-errors/181〜184）。
      残したこと：`interface{}` と書いた型も ANY と同じ物なので `interface type any` と出る（本物は `type interface{}`）。rune・byte の変数を int32・uint8 と書く（本物は rune）。
      式がエラーの文の中の変数を「declared and not used」と先に出す（本物は出さない。`fmt.Println(s == 1, e)`）。`type A = any` の別名を A と書かない
+   - P2-035（fmt.Scan の数）は済み：int・uint は本物の scanInt・scanUint（符号・0b・0o・0x・先頭の 0 は 8 進・`_`、strconv.ParseInt・ParseUint の *NumError、型の幅を超えると `integer overflow on token …`）。
+     float は本物の floatToken（数の文字だけを読む。`1.5abc` は 1.5）と convertFloat（10 進の `p` の指数）（tests/cases/81）。残したこと：complex の Scan、%v 以外の動詞（Sscanf など）は未対応
 4. その後：Phase 5（ジェネリクス）の ADR（人とのセッション。ループの実行中は下書きを一時ファイルに書く）
 
 ### 利用者とのやり取りで決まっていること

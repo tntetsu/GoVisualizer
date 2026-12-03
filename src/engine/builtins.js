@@ -16,7 +16,7 @@ import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, S
 import { growCap, roundupsize } from './sizes.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
-import { parseInt, parseFloat, parseBool, formatFloat } from './strconv.js';
+import { parseInt, parseUint, parseFloat, parseBool, formatFloat } from './strconv.js';
 import { GoPanic } from './errors.js';
 import { arrayOf } from './types.js';
 import { noteHeapWrite } from './write-tracking.js';
@@ -200,7 +200,8 @@ function scanState(stdin) {
 }
 
 const ScanEOF = Symbol('io.EOF');
-class ScanError { constructor(msg) { this.msg = msg; } }
+/** Scan の誤り（文面か、strconv の *NumError の値） */
+class ScanError { constructor(msg, err = null) { this.msg = msg; this.err = err; } }
 const isScanSpace = (c) => isWordSpace(c.codePointAt(0));
 
 /** 本物の ss.SkipSpace：空白を読み飛ばす。Scanln は改行で "unexpected newline"（その改行は読んだことになる） */
@@ -230,7 +231,7 @@ function accept(ss, chars) {
 }
 
 /** 1 つの値を読む（本物の ss.scanOne の int・float・string・bool） */
-function scanOne(ss, t, nlIsSpace) {
+function scanOne(ss, t, nlIsSpace, ctx) {
   const u = under(t);
   skipSpace(ss, nlIsSpace);
   notEOF(ss);
@@ -243,25 +244,95 @@ function scanOne(ss, t, nlIsSpace) {
     if (r === 'f' || r === 'F') { if (accept(ss, 'aA')) rest('lse'); return false; }
     return false;
   }
-  if (u.cls === 'int') {
-    // 符号と 10 進の数字だけを読む（数字でない最初の文字は先読みになり、呼び出しの終わりに捨てられる）
-    let tok = accept(ss, '+-') ?? '';
-    let d = accept(ss, '0123456789');
-    if (d === null) throw new ScanError('expected integer');
-    for (; d !== null; d = accept(ss, '0123456789')) tok += d;
-    return norm(BigInt(tok));
-  }
-  // float・string：空白までを 1 語として読む
+  if (u.cls === 'int') return scanInt(ss, u, ctx);
+  if (u.cls === 'float') return scanFloat(ss, u, ctx);
+  // string：空白までを 1 語として読む
   let word = '';
   for (let r = ss.get(); ; r = ss.get()) {
     if (r === null) break;
     if (isScanSpace(r)) { ss.unread(r); break; }
     word += r;
   }
-  if (u.cls === 'string') return encodeString(word);
-  const v = Number(word);
-  if (Number.isNaN(v)) throw new ScanError('strconv.ParseFloat: parsing ' + JSON.stringify(word) + ': invalid syntax');
-  return v;
+  return encodeString(word);
+}
+
+/** 本物の ss.peek：次の 1 文字が chars のどれかか（読まない） */
+function peek(ss, chars) {
+  const r = ss.get();
+  ss.unread(r);
+  return r !== null && chars.includes(r);
+}
+
+/** 本物の ss.accept の続け読み：chars の文字を読めるだけ読んで tok に足す */
+function acceptAll(ss, chars) {
+  let tok = '';
+  for (let r = accept(ss, chars); r !== null; r = accept(ss, chars)) tok += r;
+  return tok;
+}
+
+const DEC = '0123456789_';
+
+/**
+ * 本物の scanInt・scanUint（%v）：int は符号、続いて基数の前置き（0b・0o・0x・先頭の 0 は 8 進）と、その基数の数字と _ を読み、
+ * strconv.ParseInt・ParseUint（基数 0）で数にする。型の幅を超えたら "integer overflow on token …"
+ */
+function scanInt(ss, u, ctx) {
+  let tok = u.signed ? (accept(ss, '+-') ?? '') : '';
+  let digits = DEC, haveDigits = false;
+  if (peek(ss, '0')) {
+    tok += accept(ss, '0');
+    haveDigits = true;
+    const p = accept(ss, 'bBoOxX');
+    if (p !== null) tok += p;
+    digits = p === null || 'oO'.includes(p) ? '01234567_' : 'bB'.includes(p) ? '01_' : '0123456789aAbBcCdDeEfF_';
+  }
+  if (!haveDigits) {
+    notEOF(ss);
+    const d = accept(ss, digits);
+    if (d === null) throw new ScanError('expected integer');
+    tok += d;
+  }
+  tok += acceptAll(ss, digits);
+  const name = u.signed ? 'strconv.ParseInt' : 'strconv.ParseUint';
+  const r = u.signed ? parseInt(tok, 0, 64) : parseUint(tok, 0, 64);
+  if (r.why) throw new ScanError(null, numError(name, tok, r, ctx));
+  if (u.bits < 64) {
+    const lim = 1n << BigInt(u.bits - (u.signed ? 1 : 0));
+    if (r.n >= lim || r.n < (u.signed ? -lim : 0n)) throw new ScanError(`${u.signed ? '' : 'unsigned '}integer overflow on token ${tok}`);
+  }
+  return norm(r.n);
+}
+
+/** 本物の floatToken：NaN・符号・Inf・（0x）数字・小数点・指数だけを読む（"1.5abc" は 1.5 まで） */
+function floatToken(ss) {
+  let tok = '';
+  const acc = (chars) => { const r = accept(ss, chars); if (r !== null) tok += r; return r !== null; };
+  if (acc('nN') && acc('aA') && acc('nN')) return tok;
+  acc('+-');
+  if (acc('iI') && acc('nN') && acc('fF')) return tok;
+  let digits = DEC, exp = 'eEpP';
+  if (acc('0') && acc('xX')) { digits = '0123456789aAbBcCdDeEfF_'; exp = 'pP'; }
+  tok += acceptAll(ss, digits);
+  if (acc('.')) tok += acceptAll(ss, digits);
+  if (acc(exp)) { acc('+-'); tok += acceptAll(ss, DEC); }
+  return tok;
+}
+
+/** 本物の convertFloat：10 進の数に p の指数（2 の累乗。1.5p2 は 6）が付いたら自分で計算し、ほかは strconv.ParseFloat */
+function scanFloat(ss, u, ctx) {
+  const str = floatToken(ss);
+  const fail = (r, name = 'strconv.ParseFloat') => { throw new ScanError(null, numError(name, str, r, ctx)); };
+  const p = str.indexOf('p');
+  if (p >= 0 && !/[xX]/.test(str)) {
+    const r = parseFloat(str.slice(0, p), u.bits);
+    if (r.why) fail(r);
+    const m = parseInt(str.slice(p + 1), 10, 0);
+    if (m.why) fail(m, 'strconv.Atoi');
+    return r.f * 2 ** Number(m.n);
+  }
+  const r = parseFloat(str, u.bits);
+  if (r.why) fail(r);
+  return r.f;
 }
 
 /** fmt.Scan・fmt.Scanln（line）。読めた数と error を返す */
@@ -271,7 +342,7 @@ function scan(args, ctx, line) {
   let n = 0;
   try {
     for (const p of ptrs) {
-      ptrStore(p.v, scanOne(ss, under(p.t).elem, !line));
+      ptrStore(p.v, scanOne(ss, under(p.t).elem, !line, ctx));
       n++;
     }
     if (line) {
@@ -284,7 +355,7 @@ function scan(args, ctx, line) {
     }
   } catch (e) {
     if (e === ScanEOF) return tuple([n, strconvSentinel(ctx.rt, 'io.EOF')]);
-    if (e instanceof ScanError) return tuple([n, newError(e.msg)]);
+    if (e instanceof ScanError) return tuple([n, e.err ?? newError(e.msg)]);
     throw e;
   }
   return tuple([n, null]);
