@@ -53,6 +53,14 @@ function isConstraintIface(t) {
   return u?.kind === 'iface' && !!(u.terms || u.comparable);
 }
 
+/** 制約に書いた型：インターフェースでない型（[T int8]）は、その型だけを持つインターフェース（interface{ int8 }）と同じ */
+function asConstraint(t) {
+  if (under(t)?.kind === 'iface') return t;
+  const k = ifaceOf([]);
+  k.terms = [{ tilde: false, type: t }];
+  return k;
+}
+
 /** 型の和の書き方（~int | ~float64） */
 function termsString(terms) {
   return terms.map(tm => (tm.tilde ? '~' : '') + typeString(tm.type)).join(' | ');
@@ -425,7 +433,7 @@ class Checker {
       Object.defineProperty(d, 'pristine', { value: cloneNode(d) });
       Object.defineProperty(d, 'instances', { value: [] });
       this.inConstraint = true;
-      try { d.tparams = d.typeParams.map(tp => ({ name: tp.name, loc: tp.loc, constraint: this.resolveType(tp.constraint, this.pkg) })); } finally { this.inConstraint = false; }
+      try { d.tparams = d.typeParams.map(tp => ({ name: tp.name, loc: tp.loc, constraint: asConstraint(this.resolveType(tp.constraint, this.pkg)) })); } finally { this.inConstraint = false; }
       this.pkg.names.set(d.id.name, { kind: 'func', generic: true, name: d.id.name, decl: d });
       d.qualifiedName = d.id.name;
       return;
@@ -1816,15 +1824,19 @@ class Checker {
     }
     const xs = n.arguments.map(a => { const x = this.expr(a, env); this.single(x, a); return x; });
     const bound = new Map(tps.slice(0, explicit.length).map((tp, i) => [tp.name, explicit[i]]));
+    // 型引数を書いた呼び出しは、エラーの文面で Pair[int] と書く（本物と同じ）
+    const name = explicit.length ? `${c.name}[${c.typeArgs.map(te => typeExprString(te)).join(', ')}]` : c.name;
     const untyped = new Map();
     const unify = (te, x, t) => {
       if (te.kind === 'name' && tps.some(tp => tp.name === te.name)) {
+        // 書いた型引数は推論しない（引数の型の誤りは、ふつうの代入の誤りとして args が知らせる）
+        if (tps.findIndex(tp => tp.name === te.name) < explicit.length) return;
         if (isUntyped(t)) {
           if (x.mode === 'const') untyped.set(te.name, [...(untyped.get(te.name) ?? []), x]);
         } else if (!bound.has(te.name)) bound.set(te.name, t);
         else if (!identical(bound.get(te.name), t)) {
           throw this.error(`${c.name} の型引数 ${te.name} は ${typeString(bound.get(te.name))} に決まりましたが、${exprString(x.node)} の型は ${typeString(t)} です（同じ型の値を渡します）`, x.node,
-            `in call to ${c.name}, type ${typeString(t)} of ${exprString(x.node)} does not match inferred type ${typeString(bound.get(te.name))} for ${te.name}`);
+            `in call to ${name}, type ${typeString(t)} of ${exprString(x.node)} does not match inferred type ${typeString(bound.get(te.name))} for ${te.name}`);
         }
         return;
       }
@@ -1832,21 +1844,26 @@ class Checker {
       if (te.kind === u?.kind && (te.kind === 'slice' || te.kind === 'array' || te.kind === 'pointer')) unify(te.elem, x, u.elem);
     };
     xs.forEach((x, i) => d.params.length && unify(d.params[Math.min(i, d.params.length - 1)].typeExpr, x, x.type));
+    // 制約が ~ のない 1 つの型だけ（[T int8]）の型パラメータは、その型に決まる（定数の既定の型より先）
+    for (const tp of tps) {
+      const terms = under(tp.constraint).terms;
+      if (!bound.has(tp.name) && terms?.length === 1 && !terms[0].tilde) bound.set(tp.name, terms[0].type);
+    }
     // 型の決まっていない定数だけで決まる型パラメータ：数どうしなら大きい方の種類（int < rune < float64）の既定の型
     const rank = [U.int, U.rune, U.float];
-    for (const [name, cs] of untyped) {
-      if (bound.has(name)) continue;
+    for (const [tpName, cs] of untyped) {
+      if (bound.has(tpName)) continue;
       const odd = cs.find(x => x.type !== cs[0].type && !(rank.includes(x.type) && rank.includes(cs[0].type)));
       if (odd) {
-        throw this.error(`${c.name} の型引数 ${name} が決まりません（${typeString(cs[0].type)} と ${typeString(odd.type)} の、種類の違う定数を渡しています）`, odd.node,
-          `in call to ${c.name}, mismatched types ${typeString(cs[0].type)} and ${typeString(odd.type)} (cannot infer ${name})`);
+        throw this.error(`${c.name} の型引数 ${tpName} が決まりません（${typeString(cs[0].type)} と ${typeString(odd.type)} の、種類の違う定数を渡しています）`, odd.node,
+          `in call to ${name}, mismatched types ${typeString(cs[0].type)} and ${typeString(odd.type)} (cannot infer ${tpName})`);
       }
-      bound.set(name, defaultType(cs.reduce((a, x) => (rank.indexOf(x.type) > rank.indexOf(a) ? x.type : a), cs[0].type)));
+      bound.set(tpName, defaultType(cs.reduce((a, x) => (rank.indexOf(x.type) > rank.indexOf(a) ? x.type : a), cs[0].type)));
     }
     const missing = tps.find(tp => !bound.has(tp.name));
     if (missing) {
       throw this.error(`${c.name} の型引数 ${missing.name} が、引数から決まりません（${c.name}[int](…) のように型引数を書きます）`, n,
-        `in call to ${c.name}, cannot infer ${missing.name} (declared at ./main.go:${missing.loc.line}:${missing.loc.column})`);
+        `in call to ${name}, cannot infer ${missing.name} (declared at ./main.go:${missing.loc.line}:${missing.loc.column})`);
     }
     const targs = tps.map(tp => bound.get(tp.name));
     tps.forEach((tp, i) => this.satisfy(targs[i], tp, c, n));
@@ -1854,7 +1871,7 @@ class Checker {
     c.ref = { kind: 'func', name: c.name, type: inst.sig.type, decl: inst };
     c.gtype = inst.sig.type;
     n.callKind = 'func';
-    this.args(n, inst.sig.type, env, c.name, xs);
+    this.args(n, inst.sig.type, env, name, xs);
     return this.callResult(inst.sig.type);
   }
 
