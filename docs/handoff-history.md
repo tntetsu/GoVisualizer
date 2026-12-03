@@ -2,6 +2,29 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（6 回目の起動のやり直しの回：P4-001〜P4-014。起動が終わり、引継ぎを 80 行に収めるために移した）
+
+- **6 回目の起動のやり直し（0033〜）**：0033 で P4-001 を済ませた（`samples/go/04_euclid_recursive.go`。本物と同じ出力・Delve と同じ状態。samples.json の Math / Algorithms に足し、マニュアルの数を 19 種類・分類の表を「ループ／再帰」に）
+- 0034 で P4-002 を済ませた（`samples/go/06_selection_sort.go`。本物と同じ出力。samples.json の Sort に足し、マニュアルの数を 20 種類・ソートの行に選択ソート）。0035 で P4-003 を済ませた（`samples/go/07_linear_search.go`。本物と同じ出力（4・-1）。samples.json の Search に足し、マニュアルの数を 21 種類・探索の行に線形探索）。coverage・test:dom は通った（既存 20 本の表示は変わらない）。push なし
+- 0036 で P4-004 を済ませた（`samples/go/09_quick_sort.go`。Cpp の 09 と同じ Lomuto 分割、交換は多重代入。本物と同じ出力 `[1 2 3 5 7 8]`。samples.json の Sort に足し、マニュアルの数を 22 種類・ソートの行にクイックソート）。push なし
+- 0037 で P4-005 を済ませた（`samples/go/11_sort_structs.go`・`18_sort_by_string_key.go`。`sort.Slice` で点数の高い順・名前の辞書順。本物と同じ出力・Delve と同じ状態。samples.json の Sort に足し、マニュアルを 24 種類・ソートの行に）。
+  18 のリテラルを複数行で書くと、Delve が途中の行で止まり未初期化の `fruits`（nil）を読んで状態の比較が食い違った（P2-029 と同じ種類）。サンプルを 1 行に書いて避けた。比べ方の道具（dlv-states.js）を複数行の `:=` に広げるかは未決。push なし
+- 0038 で P4-006 を済ませた（`38_closures` を `samples/go/12_closure.go` に移した（中身は同じ。本物と同じ出力 1・2・3・42）。samples.json の Go の分類の `38_closures` を `12_closure` に。
+  分類は Py の「Scope / Python」・C の「C」の 12 と同じく言語の分類に置いた。数は 24 種類のまま・マニュアルの表は変えない）。push なし
+- 0039 で P4-007 を済ませた（`samples/go/24_struct_embedding.go`。`Dog` が `Animal` を埋め込み、`Rename` の昇格・`Speak` の上書き・`d.Animal.Speak()`・`[]Speaker` で呼び分け。
+  本物と同じ出力・Delve と同じ状態。samples.json の Go に「Struct embedding」、マニュアルを 25 種類・Go の行に「構造体の埋め込み」）。fmt の `String()` の昇格（未対応）は使っていない。coverage・test:dom は通った（既存 24 本は変わらない）。
+  回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027 と同じ）。ps で気づき、前景で待ち直した。push なし
+- 0040 で P4-008 を済ませた（`samples/go/20_study_warmup.go`〜`23_study_task3.go`。C の 20〜23 と同じ問い・Task 1 は同じバグ（`minIdx := i + 1`）で本物と同じ `[1 2 3 8 5 9]`。
+  4 本とも本物と同じ出力・Delve と同じ状態。samples.json の末尾に「Study Tasks」の分類、マニュアルを 29 種類・表に Study Tasks の行（C 版と同じ文面）。push なし
+- 0041 で P4-009 を済ませた（`samples/go/39_scanner_input.go`・`.stdin`。Cpp の 34_scanf_input に倣い、`bufio.Scanner` で 1 行ずつ読んで個数・合計・最大値。空の行は飛ばし、数でない行は知らせる。
+  入力欄が空なら `no input`。本物と同じ出力（.stdin でも空でも）。.stdin があるので Delve の比較からは外れる。samples.json の Go の末尾に「Input (bufio.Scanner)」、マニュアルを 30 種類・Go の行に入力。
+  画面はサンプルの .stdin を入力欄に入れない（C 版と同じく、コメントで入力欄に書くよう促す）。coverage・test:dom は通った（既存 29 本は変わらない）。
+  回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027・0039 と同じ。3 回目）。ps で気づき前景で待ち直した。push なし
+- 0042 で P4-010 を済ませた（samples.json の「Sort」を C 版と同じく Sort (basic)・(advanced)・(structs) の 3 つに分け、8 分類の並びを JS・C と同じに。マニュアル（日英）の表も 3 行に。ブラウザでエラー 0 件・30 本の表示は変わらない）。push なし。0043 で P4-011 を済ませた（マニュアル（日英）の「自分でコードを書く」に、使える Go の範囲の表（型・文・式・関数とメソッド・組み込みの関数・標準パッケージ・まだ使えないもの。packages.js・parse.js から）と本物と違うところ（エラーの文面・map の range の順・%p・使っていない変数）。主な項目は本物の go run と比べた。関数の range は「まだ対応していません」でなくコンパイルエラー。npm test は通った）。push なし
+- 0044 で P4-012 を済ませた（マニュアル（日英）の「入力を読むとき」に、`fmt.Scan`・`bufio.Scanner`・`bufio.Reader` の読み方の表と、入力が足りないとき（Scan は読めた個数と EOF・数でないと expected integer、Scanner は false で終わり Err は nil、ReadString は "" と io.EOF）。3 つの読み方 × 5 つの入力を本物の go run とエンジンで比べ、すべて一致（既存の tests/cases の 21・60 などが同じ振る舞いを持つので、例は足していない）。npm test は通った）。push なし
+- 0045 で P4-013 を済ませた（マニュアル（日英）の「エラーが出たとき」に Syntax Error・Compile Error（使っていない変数・import、実行されない場所、最初の 1 つだけ表示）・Runtime Error（panic の例と defer）の表と、recover の例（safeDiv）。例は本物の go run とエンジンで比べて文面・出力が一致。コードの枠のため pre の CSS を日英に足した。npm test は通った）。push なし
+- 0046 で P4-014 を済ませた（マニュアル（日英）の「値の書き方」に、数・文字列、配列・スライス `[3, 5, 8]`、`map["a": 1]`、`Point{X: 1, Y: 2}`、ポインタ（`&x`・`&Node{…}`・`&[1]`・`&.X`）、`nil`、インターフェース・`error("bad")`、型（`int x`・`rune` は `int32`）の表。2 本の試しのプログラムを shot.mjs で撮って表示を確かめた。npm test は通った）。気づいたこと：`new(int)` のポインタが `&[0]` と出る（`&int{…}` などが分かりやすい。直すかは未決）。push なし。0047 で P4-015 を済ませた（マニュアル（日英）のメモリのビューの下に「スライスのメモリの見方」：3 つの組・帯、`arr[1:3]`・`s[i:j]`・`s[0] = 20`・cap に収まる／足りない `append`（共有が切れる）の表と、HEAP の箱の番号（その時点で描く配列・構造体を作った順に 0 から。STACK の中の `arr` も数えるので HEAP は #1 から始まることがある。ステップごとに数え直す）。shot.mjs の 2 場面と、`s[i:j]`・`append` の試しのプログラムを本物の go run とエンジンで比べて一致。npm test は通った）。気づいたこと：英語表示でも元の配列の箱の見出しが `（元の配列）` のまま（go.js の heapLabel。訳すかは未決）。0048 で P4-016 を済ませた（マニュアル（日英）の「困ったときは」に、使っていない変数・import、「〜はまだ対応していません」、ゴルーチン・チャネル、入力が足りないときの 5 行。文面は本物の go run とエンジンで確かめた。`class="todo"` の段落と .todo の CSS を消し、P4 のマニュアルの項目はすべて済み。npm test は通った）。push なし
+
 ## 2026-12-03（5 回目の起動の回：P2-028〜P2-031。起動が終わり、引継ぎを今の状態にするために移した）
 
 - **5 回目の起動の回（P2-031 `strings.Title`・`EqualFold` のまれな文字と `ParseFloat(s, 32)` の丸め）は済み**（npm test（467 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
