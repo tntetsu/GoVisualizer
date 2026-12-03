@@ -2,6 +2,8 @@
 
 <!-- 反映済み: ADR-006 -->
 
+> 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — hosted on GitHub Pages
+
 > [日本語の README](README.md)
 
 > 📖 **User manual: [manual/manual.en.html](manual/manual.en.html)** — also opened by the “?” button at the top right of the app
@@ -12,7 +14,7 @@ A web application for programming education that visualizes, step by step, how a
 
 Just open it in a browser (no Go installation needed). All code runs inside your browser and is never sent to a server.
 
-The project is in Phase 4 (the app). It will be published on GitHub Pages once the samples and the manual are complete ([development plan](docs/development-plan.md), in Japanese).
+It comes with 30 sample programs (counterparts of the 21 JSVisualizer samples, plus Go-specific ones). See the [development plan](docs/development-plan.md) (in Japanese) for the project status.
 
 ---
 

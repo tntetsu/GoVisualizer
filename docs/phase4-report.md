@@ -101,3 +101,12 @@ node scripts/capture-spike.mjs <出力先>          # 30 本 × 全タブのス�
 node scripts/capture-manual-screenshots.mjs      # マニュアルの画像を撮り直す
 node scripts/build.mjs --serve                   # http://127.0.0.1:8129/（「?」でマニュアル）
 ```
+
+## 追記（2026-12-03）：公開
+
+田中さんの指示（「全部進める」）で、リポジトリを公開し、Pages の公開元を GitHub Actions にして、ワークフローを手動で実行した。
+最初の実行（run 47039437343）は、文書のテストが `tests/.cache/` を「ない」として落ち、公開のジョブが動かなかった（[HAR-012](harness/HAR-012-docs-test-ignored-cache-order.md)）。
+直して実行し直し（run 47041230673）、テスト・公開とも成功した。https://tntetsu.github.io/GoVisualizer/
+
+公開したサイトで、30 本のサンプルをすべて実行して終わりまで進め、ブラウザのエラー 0 件を確かめた。マニュアル（日本語・英語）と画像も開ける。以後も、公開は手動の実行で行う（main への push では公開しない）。
+

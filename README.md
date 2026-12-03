@@ -2,6 +2,8 @@
 
 <!-- 反映済み: ADR-006 -->
 
+> 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — GitHub Pages でホスト中
+
 > [English README](README.en.md)
 
 > 📖 **使い方（利用者向けマニュアル）：[manual/manual.html](manual/manual.html)** — 画面右上の「?」ボタンからも開けます
@@ -12,7 +14,7 @@ Go のプログラムの実行過程をステップごとに可視化する、�
 
 ブラウザで開くだけで使えます（Go のインストールは要りません）。コードはすべてブラウザの中で実行され、サーバーには送られません。
 
-いまは Phase 4（アプリ）の途中です。サンプル・マニュアルをそろえてから、GitHub Pages で公開します（[開発計画書](docs/development-plan.md)）。
+サンプルは 30 本（JS 版の 21 本に対応するものと、Go 向けのもの）。開発の状況は[開発計画書](docs/development-plan.md)を見てください。
 
 ---
 
