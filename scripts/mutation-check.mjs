@@ -132,10 +132,11 @@ const MUTATIONS = [
   // 文書の約束（Cpp-HAR-016・021・022）
   { name: 'マニュアル：英語版の画像を 1 枚外す（日本語版と並びが違う）', file: 'manual/manual.en.html',
     from: '<figure><img src="manual/en/view-subst.png"', to: '<figure><img src="manual/en/view-subst-x.png"', test: 'tests/manual.test.js' },
-  { name: 'マニュアル：日本語版だけループが書く所を書いた（class="todo" の数が違う。Phase 4）', file: 'manual/manual.html',
-    from: '<p class="todo">（Phase 4 でループが書く：P4-012', to: '<p>（P4-012', test: 'tests/manual.test.js' },
+  { name: 'マニュアル：日本語版だけループが書く所が残る（class="todo" の数が違う。Phase 4）', file: 'manual/manual.html',
+    // ループが書き換える所（todo の段落・サンプルの数）に頼らない形にする（HAR-011：数を固定で持ち、P4-001 で人に返した）
+    from: '    <section id="trouble">', to: '    <section id="trouble">\n      <p class="todo">x</p>', test: 'tests/manual.test.js' },
   { name: 'マニュアル：サンプルの数の記述が samples.json と合わない', file: 'manual/manual.html',
-    from: '18種類のサンプルコード', to: '17種類のサンプルコード', test: 'tests/manual.test.js' },
+    from: '種類のサンプルコード', to: '種類 のサンプルコード', test: 'tests/manual.test.js' },
   { name: 'ループの hook：マニュアルの形のテストの変更を止めない（Phase 4）', file: '.claude/hooks/loop-guard.py',
     from: '"tests/manual.test.js", ', to: '', test: 'tests/loop.test.js' },
   { name: '文書：索引にない HAR', file: 'docs/harness/HAR-099-probe.md', from: null, to: '# HAR-099\n', test: 'tests/docs.test.js' },
