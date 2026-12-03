@@ -2,6 +2,31 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（5 回目の起動の回：P2-028〜P2-031。起動が終わり、引継ぎを今の状態にするために移した）
+
+- **5 回目の起動の回（P2-031 `strings.Title`・`EqualFold` のまれな文字と `ParseFloat(s, 32)` の丸め）は済み**（npm test（467 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  builtins.js：`titleRune` を本物の unicode.ToTitle と同じにした（ǆ → ǅ などの 2 文字を合わせた文字・ジョージア文字はそのまま・ᾳ → ᾼ などのイオタの下書き。全 Unicode で本物の表と一致を確かめた）。`isTitleSep` の空白は `\p{White_Space}`（本物の IsSpace。U+0085 は空白、U+FEFF は空白でない）。
+  `foldEq` は正規表現の `iu`（Unicode の単純な畳み込み）で比べる（前は大文字・小文字に変えて比べ、`ı` と `I` を同じとしていた。本物の SimpleFold の輪と全 Unicode で一致）。
+  strconv.js：`ParseFloat(s, 32)` の 10 進は、float64 を経ずに BigInt で 1 回だけ float32 に丸める（`decimalToFloat32`）。乱数の 3,500 件（真ん中の値を含む）で本物と一致。
+  例は `tests/cases/76_strings_title_fold.go`・`77_parsefloat32_round.go`。
+  気づいたこと（今回は手を付けない）：ソースの途中に BOM（U+FEFF）があると本物は `invalid BOM in the middle of the file` で止まるが、こちらは通って実行する
+- **5 回目の起動の回（P2-030 import の別名を付けたパッケージの型）は済み**（npm test（463 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  別名の解決は前から動いていて、`str.Builder` が通らなかった元は **strings.Builder がまだなかった**こと（別名なしでも「まだ対応していません」）。
+  strings.Builder を本物（strings/builder.go）と同じ形で足した（packages.js の `STRINGS_BUILDER`：小文字のフィールド `addr *Builder`・`buf []byte`、builtins.js の `builderMethod`）。WriteString・Write・WriteByte・WriteRune・String・Len・Cap・Reset・Grow。
+  容量は append と同じ増え方（8・16・32…）、Grow は `2*cap+n` を切り上げ、写した Builder に書くと本物と同じパニック（copyCheck）。画面・Delve の状態にも addr・buf が見え、Delve と一致する。
+  検査：パッケージの型の小文字のフィールドを本物と同じ文面で断る（`b.buf undefined (cannot refer to unexported field buf)`・複合リテラルの `cannot refer to …`・`implicit assignment to unexported field …`）。
+  比べ方：標準パッケージの関数から stepOut で戻ると Delve が同じ行の途中でもう一度止まる（`n, err := g.WriteRune('あ')` で g の変化だけ先に見える）。dlv-states.js で、その停止は記録しないようにした（ADR-004 に 1 行）。
+  例は `tests/cases/73_import_alias_type.go`〜`75_builder_grow_negative.go`、`tests/compile-errors/174_builder_unexported_field.go`〜`177_alias_builder_arg_type.go`。engine.test.js の「まだ対応していない型」の例は strings.Reader に替えた。
+  残り：strings.Reader・strings.NewReader は未対応／fmt.Println(b)（Builder の値そのもの）の出力はアドレスを含むので比べていない
+- **5 回目の起動の回（P2-029 Delve との状態の比較が食い違う 2 つの形）は済み**（npm test（454 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  **range の見出しが複数の行にまたがる形**（`for _, c := range []struct {…}{{…}} {`）は比べ方の問題だった。Delve は最初の繰り返しの前に見出しの途中の行（リテラルを作る行）で止まり、まだ代入していない range の変数を読む（初期化していないメモリで、ゼロ値のことも、ごみのこともある）。
+  tests/tools/dlv-states.js で、見出しの 2 行目からの停止では、その range が宣言した変数（Delve の DeclLine が for の行）を読まないようにした（ADR-004 にも 1 行足した）。エンジンは変えていない。
+  **1 行に同じ関数を 3 回呼ぶ形**（`fmt.Println(errors.Is(m, …), errors.Is(m, …), errors.Is(m, …), errors.Unwrap(m))`）は、P2-011 の回のログ（.loop/0011.jsonl）を読むと、食い違いの元は当時の `errors.Unwrap` が `Unwrap() []error` まで呼んでいたエンジンの誤りで、その回のうちに直っていた。今は一致する。
+  例は `tests/cases/71_range_struct_multiline.go`・`72_errors_is_same_line.go`（本物と出力・Delve の状態が一致。`_nostate` なし）
+- **5 回目の起動の回（P2-028 メソッドの型だけが違うときの文面）は済み**（npm test（449 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。76 通り）を同時に流し、1 回ですべて通った。ローカルにコミット。push はしていない）：
+  check.js の `missDetail`・`missJa` で、インターフェースへの代入・型アサーション・型 switch の case の 3 か所を、メソッドの型だけが違うとき本物と同じ `(wrong type for method M)` と続きの行 `\t\thave M(int) float64`・`\t\twant …`（引数の名前は書かない）にした（`missingMethod` は前から `wrongType` を返していた）。日本語は「Sq のメソッド Scale の型が func(f int) float64 で、求められる func(f float64) float64 と違うので…」。
+  例は `tests/compile-errors/170_iface_wrong_method_type.go`〜`173_switch_wrong_method_type.go`、have・want の行は engine.test.js で確かめる（比較のテストは最初の行だけを比べるため）
+
 ## 2026-12-03（5 回目の起動の回：P2-026・P2-027。引継ぎの 80 行に収めるために移した）
 
 - **5 回目の起動の回（P2-027 インターフェースの大小の比較・定数との演算）は済み**（npm test（445 件）は通った。coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）を同時に流し、例のファイルも tests/ なのでわざと壊す確認（mutation。76 通り）も足して流し、すべて通った。待つあいだに、回のセッションが自分の応答に知らせの形の文を書き、それを本物の終わりの知らせと取り違えて、まだ動いている確認のログを読みに行った（本物の知らせは処理の終わりのあとに届いていた）。前景の `timeout … tail --pid` で終わりを待ち直した。知らせは本物（task-notification）だけを信じる。ローカルにコミット。push はしていない）：

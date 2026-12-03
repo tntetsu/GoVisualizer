@@ -20,7 +20,7 @@
 - パーサーは `@lezer/go` ＋ 自前の AST 変換（式の骨組みは組み直す。構文エラーの説明は自前。ADR-001）
 - **人が決めることと、ループに任せることを分ける**（[docs/start-plan.md](docs/start-plan.md) の 1 節）。設計の判断（ADR）と共有の土台の変更は人とのセッションで、決まった範囲を埋める作業はループ（段階 L で作る）で行う
 
-**現在のステータス**（2026-12-02）: **段階 S・Phase 0（スパイク）は済み**（Go）。`@lezer/go` は式の骨組みを組み直して使う（ADR-001）。値の表現・型の検査・本物との比べ方は ADR-002〜004。本物の Go・Delve との比較がすべて一致し、全ビューに載った。Phase 1（スライスの見せ方。ADR-006）・段階 L（ループを作る）も済み。Phase 2 はループが進めている（[docs/progress.md](docs/progress.md)）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
+**現在のステータス**（2026-12-03）: **段階 S・Phase 0（スパイク）は済み**（Go）。`@lezer/go` は式の骨組みを組み直して使う（ADR-001）。値の表現・型の検査・本物との比べ方は ADR-002〜004。本物の Go・Delve との比較がすべて一致し、全ビューに載った。Phase 1（スライスの見せ方。ADR-006）・段階 L（ループを作る）・Phase 2〜3（ループで 31 項目）も済み。次は Phase 4（アプリ → 公開）、その後 5 ジェネリクス・6 実行の流れ・7 ゴルーチン・8 イテレーター。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
 
 ## 関連リポジトリ
 
