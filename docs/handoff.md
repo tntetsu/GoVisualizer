@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-03。P2-001〜025 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
+## 0. 最新（2026-12-03。P2-001〜026 は済み。5 回目の起動の途中。4 回目の起動は 10 項目すべて済んで終わった。320488b まで push 済み）
 
 ### 今の状態
 
@@ -22,6 +22,13 @@
     `strings.Title` のタイトル文字・`EqualFold` のまれな文字／`strconv` のエラーの値の型が `*errors.errorString`（本物は `*strconv.NumError`）・`ParseFloat(s, 32)` の二重の丸め／
     `bufio`：`Split`・`Bytes`・`NewReader` は未対応、`fmt.Scan` と混ぜたときの順序が違う／`errors.As`・`errors.Join` は未対応／
     Delve の状態の比較が食い違う形 2 つ（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ。どちらも例の形を変えて避けた）
+- **5 回目の起動の回（P2-026 `fmt.Scan` と `bufio` を混ぜて読む順序）は済み**（npm test（438 件）は 1 回目に 1 件落ち、2・3 回目は通った（落ちたのは新しい例を本物の go で初めて動かしたときと思われる。キャッシュができたあとは通る。名前は残っていない）。1 回目の確認では coverage が「token too long」の行を通っていないと落ちた。64 KiB を超える行の例（70）を足し、止まったあとの Scan が本物と食い違っていたのを直した。引継ぎを 80 行に収めるため P2-022・023 の回を履歴へ移した。npm test（439 件）は通り、流し直しでは coverage（行 99.2%）・test:dom（18 本・1278 件の表示が変更前と同じ）は通った。わざと壊す確認（mutation）は「壊す前から tests/loop.test.js が失敗している」で止まった（直接流すと loop.test.js は通る。3 つを同時に流した負荷で落ちたと思われる）。mutation だけを流し直し、76 通りすべてを見つけて通った。ローカルにコミット。push はしていない）：
+  **fmt.Scan・Scanln** を本物の fmt（ss と readRune）と同じく 1 文字ずつ読む形にした（builtins.js の `scanState`・`skipSpace`・`scanOne`）。語の終わりを確かめるために読んだ次の 1 文字（先読み）は呼び出しの終わりに捨てる（`5\n` を Scan すると改行も読んだことになり、あとの Scanner は次の行から読む）。
+  int は符号と 10 進の数字だけを読む（`12ab` は 12 で、`a` は捨てられる。数字でなければ最初の 1 文字を捨てて `expected integer`）。bool は本物の scanBool（1 文字目で決め、`true`・`false` の残りだけ読む。合わなければ `syntax error scanning boolean`）。
+  Scanln は改行で `unexpected newline`（1 つ目の値でも）、最後の値のあとに空白でない文字があれば `expected newline`。値を 1 つ以上読んだあとの入力の終わりは本物と同じ `EOF`（前は `unexpected newline`）。
+  **bufio.Scanner・Reader** は、本物と同じく os.Stdin からバッファの空きの分（最初は 4096 バイト。Scanner は満ちると倍にし、64 KiB で `token too long`）をまとめて読み、その中で語・delim を探す（`readStdin`・`newScannerState`。バイト数は UTF-8 で数える）。
+  例は `tests/cases/65_scan_mix_scanner.go`〜`70_scanner_too_long.go`（`.stdin` つき。69 は 14,400 バイトの入力で、4096 バイト目からの続きが本物と同じ。70 は 64 KiB を超える行で、止まったあとの Scan がバッファの残りを返すのも本物と同じ）。
+  残り（今回は手を付けない）：Scan の int の `0x`・`0b`・`0o`・先頭の `0`（本物は 8 進）・`_` の読み方／float は空白までを 1 語として読む（本物は数の文字だけ読み、残りの 1 文字を捨てる。`1.5abc` が食い違う）／int の範囲の外（本物は `strconv.ParseInt: … value out of range`）
 - **5 回目の起動の回（P2-025 `bufio` の残り）は済み**（npm test（433 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流し、1 回で 3 つとも通った（coverage は行 99.1%、test:dom は 18 本・1278 件の表示が変更前と同じ、mutation は 76 通り）。ローカルにコミット。push はしていない）：
   `bufio.NewReader(os.Stdin)`（`*bufio.Reader`）の `ReadString(delim)`（delim を含めて返す。delim がないまま終われば残り全部と `io.EOF`）、
   `Scanner` の `Bytes`（`[]byte`。読み終わったあとと最初の Scan の前は nil）・`Split`（`bufio.ScanLines`・`ScanWords`・`ScanRunes`・`ScanBytes`。Scan のあとに呼ぶと本物と同じ string の値 `Split called after Scan` でパニック。`Split(nil)` のあとの Scan は nil の参照のパニック）、
@@ -39,18 +46,7 @@
   `errors.Join`（`*errors.joinError`。nil を除き、全部 nil なら nil。文面は改行でつなぐ。`errors.Is`・`As` は中の error をたどる。`errors.Unwrap` は nil）。
   fmt が native の `Error()` を呼べるようにした（interpreter.js の `callMethodOf`）。例は `tests/cases/58_errors_as_numerror.go`・`59_panic_errors_as.go`。
   残り（今回は手を付けない）：`As(any) bool` のメソッドを持つ error は見ない。`*errors.errorString` などは、`Error()` だけを持つ利用者の名前つきインターフェースを `*target` にしたとき合わないと判定する
-- **5 回目の起動の回（P2-023 インターフェースの埋め込み）は済み**（npm test（423 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
-  `type Named interface { Stringer; Name() string }`・`error`・`fmt.Stringer` を埋め込む形を、解析（parse.js の `embeds`）と検査（check.js の `resolveType` の `iface`）で、埋め込んだメソッドを足したインターフェースにした（同じ名前・同じ型は 1 つにまとめる）。
-  本物と同じエラー：違う型の同じ名前は `duplicate method M`、互いに埋め込み合うと `invalid recursive type A`（check.js の `resolving`）。無名のインターフェースの文面は書いたとおり `interface{Name() string; fmt.Stringer}`（types.js の `written`）。
-  足りないメソッドの文面は、本物と同じく名前の順で最初に足りないもの（types.js の `missingMethod`。前は宣言の順で、埋め込みのない `Animal` でも食い違っていた）。型のない定数を非空のインターフェースに入れると、本物と同じく `1 (constant of type int)`・`int does not implement …`（前は `untyped int`）。
-  例は `tests/cases/57_iface_embed.go`・`tests/compile-errors/157〜163_iface_*.go`。型の制約（`int | float64`・`~int`）は「まだ対応していません」のまま
-- **5 回目の起動の回（P2-022 `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッド）は済み**（npm test（414 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。1 回目は coverage が埋め込んだ型のメソッドの行を通っていないと落ち、例を足して流し直し、3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
-  `sort.Stable`・`sort.IsSorted`・`sort.Reverse`（値は本物と同じ `*sort.reverse`）・`sort.IntSlice`・`StringSlice`・`Float64Slice` を足した（packages.js の `nativeMethods`、builtins.js）。
-  インターフェースの値のメソッドを呼ぶとき（interpreter.js の `ifaceCall`）、パッケージの型のメソッド（native）と、埋め込んだフィールドから上がってきたメソッド（`promotedCall`。埋め込んだのがインターフェースなら、その動的な型のメソッド）を選ぶようにした。
-  types.js の `missingMethod` は、埋め込んだインターフェースのメソッドも外の型のメソッドと数える。`sort.Interface` を埋め込んだフィールドの名前を本物と同じ `Interface` にした（parse.js。前は `sort.Interface`。Delve との比較で分かった）。
-  `struct{ *T }`（ポインタの埋め込み）は、`@lezer/go` が `*` を FieldDecl の直下に置くので型が `T` になっていた。parse.js で直した。`*T` を埋め込んだ構造体は、値でもポインタのレシーバのメソッドを持つ（types.js の `fieldTypeAt`）。埋め込んだ nil のポインタで値のレシーバのメソッドを呼ぶと、本物と同じ nil の参照のパニック。
-  例は `tests/cases/54_sort_stable_reverse.go`（Less を呼んだ回数も本物と同じ）・`55_panic_sort_intslice.go`（`IntSlice.Less` の範囲の外）・`56_panic_sort_embedded_nil.go`（埋め込んだ nil のポインタ）。
-  残り（今回は手を付けない）：fmt の String()・Error() と型アサーション（`implementsAt`）は、まだ埋め込んだフィールドのメソッドを探さない（interpreter.js の `findMethod`）
+- P2-022（`sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッド）・P2-023（インターフェースの埋め込み）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-03 の節
 - P2-020（関数リテラルの型の英語の文面）・P2-021（`strings.Repeat` の負の回数）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-03 の節
 - P2-012（`var` の誤りのあとの立ち直り方）・P2-013（パッケージを値として使ったとき）・P2-014（同じ文の中の import の別名）・P2-015（関数の値を受ける引数の状態の比較）・P2-016（インターフェースと型のない定数の演算）・P2-017（値の switch の誤りのあとの立ち直り方）・P2-018（初期化の文のある型 switch の状態の比較）・P2-019（インターフェースのメソッドの式）の回の中身は [handoff-history.md](handoff-history.md) の 2026-12-02 の節
 - **ハーネスの直し**（すべて push 済み）：HAR-006（API の断り）・007（map の順序）・008（実行中の印・ログの書き足し）・009（見張りが自分に当たる・わざと壊す確認を 4 つ並べて流す）。

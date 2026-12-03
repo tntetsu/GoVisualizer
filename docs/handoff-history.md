@@ -2,6 +2,21 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-03（5 回目の起動の回：P2-022・P2-023。引継ぎの 80 行に収めるために移した）
+
+- **5 回目の起動の回（P2-023 インターフェースの埋め込み）は済み**（npm test（423 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
+  `type Named interface { Stringer; Name() string }`・`error`・`fmt.Stringer` を埋め込む形を、解析（parse.js の `embeds`）と検査（check.js の `resolveType` の `iface`）で、埋め込んだメソッドを足したインターフェースにした（同じ名前・同じ型は 1 つにまとめる）。
+  本物と同じエラー：違う型の同じ名前は `duplicate method M`、互いに埋め込み合うと `invalid recursive type A`（check.js の `resolving`）。無名のインターフェースの文面は書いたとおり `interface{Name() string; fmt.Stringer}`（types.js の `written`）。
+  足りないメソッドの文面は、本物と同じく名前の順で最初に足りないもの（types.js の `missingMethod`。前は宣言の順で、埋め込みのない `Animal` でも食い違っていた）。型のない定数を非空のインターフェースに入れると、本物と同じく `1 (constant of type int)`・`int does not implement …`（前は `untyped int`）。
+  例は `tests/cases/57_iface_embed.go`・`tests/compile-errors/157〜163_iface_*.go`。型の制約（`int | float64`・`~int`）は「まだ対応していません」のまま
+- **5 回目の起動の回（P2-022 `sort.Stable`・`sort.Reverse`・埋め込んだインターフェースのメソッド）は済み**（npm test（414 件）・coverage・test:dom・わざと壊す確認（mutation）を同時に流した。1 回目は coverage が埋め込んだ型のメソッドの行を通っていないと落ち、例を足して流し直し、3 つとも通った（test:dom は 18 本・1278 件の表示が変更前と同じ。mutation は 76 通り）。ローカルにコミット。push はしていない）：
+  `sort.Stable`・`sort.IsSorted`・`sort.Reverse`（値は本物と同じ `*sort.reverse`）・`sort.IntSlice`・`StringSlice`・`Float64Slice` を足した（packages.js の `nativeMethods`、builtins.js）。
+  インターフェースの値のメソッドを呼ぶとき（interpreter.js の `ifaceCall`）、パッケージの型のメソッド（native）と、埋め込んだフィールドから上がってきたメソッド（`promotedCall`。埋め込んだのがインターフェースなら、その動的な型のメソッド）を選ぶようにした。
+  types.js の `missingMethod` は、埋め込んだインターフェースのメソッドも外の型のメソッドと数える。`sort.Interface` を埋め込んだフィールドの名前を本物と同じ `Interface` にした（parse.js。前は `sort.Interface`。Delve との比較で分かった）。
+  `struct{ *T }`（ポインタの埋め込み）は、`@lezer/go` が `*` を FieldDecl の直下に置くので型が `T` になっていた。parse.js で直した。`*T` を埋め込んだ構造体は、値でもポインタのレシーバのメソッドを持つ（types.js の `fieldTypeAt`）。埋め込んだ nil のポインタで値のレシーバのメソッドを呼ぶと、本物と同じ nil の参照のパニック。
+  例は `tests/cases/54_sort_stable_reverse.go`（Less を呼んだ回数も本物と同じ）・`55_panic_sort_intslice.go`（`IntSlice.Less` の範囲の外）・`56_panic_sort_embedded_nil.go`（埋め込んだ nil のポインタ）。
+  残り（今回は手を付けない）：fmt の String()・Error() と型アサーション（`implementsAt`）は、まだ埋め込んだフィールドのメソッドを探さない（interpreter.js の `findMethod`）
+
 ## 2026-12-03（4 回目の起動の回：P2-020・P2-021。引継ぎの 80 行に収めるために移した）
 
 - **4 回目の起動の回（P2-021 `strings.Repeat` の負の回数のパニック）は済み**（npm test（409 件）・coverage・test:dom（18 本・1278 件の表示が変更前と同じ）・わざと壊す確認（mutation。74 通り）が通った。ローカルにコミット。push はしていない）：

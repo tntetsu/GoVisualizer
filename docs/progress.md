@@ -32,7 +32,7 @@
 - [x] P2-023 インターフェースの埋め込み（`type Named interface { Stringer; Name() string }`・`error` を埋め込む形）— `tests/cases/` の例が本物と同じ出力。埋め込んだメソッドが足りない型を代入したときの英語の文面が本物と同じ（試した回数: 0）
 - [x] P2-024 `errors.As`・`errors.Join` と、`strconv` のエラーの値を本物と同じ `*strconv.NumError`（`Func`・`Num`・`Err`。`errors.Is(err, strconv.ErrSyntax)`・`errors.As` で取り出す）にする — `tests/cases/` の例が本物と同じ出力（`%T` も）（試した回数: 0）
 - [x] P2-025 `bufio` の残り（`bufio.NewReader(os.Stdin)` の `ReadString('\n')`・`Scanner` の `Split(bufio.ScanWords)`・`Bytes`）— `.stdin` の例が本物と同じ出力（試した回数: 0）
-- [ ] P2-026 `fmt.Scan` と `bufio.Scanner` を混ぜて読んだときの順序を本物と同じにする（本物は `Scanner` が先に入力をまとめて読む）— `.stdin` の例が本物と同じ出力（試した回数: 0）
+- [x] P2-026 `fmt.Scan` と `bufio.Scanner` を混ぜて読んだときの順序を本物と同じにする（本物は `Scanner` が先に入力をまとめて読む）— `.stdin` の例が本物と同じ出力（試した回数: 0）
 - [ ] P2-027 インターフェースの値の大小の比較（`var v any = 1; _ = v < 1`）を本物と同じエラー（`operator < not defined on interface`）にし、空でないインターフェースと文字列・真偽の定数の演算（`var e error; _ = e + "a"`）の英語の文面を本物と同じにする — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [ ] P2-028 メソッドの引数の型だけが違う型をインターフェースに代入したときの英語の文面を本物（`(wrong type for method M)`）と同じにする（エンジンは `(missing method M)`）— `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
 - [ ] P2-029 Delve との変数の状態の比較が食い違う 2 つの形（構造体のスライスを range する前のゼロ値の変数・1 行に同じ関数を 3 回呼ぶ）を調べ、比べ方かエンジンを直す — その形の `tests/cases/` の例が、`tests/line-state.test.js` の比較で一致する（`_nostate` にしない）（試した回数: 0）
