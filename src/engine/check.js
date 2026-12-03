@@ -799,6 +799,16 @@ class Checker {
         }
         return x;
       }
+      case 'GoStatement': {
+        const call = s.call;
+        if (call.type !== 'CallExpression') throw this.error('go の後には関数の呼び出しを書きます', call, 'expression in go must be function call');
+        const x = this.expr(call, env, { stmt: true });
+        if (call.callKind === 'conversion') throw this.error('go の後には関数の呼び出しを書きます（型の変換は書けません）', call, `go requires function call, not conversion`);
+        if (call.callKind === 'builtin' && !['panic', 'print', 'println', 'delete', 'copy', 'clear', 'recover'].includes(call.callee.name)) {
+          throw this.error(`go の後に ${call.callee.name} は書けません`, call, `go discards result of ${exprString(call)}`);
+        }
+        return x;
+      }
       case 'FallthroughStatement': {
         if (!this.fallthroughOk?.has(s)) throw this.error('fallthrough は switch の case の最後の文にだけ書けます', s, 'fallthrough statement out of place');
         return;

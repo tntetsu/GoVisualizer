@@ -12,7 +12,7 @@ import { check } from '../src/engine/check.js';
 import { tokenize, describeToken, unquote, runeValue, parseFloatLiteral } from '../src/engine/lexer.js';
 import { Rat } from '../src/engine/rat.js';
 import { roundupsize } from '../src/engine/sizes.js';
-import { drive } from '../src/engine/trampoline.js';
+import { drive, Scheduler, BLOCK, GOSCHED } from '../src/engine/trampoline.js';
 import { serializeEvent } from './tools/trace-serialize.js';
 
 const main = (body, pre = '', imports = '') => `package main\n${imports}\n${pre}\nfunc main() {\n${body}\n}\n`;
@@ -322,3 +322,80 @@ test('defer の中のパニックは本物と同じく古い順に並べ、recov
   e = goErr(runFail(main('\tdefer func() { panic(recover()) }()\n\tf()', 'func f() {\n\tdefer func() { panic(recover()) }()\n\tpanic(1)\n}')));
   assert.equal(e.go, 'panic: 1 [recovered, repanicked]');
 });
+
+// ── 実行の流れ（ADR-008・ADR-009。Phase 7 の土台） ──
+test('流れ：ゴルーチンがなければ、イベントに flow・flows を書かない（ほかの言語・今のプログラムの画面は変わらない）', () => {
+  const { trace } = runGo('package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(1)\n}\n');
+  assert.ok(trace.every(e => !('flow' in e) && !('flows' in e)));
+});
+
+test('流れ：go 文の後のイベントは、動いている流れの番号と、全部の流れ（状態・止まっている行・コールスタック）を持つ', () => {
+  const src = 'package main\n\nimport "runtime"\n\nfunc work(n int) {\n\tn++\n}\n\nfunc main() {\n\tgo work(1)\n\truntime.Gosched()\n}\n';
+  const { trace } = runGo(src);
+  const inWork = trace.find(e => e.flow === 2);
+  assert.ok(inWork, 'ゴルーチン 2 のイベントがある');
+  assert.deepEqual(inWork.callStack.map(f => f.name), ['work']);
+  const [main, g2] = inWork.flows;
+  assert.deepEqual([main.id, main.name, main.kind, main.state], [1, 'main', 'main', 'runnable']);
+  assert.equal(main.loc.line, 11);                                   // Gosched の行で止まっている
+  assert.deepEqual(main.callStack.map(f => f.name), ['main']);
+  assert.deepEqual([g2.id, g2.name, g2.kind, g2.state, g2.callStack, g2.createdAt.line], [2, 'work', 'goroutine', 'running', null, 10]);
+  // main に戻った後：ゴルーチン 2 は終わっている
+  const back = trace.findLast(e => e.flow === 1);
+  assert.equal(back.flows[1].state, 'done');
+  // 切り替わりのない間は、同じ flows の配列を使い回す（記録のメモリを増やさない）
+  const run = trace.filter(e => e.flow === 2);
+  assert.ok(run.every(e => e.flows === run[0].flows));
+});
+
+// スケジューラーを直接動かす（チャネルはまだないので、待つ・起こすを偽のゴルーチンで。ADR-009 の 1）
+test('スケジューラー：待ったゴルーチンは、起こされると次に動く席に入る。誰も動けなければデッドロック', () => {
+  const log = [];
+  const flows = [];
+  const rec = { addFlow: g => flows.push(g.id), updateFlow: () => {}, switchFlow: (g) => log.push(`→${g.id}`), trace: [] };
+  const s = new Scheduler(rec);
+  let waiter = null;
+  function* sleeper() { log.push('sleep'); waiter = s.cur; waiter.wait = 'chan receive'; const v = yield BLOCK; log.push(`woke ${v}`); }
+  function* waker() { log.push('wake'); s.ready(waiter, 42); log.push('waker goes on'); }
+  function* main() { s.spawn(waker(), { name: 'waker', kind: 'goroutine' }); s.spawn(sleeper(), { name: 'sleeper', kind: 'goroutine' }); yield GOSCHED; log.push('main again'); return 7; }
+  assert.equal(s.run(main(), { name: 'main', kind: 'main' }, () => new Error('deadlock')), 7);
+  // 後に作った sleeper が次に動く席（waker は自分の列、Gosched の main は全体の列）。sleeper が待つと waker、
+  // 起こされた sleeper は次に動く席に入り、waker が終わるとすぐ動く（全体の列の main より先）
+  assert.deepEqual(log, ['→1', '→3', 'sleep', '→2', 'wake', 'waker goes on', '→3', 'woke 42', '→1', 'main again']);
+  assert.deepEqual(flows, [1, 2, 3]);
+
+  const s2 = new Scheduler(rec);
+  function* stuck() { s2.cur.wait = 'chan receive'; yield BLOCK; }
+  const err = (() => { try { s2.run(stuck(), { name: 'main', kind: 'main' }, (sc) => new Error(`deadlock: ${sc.waiting.map(g => g.wait)}`)); } catch (e) { return e; } })();
+  assert.equal(err.message, 'deadlock: chan receive');
+});
+
+test('スケジューラー：数が 61 の倍数のときは全体の列を先に見る。次に動く席から選んだときは数えない（本物の schedule() の公平さ）', () => {
+  const order = [];
+  const s = new Scheduler({});
+  // main は Gosched で全体の列へ。自分の列には 70 個のゴルーチン。全体の列を見ないなら、main は 70 個の後
+  function* one(i) { order.push(i); }
+  function* main() { for (let i = 0; i < 70; i++) s.spawn(one(i), { name: 'g', kind: 'goroutine' }); yield GOSCHED; order.push('main'); return order.indexOf('main'); }
+  // 次に動く席の 1 個（数えない）と、自分の列の 55 個（数は 6 → 61）の後に、全体の列の main。
+  // 本物（GOMAXPROCS=1）も "main after 56"（実行ごとに 1 ずれることがあるので、本物と比べる例にはしない）
+  assert.equal(s.run(main(), { name: 'main', kind: 'main' }, () => new Error('deadlock')), 56);
+});
+
+test('流れ：go の後にパッケージの関数（go fmt.Println）も、新しいゴルーチンで動く。デッドロックは本物の文面', () => {
+  const { stdout, trace } = runGo('package main\n\nimport (\n\t"fmt"\n\t"runtime"\n)\n\nfunc main() {\n\tgo fmt.Println("hi")\n\truntime.Gosched()\n}\n');
+  assert.equal(Buffer.from(stdout).toString(), 'hi\n');
+  assert.equal(trace.find(e => e.flows)?.flows[1].name, 'fmt.Println');
+});
+
+test('デッドロック：本物と同じ文面（fatal error: all goroutines are asleep - deadlock! と、待っているゴルーチンの一覧）', async () => {
+  const { deadlock } = await import('../src/engine/interpreter.js');
+  const p = deadlock({
+    waiting: [{ id: 1, kind: 'main', wait: 'chan receive' }, { id: 2, kind: 'goroutine', name: 'main.func1', wait: 'chan send' }],
+    recorder: { trace: [{ loc: { line: 9, column: 2 } }] },
+  });
+  assert.equal(p.fatal, true);
+  assert.equal(p.loc.line, 9);
+  assert.match(p.message, /デッドロック/);
+  assert.equal(p.go, 'fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n\ngoroutine 2 [chan send]:\nmain.main.func1()');
+});
+

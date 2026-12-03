@@ -15,6 +15,10 @@
  */
 
 export const TICK = 'tick';
+/** 今のゴルーチンが待つ（チャネル・sync）。待ちの列に自分を入れてから yield する */
+export const BLOCK = 'block';
+/** runtime.Gosched()：今のゴルーチンを全体の列の後ろへ回す */
+export const GOSCHED = 'gosched';
 
 /**
  * ジェネレーター gen を最後まで動かして、戻り値を返す。子のジェネレーターが投げた例外は、親のジェネレーターの中へ投げ直す
@@ -44,8 +48,135 @@ export function drive(gen) {
       continue;
     }
     val = undefined;
-    // 止まる所（'tick' など）：Phase 5 まではそのまま続ける
+    // 止まる所（'tick' など）：入れ子の駆動役（組み込みの側から利用者の関数を呼び戻す所）では切り替えない（ADR-005 の決定の 4）
     if (typeof r.value === 'string') continue;
     stack.push(r.value);
+  }
+}
+
+/**
+ * ゴルーチンのスケジューラー（ADR-009 の 1）。本物の GOMAXPROCS=1 の規則をまねる：
+ * - 次に動く席（runnext）が 1 つ、自分の列（local）、全体の列（global）
+ * - `go f()` と待ちが解けたゴルーチンは次に動く席へ（前にいたものは自分の列の後ろへ）
+ * - runtime.Gosched() は全体の列の後ろへ
+ * - 動いているゴルーチンは、待つ・Gosched・終わるまで動き続ける。次は、次に動く席 → 自分の列 → 全体の列の順に選ぶ
+ *   （数が 61 の倍数のときは全体の列を先に見る。本物の schedule() の公平さ）
+ * main のゴルーチン（番号 1）が終わると、ほかのゴルーチンが残っていてもプログラムは終わる（本物と同じ。残ったものはリーク）。
+ *
+ * 記録（recorder）には、切り替えるたびに switchFlow() で知らせる（ADR-008。流れの欄）
+ */
+export class Scheduler {
+  constructor(recorder) {
+    this.recorder = recorder;
+    /** @type {Goroutine[]} */
+    this.all = [];
+    this.runnext = null;
+    this.local = [];
+    this.global = [];
+    // 本物の runtime.main が main.main を呼ぶまでに数える回数（ランタイムのゴルーチン）。本物でも実行ごとに 1 ずれることがある
+    this.schedTicks = 6;
+    this.cur = null;
+  }
+
+  /** ゴルーチンを作る（まだ動かさない） */
+  #make(gen, info) {
+    const g = { id: this.all.length + 1, stack: [gen], val: undefined, err: undefined, hasErr: false, state: 'runnable', wait: null, ...info };
+    this.all.push(g);
+    return g;
+  }
+
+  /** go 文：新しいゴルーチンを次に動く席に入れる */
+  spawn(gen, info) {
+    const g = this.#make(gen, info);
+    this.recorder.addFlow?.(g);
+    this.#putNext(g);
+    return g;
+  }
+
+  /** 待っていたゴルーチンを動ける状態にする（チャネルの相手が来た） */
+  ready(g, val) {
+    g.state = 'runnable';
+    g.wait = null;
+    g.val = val;
+    this.recorder.updateFlow?.(g);
+    this.#putNext(g);
+  }
+
+  #putNext(g) {
+    if (this.runnext) this.local.push(this.runnext);
+    this.runnext = g;
+  }
+
+  /**
+   * 次に動かすゴルーチンを選ぶ。本物の findRunnable と execute：数（schedtick）が 61 の倍数なら全体の列を先に見る。
+   * 次に動く席から選んだときは数えない（inheritTime）
+   */
+  #pick() {
+    if (this.schedTicks % 61 === 0 && this.global.length) { this.schedTicks++; return this.global.shift(); }
+    if (this.runnext) { const g = this.runnext; this.runnext = null; return g; }
+    if (this.local.length) { this.schedTicks++; return this.local.shift(); }
+    if (this.global.length) { this.schedTicks++; return this.global.shift(); }
+    return null;
+  }
+
+  /** 動いていない・終わっていないゴルーチン（デッドロック・リークの一覧） */
+  get waiting() { return this.all.filter(g => g.state === 'waiting'); }
+
+  /**
+   * main のゴルーチン（gen）から動かし、main が終わったら戻り値を返す。
+   * どのゴルーチンも動けなくなったら onDeadlock() の投げるものを投げる。ゴルーチンの中の例外（パニック）はそのまま投げる
+   */
+  run(gen, info, onDeadlock) {
+    const main = this.#make(gen, info);
+    this.recorder.addFlow?.(main);
+    this.cur = main;
+    main.state = 'running';
+    this.recorder.switchFlow?.(main, null);
+    for (;;) {
+      const g = this.cur;
+      const out = this.#step(g);
+      if (out.done) {
+        g.state = 'done';
+        this.recorder.updateFlow?.(g);
+        if (g === main) return out.value;
+      } else if (out.op === GOSCHED) {
+        g.state = 'runnable';
+        this.global.push(g);
+      } else {
+        g.state = 'waiting';
+      }
+      const next = this.#pick();
+      if (!next) throw onDeadlock(this);
+      next.state = 'running';
+      this.cur = next;
+      this.recorder.switchFlow?.(next, g);
+    }
+  }
+
+  /** ゴルーチン g を、待つ・Gosched・終わるまで動かす */
+  #step(g) {
+    const stack = g.stack;
+    for (;;) {
+      const top = stack[stack.length - 1];
+      let r;
+      try {
+        if (g.hasErr) { g.hasErr = false; const e = g.err; g.err = undefined; r = top.throw(e); }
+        else { const v = g.val; g.val = undefined; r = top.next(v); }
+      } catch (e) {
+        stack.pop();
+        if (!stack.length) throw e;
+        g.hasErr = true; g.err = e;
+        continue;
+      }
+      if (r.done) {
+        stack.pop();
+        if (!stack.length) return { done: true, value: r.value };
+        g.val = r.value;
+        continue;
+      }
+      if (r.value === BLOCK || r.value === GOSCHED) return { op: r.value };
+      if (typeof r.value === 'string') continue;
+      stack.push(r.value);
+    }
   }
 }

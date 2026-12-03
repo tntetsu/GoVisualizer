@@ -14,7 +14,7 @@
  * 記録は共通コアの Recorder の enter()・exit() で、子を評価する間を yield ではさむ
  */
 import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
-import { drive, TICK } from './trampoline.js';
+import { drive, TICK, GOSCHED, Scheduler } from './trampoline.js';
 import { registerEnglish } from './messages-en.js';
 import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
@@ -69,7 +69,19 @@ export function createRecorder(maxSteps = 0, { share = true, trackWrites = true 
 
 /** プログラム（Program のノード）を最後まで実行する */
 export function execute(ast, rt) {
-  return drive(evaluate(ast, rt.global, rt, 0, 0));
+  const sched = new Scheduler(rt.recorder);
+  rt.sched = sched;
+  return sched.run(evaluate(ast, rt.global, rt, 0, 0), { name: 'main', kind: 'main' }, deadlock);
+}
+
+/** どのゴルーチンも動けない（本物と同じ文面。待っているゴルーチンの一覧を添える） */
+export function deadlock(sched) {
+  const lines = sched.waiting.map(g => `goroutine ${g.id} [${g.wait ?? 'select (no cases)'}]:\n${g.kind === 'main' ? 'main.main()' : `main.${g.name}()`}`);
+  const loc = sched.recorder.trace[sched.recorder.trace.length - 1]?.loc;
+  const p = new GoPanic('deadlock', 'どのゴルーチンも待ったままで、先へ進めません（デッドロック）', loc,
+    `fatal error: all goroutines are asleep - deadlock!\n\n${lines.join('\n\n')}`);
+  p.fatal = true;
+  return p;
 }
 
 /** 複数の戻り値（画面では (1, <nil>) と見せる） */
@@ -165,7 +177,7 @@ function conv(v, from, to) {
 
 /** 文に入った所（ゴルーチンを切り替えられる所。ADR-005 の 'tick'）。ブロックは中の文で止まるので入れない */
 const TICK_TYPES = new Set(['ExpressionStatement', 'VariableDeclaration', 'IfStatement', 'ForStatement', 'ForOfStatement', 'SwitchStatement',
-  'LabeledStatement', 'BreakStatement', 'ContinueStatement', 'FallthroughStatement', 'ReturnStatement', 'DeferStatement', 'EmptyStatement']);
+  'LabeledStatement', 'BreakStatement', 'ContinueStatement', 'FallthroughStatement', 'ReturnStatement', 'DeferStatement', 'GoStatement', 'EmptyStatement']);
 
 /**
  * ノードを評価して記録する。os.Exit は ExitSignal を投げるが、各ノードの記録は閉じてから投げ直す
@@ -264,6 +276,14 @@ function* _eval(node, env, rt, depth, callDepth) {
       const call = node.call;
       const prepared = yield prepareCall(call, env, rt, d, callDepth);
       env.fn.defers.push({ prepared, node: call });
+      return undefined;
+    }
+
+    case 'GoStatement': {
+      // 関数の値と引数は、今のゴルーチンで評価する（本物と同じ）。呼び出しは新しいゴルーチンで（ADR-009）
+      const call = node.call;
+      const prepared = yield prepareCall(call, env, rt, d, callDepth);
+      rt.sched.spawn(invoke(prepared, null, rt, 1, 0), { name: goName(prepared, call), kind: 'goroutine', createdAt: node.loc });
       return undefined;
     }
 
@@ -964,11 +984,21 @@ function* call(node, env, rt, d, cd) {
   return yield invoke(prepared, env, rt, d, cd);
 }
 
+/** ゴルーチンの名前（呼んだ関数の名前。関数リテラルは本物と同じ main.func1 の形） */
+function goName(p, call) {
+  if (p.kind === 'user') return p.fn.displayName ?? p.fn.id?.name ?? 'func';
+  if (p.kind === 'pkg') return p.name;
+  return call.callee?.name ?? 'func';
+}
+
 /** 準備した呼び出しを行う */
 function* invoke(p, env, rt, d, cd) {
   switch (p.kind) {
     case 'builtin': return yield builtin(p, env, rt, d, cd);
-    case 'pkg': return callPackage(p.name, p.args, pkgCtx(p.node, rt, d, cd));
+    case 'pkg':
+      if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
+      if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length;
+      return callPackage(p.name, p.args, pkgCtx(p.node, rt, d, cd));
     case 'errorMethod': return p.recv.msg;
     case 'user': return yield callFunction(p.fn, p.args, rt, d, cd, p.node?.loc, { recv: p.recv, closureEnv: p.closureEnv, callNode: p.node });
   }

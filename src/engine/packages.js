@@ -215,6 +215,10 @@ export const PACKAGES = {
     As: { type: f([ERROR, ANY], [T.bool]) },
     Join: { type: f([sliceOf(ERROR)], [ERROR], true) },
   },
+  runtime: {
+    Gosched: { type: f([], []) },
+    NumGoroutine: { type: f([], [T.int]) },
+  },
   os: {
     Exit: { type: f([T.int], []) },
     Stdin: { pkgVar: true, type: pointerTo(OS_FILE) },

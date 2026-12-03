@@ -50,8 +50,12 @@
 2. **Phase 6 は済み**（12-04、田中さん「Phase 6 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-008](adr/ADR-008-execution-flows.md)、報告書 [phase6-report.md](phase6-report.md)、台帳 XR-026〜029。4f26572・agentic-coding-notes 9ce5d1d まで push 済み
 3. **ADR-009（Phase 7）を採用した**（12-04、田中さん「push して、Phase 7 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-009](adr/ADR-009-goroutines-channels.md)。本物を `GOMAXPROCS=1` で動かすと順が毎回同じ（runnext・直接渡し）なのを確かめ、
    その規則をまねて出力の順まで比べる。範囲は入門書（go・チャネル・select・WaitGroup・Mutex・仮の時計の time）、競合の候補に印（-race と比べる）、「この流れだけ進む」は試作して決める。**コミット・push はまだ**
-4. 次：Phase 7 の土台（人とのセッション）：記録の欄 `flow`・`flows`（XR-026。このリポジトリの Recorder の派生）、画面のコールスタックの流れ・メモリのチャネルの箱（XR-027。作業ブランチ）、「この流れだけ進む」の試作。
-   その後、進捗ファイルに P7 の項目（ADR-009 の 6 のループの分）を足して、ループに任せる。土台ができる前に P7 の項目を足さない（ループが土台なしで始めてしまう）
+4. **Phase 7 の土台を作っている**（12-04、田中さん「push して、Phase 7 の土台作りを進めて」。f40f055 まで push 済み）。コミットはまだ：
+   - エンジン：trampoline.js の `Scheduler`（本物の GOMAXPROCS=1 の runnext・自分の列・全体の列）、`go` 文（parse・check・interpreter）、`runtime.Gosched`・`NumGoroutine`、デッドロックの文面。
+     write-tracking.js の TrackingRecorder に流れ（`addFlow`・`switchFlow`・`eventExtras` で `flow`・`flows`）。tests/cases/95・96（_nostate）、compile-errors/230、engine.test.js の流れの 2 件、
+     line-state.test.js に「go 文を使う例は _nostate」、go-oracle.js が本物を GOMAXPROCS=1 で動かす。1 回目の確認で ADR-001 の例 4（go 文が「まだ対応していません」）と壊し方の場所が 2 か所になったのが落ち、直した（例はチャネルに替えた）。2 回目は coverage（待ち・デッドロックの所はチャネルがないと通らない）で落ち、スケジューラーの単体のテストを足した。そのとき 61 回の公平さが本物（main after 56）とずれていたのを直した（次に動く席は数えない・始めは 6）。3 回目は coverage（interpreter.js の deadlock）だけ落ち、文面のテストを足した。4 回目の確認を流している（終わったらコミット）
+   - 決めたこと：チャネルのエンジンはループの P7 の項目に回し、メモリのチャネルの箱はその後の人のセッションで（ADR-009 の 6 に書き足す）
+   - 次：画面（JSVisualizer の作業ブランチ）のコールスタックに、ほかの流れを畳んだカードで並べる（言語プロファイルの `flowLabel`）、「この流れだけ進む」の試作、P7 の項目を進捗ファイルに
 
 ### 利用者とのやり取りで決まっていること
 

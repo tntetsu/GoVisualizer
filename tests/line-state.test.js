@@ -56,6 +56,21 @@ test('map を range で回す例は、名前に _nostate を付けて状態の�
   assert.deepEqual(bad, [], 'map を range で回している。名前に _nostate を付けるか、その部分を別の例に分ける');
 });
 
+/** AST の中に go 文があるか */
+function usesGoroutines(node, seen = new Set()) {
+  if (!node || typeof node !== 'object' || seen.has(node)) return false;
+  seen.add(node);
+  if (node.type === 'GoStatement') return true;
+  return Object.values(node).some(v => usesGoroutines(v, seen));
+}
+
+// Delve の比べ方は、まだゴルーチンごとに分けていない（ADR-009 の 5。P7 の項目で分ける）。それまでは比較から外す
+test('ゴルーチンを使う例は、名前に _nostate を付けて状態の比較から外す（流れごとに比べるまで）', () => {
+  assert.equal(usesGoroutines(runGo('package main\nfunc f() {}\nfunc main() {\n\tgo f()\n}\n').ast), true);
+  const bad = files.filter(f => usesGoroutines(runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 }).ast));
+  assert.deepEqual(bad, [], 'go 文を使っている。名前に _nostate を付ける');
+});
+
 for (const f of files) {
   test(`変数の状態の変化：${f}`, { skip: !hasDlv && 'dlv がない' }, () => {
     const expected = results.get(f);

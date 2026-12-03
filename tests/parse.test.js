@@ -90,7 +90,9 @@ test('`@lezer/go` が誤りにしない所の構文エラー（自動のセミ�
 
 test('まだ対応していない構文は、そう説明する（ゴルーチン・チャネル・select・ジェネリクス）', () => {
   const msg = (body) => { try { parse(`package main\n\nfunc main() {\n\t${body}\n}\n`); } catch (e) { return e.message; } return null; };
-  assert.match(msg('go f()'), /ゴルーチン.*まだ対応していません/);
+  // go 文は読む（ADR-009。Phase 7 の土台）
+  assert.equal(parse('package main\n\nfunc f() {}\n\nfunc main() {\n\tgo f()\n}\n').body[1].body.body[0].type, 'GoStatement');
+  assert.equal(msg('go f'), null);   // 呼び出しでないものは型の検査のエラー（tests/compile-errors/230）
   assert.match(msg('ch := make(chan int)'), /チャネル.*まだ対応していません/);
   assert.match(msg('select {\n\t}'), /select 文.*まだ対応していません/);
   // 総称関数・総称型は読む（ADR-007。P5-001・P5-004）。パッケージの総称型（list.List[int] のような書き方）はまだ

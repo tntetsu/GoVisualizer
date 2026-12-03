@@ -16,7 +16,7 @@ import { GoPanic, GoCompileError, GoSyntaxError, ExitSignal } from './errors.js'
  * - 宣言・代入・++/--・return の exit、switch の当てはまった case（CaseMatch）、range の各回（LoopBinding）で止まる
  */
 export const GO_NODE_CATEGORIES = Object.freeze({
-  stopOnExit: ['VariableDeclaration', 'AssignmentExpression', 'UpdateExpression', 'ReturnStatement', 'CaseMatch', 'LoopBinding', 'DeferredCall'],
+  stopOnExit: ['VariableDeclaration', 'AssignmentExpression', 'UpdateExpression', 'ReturnStatement', 'CaseMatch', 'LoopBinding', 'DeferredCall', 'GoStatement'],
   call:       ['CallExpression'],
   block:      ['BlockStatement'],
   branch:     ['IfStatement'],

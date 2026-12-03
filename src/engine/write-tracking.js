@@ -58,6 +58,57 @@ export class TrackingRecorder extends Recorder {
     this.#track = options.trackWrites !== false && this.sharer !== null;
   }
 
+  // ── 実行の流れ（ADR-008。ゴルーチン） ──
+  // 流れごとに、コールスタック・フレームの環境・呼び出した地点の環境・今の環境の組を持ち、切り替えるときに入れ替える。
+  // 流れが 2 つ以上になってから、各イベントに flow（動いている流れの番号）と flows（全部の流れ）を足す。
+  // 動いていない流れは、状態・止まっている行・コールスタック（関数の名前と引数）だけを持つ（変数は、その流れが動くときに見せる）
+  /** @type {Map<number, { g: object, saved: object|null, frozen: object[]|null, loc: object|null }>|null} */
+  #flows = null;
+  #curFlow = null;
+  #flowList = null;
+
+  /** 流れを足す（スケジューラーが呼ぶ。最初の 1 つは main） */
+  addFlow(g) {
+    if (!this.#flows) this.#flows = new Map();
+    const first = this.#flows.size === 0;
+    this.#flows.set(g.id, { g, saved: first ? null : { callStack: [], frameEnvStack: [], callSiteEnvs: [], curEnv: null }, frozen: first ? null : [], loc: g.createdAt ?? null });
+    this.#flowList = null;
+  }
+
+  /** 流れの状態が変わった（待ちが解けた・終わった） */
+  updateFlow() { this.#flowList = null; }
+
+  /** 動く流れを next に切り替える（prev は今まで動いていた流れ） */
+  switchFlow(next, prev) {
+    if (prev) {
+      const e = this.#flows.get(prev.id);
+      e.saved = { callStack: this.callStack, frameEnvStack: this.frameEnvStack, callSiteEnvs: this.callSiteEnvs, curEnv: this.curEnv };
+      e.frozen = this.callStack.map(f => ({ ...f }));
+      e.loc = this.trace[this.trace.length - 1]?.loc ?? e.loc;
+    }
+    const n = this.#flows.get(next.id);
+    if (n.saved) {
+      ({ callStack: this.callStack, frameEnvStack: this.frameEnvStack, callSiteEnvs: this.callSiteEnvs, curEnv: this.curEnv } = n.saved);
+      n.saved = null;
+    }
+    this.#curFlow = next;
+    this.#flowList = null;
+    // 前のイベントはほかの流れのものなので、外側のフレームの写しを使い回さない
+    this.#minTouched = 0;
+  }
+
+  eventExtras() {
+    if (!this.#flows || this.#flows.size < 2) return {};
+    if (!this.#flowList) {
+      this.#flowList = Object.freeze([...this.#flows.values()].map(({ g, frozen, loc }) => Object.freeze({
+        id: g.id, name: g.name, kind: g.kind, state: g.state, wait: g.wait ?? null, createdAt: g.createdAt ?? null,
+        // 動いている流れのコールスタックは、イベントの callStack
+        loc: g === this.#curFlow ? null : loc, callStack: g === this.#curFlow ? null : frozen,
+      })));
+    }
+    return { flow: this.#curFlow.id, flows: this.#flowList };
+  }
+
   pushFrame(frame, callEnv) {
     // 今の一番内側は、呼び出した地点の環境で写し直す
     this.#minTouched = Math.min(this.#minTouched, this.frameEnvStack.length - 1);

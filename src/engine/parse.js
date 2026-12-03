@@ -42,7 +42,7 @@ function positionMapper(src) {
 const STATEMENT_TYPES = new Set([
   'VariableDeclaration', 'ConstDeclaration', 'TypeDeclaration', 'ExpressionStatement', 'BlockStatement', 'IfStatement',
   'ForStatement', 'ForOfStatement', 'SwitchStatement', 'BreakStatement', 'ContinueStatement', 'ReturnStatement',
-  'EmptyStatement', 'FunctionDeclaration', 'SwitchCase', 'DeferStatement', 'FallthroughStatement', 'LabeledStatement',
+  'EmptyStatement', 'FunctionDeclaration', 'SwitchCase', 'DeferStatement', 'GoStatement', 'FallthroughStatement', 'LabeledStatement',
 ]);
 
 /** 平らにして組み直す式（演算子と後置） */
@@ -414,7 +414,8 @@ class Converter {
         const body = kids[1] ? this.stmt(kids[1]) : [];
         return [this.node('LabeledStatement', n.from, n.to, { label: this.text(kids[0]), body: body[0] ?? null })];
       }
-      case 'GoStatement': throw this.unsupported('ゴルーチン（go 文）', n, 'goroutines (go statements)');
+      // 呼び出しでないもの（go f）は、本物と同じく型の検査のエラー（check.js）
+      case 'GoStatement': return [this.node('GoStatement', n.from, n.to, { call: this.expr(this.kids(n)[0]) })];
       case 'SelectStatement': throw this.unsupported('select 文', n, 'select statements');
       case 'SendStatement': throw this.unsupported('チャネル', n, 'channels');
       case 'TypeSwitchStatement': return [this.typeSwitchStmt(n)];

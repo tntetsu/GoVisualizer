@@ -29,8 +29,9 @@ test('ADR-001 例 3：if の { を次の行に書くと、本物と同じ文面�
   assert.match(e.message, /構文エラー（6行目）: if の \{ は、if と同じ行に書きます/);
 });
 
-test('ADR-001 例 4：ゴルーチンは「まだ対応していません」と説明する', () => {
-  assert.match(error(prog('\tgo f()', { imports: [], pre: '\nfunc f() {}\n' })).message, /ゴルーチン（go 文） はまだ対応していません/);
+// go 文は ADR-009（Phase 7 の土台）で読むようになったので、例をチャネルに替えた（2026-12-04）
+test('ADR-001 例 4：チャネルは「まだ対応していません」と説明する', () => {
+  assert.match(error(prog('\tch := make(chan int)\n\t_ = ch', { imports: [] })).message, /チャネル はまだ対応していません/);
 });
 
 test('ADR-002 例 1：int8 の 127 に 1 を足すと -128（折り返す）', () => {

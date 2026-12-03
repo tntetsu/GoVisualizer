@@ -53,7 +53,9 @@ export function runGoReal(source, stdin = '') {
       const errors = [...c.stderr.matchAll(/^\.\/main\.go:(\d+):(\d+): (.*)$/gm)].map(m => ({ line: Number(m[1]), column: Number(m[2]), message: m[3] }));
       result = { compileError: c.stderr, errors, stdout: Buffer.alloc(0), stderr: '', exitCode: -1 };
     } else {
-      const r = spawnSync(join(dir, 'prog'), [], { input: stdin, timeout: 20_000, cwd: dir });
+      // ゴルーチンの順を本物の GOMAXPROCS=1 の順にそろえて、出力の順まで比べる（ADR-009 の 5）。
+      // ゴルーチンを使わないプログラムの結果は変わらないので、前に残した結果（キャッシュ）もそのまま使える
+      const r = spawnSync(join(dir, 'prog'), [], { input: stdin, timeout: 20_000, cwd: dir, env: { ...process.env, GOMAXPROCS: '1' } });
       result = { compileError: null, errors: [], stdout: r.stdout, stderr: r.stderr.toString().replaceAll(dir, '.'), exitCode: r.status ?? -1 };
     }
     writeFileSync(cacheFile, JSON.stringify({ ...result, stdout: result.stdout.toString('base64') }));
