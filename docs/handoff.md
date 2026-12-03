@@ -11,6 +11,7 @@
 - **6 回目の起動のやり直し（0033〜）**：0033 で P4-001 を済ませた（`samples/go/04_euclid_recursive.go`。本物と同じ出力・Delve と同じ状態。samples.json の Math / Algorithms に足し、マニュアルの数を 19 種類・分類の表を「ループ／再帰」に）
 - 0034 で P4-002 を済ませた（`samples/go/06_selection_sort.go`。本物と同じ出力。samples.json の Sort に足し、マニュアルの数を 20 種類・ソートの行に選択ソート）
 - 0035 で P4-003 を済ませた（`samples/go/07_linear_search.go`。本物と同じ出力（4・-1）。samples.json の Search に足し、マニュアルの数を 21 種類・探索の行に線形探索）。coverage・test:dom は通った（既存 20 本の表示は変わらない）。push なし
+- 0036 で P4-004 を済ませた（`samples/go/09_quick_sort.go`。Cpp の 09 と同じ Lomuto 分割、交換は多重代入。本物と同じ出力 `[1 2 3 5 7 8]`。samples.json の Sort に足し、マニュアルの数を 22 種類・ソートの行にクイックソート）。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
