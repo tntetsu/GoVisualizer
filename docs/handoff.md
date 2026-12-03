@@ -27,6 +27,7 @@
   回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027・0039 と同じ。3 回目）。ps で気づき前景で待ち直した。push なし
 - 0042 で P4-010 を済ませた（samples.json の「Sort」を C 版と同じく Sort (basic)・(advanced)・(structs) の 3 つに分け、8 分類の並びを JS・C と同じに。マニュアル（日英）の表も 3 行に。ブラウザでエラー 0 件・30 本の表示は変わらない）。push なし
 - 0043 で P4-011 を済ませた（マニュアル（日英）の「自分でコードを書く」に、使える Go の範囲の表（型・文・式・関数とメソッド・組み込みの関数・標準パッケージ・まだ使えないもの。packages.js・parse.js から）と本物と違うところ（エラーの文面・map の range の順・%p・使っていない変数）。主な項目は本物の go run と比べた。関数の range は「まだ対応していません」でなくコンパイルエラー。npm test は通った）。push なし
+- 0044 で P4-012 を済ませた（マニュアル（日英）の「入力を読むとき」に、`fmt.Scan`・`bufio.Scanner`・`bufio.Reader` の読み方の表と、入力が足りないとき（Scan は読めた個数と EOF・数でないと expected integer、Scanner は false で終わり Err は nil、ReadString は "" と io.EOF）。3 つの読み方 × 5 つの入力を本物の go run とエンジンで比べ、すべて一致（既存の tests/cases の 21・60 などが同じ振る舞いを持つので、例は足していない）。npm test は通った）。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから

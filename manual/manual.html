@@ -229,7 +229,22 @@
 
       <h3 id="input">入力を読むとき</h3>
       <p>GoVisualizer は、プログラムを最後まで一気に実行してから、ステップ実行で様子を見せます。そのため、実行の途中でキーボードから入力することはできません。読む値は、ソースの下の<strong>「入力」の欄</strong>に書いておいてから「▶ 実行」を押します。</p>
-      <p class="todo">（Phase 4 でループが書く：P4-012 <code>fmt.Scan</code>・<code>bufio.Scanner</code>・<code>bufio.Reader</code> の読み方と、入力が足りないとき）</p>
+      <p>読み方は 3 通りあります。どれも「入力」の欄の内容を、前から順に読みます。</p>
+      <table>
+        <thead><tr><th>読み方</th><th>読むもの</th></tr></thead>
+        <tbody>
+          <tr><td><code>fmt.Scan(&amp;a, &amp;b)</code></td><td>空白や改行で区切った値を 1 つずつ、変数の型（<code>int</code>・<code>float64</code>・<code>string</code>・<code>bool</code>）に合わせて読みます。戻り値は、読めた個数とエラーです</td></tr>
+          <tr><td><code>sc := bufio.NewScanner(os.Stdin)</code></td><td><code>sc.Scan()</code> で 1 行ずつ読み、<code>sc.Text()</code> でその行の文字列（改行は含まない）を取り出します。読む行がなくなると <code>sc.Scan()</code> が <code>false</code> を返すので、<code>for sc.Scan() { … }</code> の形で全部の行を読めます（サンプル「Input (bufio.Scanner)」）</td></tr>
+          <tr><td><code>r := bufio.NewReader(os.Stdin)</code></td><td><code>r.ReadString('\n')</code> で、改行までを 1 行として読みます（返す文字列は改行を含みます）。最後の行に改行がないときは、残りの文字列と <code>io.EOF</code> を返します</td></tr>
+        </tbody>
+      </table>
+      <p>入力が足りないとき（欄が空のときや、読む値の数より書いた値が少ないとき）も、プログラムは止まらずに先へ進みます。本物の Go と同じく、次のようになります。</p>
+      <ul>
+        <li><code>fmt.Scan</code> は、読めなかった変数を変えず（ゼロ値の <code>0</code> や <code>""</code> のまま）、エラー <code>EOF</code> を返します。例：入力が <code>3</code> だけのとき、<code>n, err := fmt.Scan(&amp;a, &amp;b)</code> は <code>a</code> が <code>3</code>・<code>b</code> が <code>0</code>・<code>n</code> が <code>1</code>・<code>err</code> が <code>EOF</code> です。数を読むところに <code>x</code> のような数でない文字があると、エラーは <code>expected integer</code> になります</li>
+        <li><code>bufio.Scanner</code> は、<code>sc.Scan()</code> が <code>false</code> を返してループが終わります。入力を最後まで読んで終わったときの <code>sc.Err()</code> は <code>nil</code> です</li>
+        <li><code>bufio.Reader</code> の <code>ReadString</code> は、読む文字がもうないとき、空の文字列 <code>""</code> と <code>io.EOF</code> を返します</li>
+      </ul>
+      <p>思った値にならないときは、エラーを表示してみる（<code>fmt.Println(n, err)</code>）か、「変数」のビューで読んだ直後の値を見てください。</p>
 
       <h3>共有されたリンクから開いたとき</h3>
       <p>授業や教材で配られた、特定のコードを開くリンクから GoVisualizer を開くと、そのコードが読み込まれた状態で始まります。このときサンプル選択には、組み込みのサンプルの代わりに、リンク先のコードだけが並びます（コードが1つだけのときは選択できません）。</p>
