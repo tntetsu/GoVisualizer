@@ -54,7 +54,7 @@
 - [x] P4-007 `24_struct_embedding`（JS・Java の Class & Inheritance の代わり：構造体の埋め込みとメソッドの昇格、インターフェースで呼び分ける）— 同上（試した回数: 0）
 - [x] P4-008 学習課題 `20_study_warmup`〜`23_study_task3`（JS・Python・Java・C と同じ問い。Task 1 のバグも同じ。CppVisualizer の `samples/c/20〜23` が手本）— 同上（試した回数: 0）
 - [x] P4-009 入力のサンプル `39_scanner_input`（`bufio.Scanner` で行を読む。`.stdin` を添える）— 同上（試した回数: 0）
-- [ ] P4-010 samples.json の分類を JS・C と同じ並びにする（Search・Sort (basic)・Sort (advanced)・Sort (structs)・Math / Algorithms・Data Structures・Go・Study Tasks）。マニュアルの分類の表も合わせる — `tests/manual.test.js` が通り、画面のサンプル選択が新しい並び（試した回数: 0）
+- [x] P4-010 samples.json の分類を JS・C と同じ並びにする（Search・Sort (basic)・Sort (advanced)・Sort (structs)・Math / Algorithms・Data Structures・Go・Study Tasks）。マニュアルの分類の表も合わせる — `tests/manual.test.js` が通り、画面のサンプル選択が新しい並び（試した回数: 0）
 - [ ] P4-011 マニュアル：使える Go の範囲の表と、本物の Go と違うところ（`class="todo"` の P4-011。表の各行のコードは日本語版・英語版で同じ）— `tests/manual.test.js` が通る（試した回数: 0）
 - [ ] P4-012 マニュアル：入力を読むとき（`fmt.Scan`・`bufio.Scanner`・`bufio.Reader`、入力が足りないとき）— 同上（試した回数: 0）
 - [ ] P4-013 マニュアル：エラーの表（Syntax Error・Compile Error（使っていない変数・import）・Runtime Error（panic と recover））— 同上（試した回数: 0）

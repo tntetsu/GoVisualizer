@@ -25,6 +25,8 @@
   入力欄が空なら `no input`。本物と同じ出力（.stdin でも空でも）。.stdin があるので Delve の比較からは外れる。samples.json の Go の末尾に「Input (bufio.Scanner)」、マニュアルを 30 種類・Go の行に入力。
   画面はサンプルの .stdin を入力欄に入れない（C 版と同じく、コメントで入力欄に書くよう促す）。coverage・test:dom は通った（既存 29 本は変わらない）。
   回のセッションが自分の書いた文を確認の終わりの知らせと取り違えた（0027・0039 と同じ。3 回目）。ps で気づき前景で待ち直した。push なし
+- 0042 で P4-010 を済ませた（samples.json の「Sort」を C 版と同じく Sort (basic)・(advanced)・(structs) の 3 つに分け、8 分類の並びを JS・C と同じに。マニュアル（日英）の表も 3 行に。
+  画面のサンプル選択が新しい並びになることをブラウザで確かめた（エラー 0 件）。サンプルの中身・数（30）は変えない。npm test・coverage・test:dom は通った（30 本・2130 件の表示は変わらない）。push なし
 - 前の引継ぎは [handoff-history.md](handoff-history.md)。段階 S・Phase 0・1・段階 L・Phase 2〜3 は済み（開発計画の表）。ADR-001〜006
 - 田中さんの許可（12-02「許可します」）：JSVisualizer の作業ブランチ（`../JSVisualizer-multilang`）の変更と、台帳への登録
 - 深さの上限は 1,000 段（田中さんが選んだ）。3,000 段に戻すのは XR-021（作業ブランチの呼び出しツリー）が直ってから
