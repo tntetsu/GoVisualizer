@@ -14,6 +14,7 @@ import { Rat } from '../src/engine/rat.js';
 import { roundupsize } from '../src/engine/sizes.js';
 import { drive, Scheduler, BLOCK, GOSCHED } from '../src/engine/trampoline.js';
 import { serializeEvent } from './tools/trace-serialize.js';
+import { readFileSync } from 'node:fs';
 
 const main = (body, pre = '', imports = '') => `package main\n${imports}\n${pre}\nfunc main() {\n${body}\n}\n`;
 const fail = (src) => { try { check(parse(src)); } catch (e) { return e; } return null; };
@@ -507,4 +508,24 @@ func main() {
   // 本体のフレームは、イテレーター（Count.func1）から呼ばれる。各回の最初に LoopBinding を記録する
   const b = trace.find(e => e.nodeType === 'LoopBinding' && e.callStack.at(-1)?.name === 'main-range1');
   assert.deepEqual(b.callStack.map(f => f.name), ['main', 'Count.func1', 'main-range1']);
+});
+
+test('iter.Pull のデッドロックの一覧：コルーチンは本物と同じ状態 [coroutine] と、利用者の関数（main.Count・main.main.func1）（P8-009）', () => {
+  const goOf = (file) => {
+    try { runGo(readFileSync(new URL(`./cases/${file}`, import.meta.url), 'utf8')); } catch (e) { return e.cause?.go; }
+    return null;
+  };
+  // 一時停止中のコルーチン（yield で止まった Count）と、チャネルで待つ main
+  assert.equal(goOf('154_iter_pull_deadlock_paused.go'),
+    'fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n\ngoroutine 2 [coroutine]:\nmain.Count()');
+  // next() で手渡したまま（main が [coroutine]）、コルーチンがチャネルで待つ
+  assert.equal(goOf('155_iter_pull_deadlock_in_seq.go'),
+    'fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [coroutine]:\nmain.main()\n\ngoroutine 2 [chan receive]:\nmain.main.func1()');
+});
+
+test('iter.Pull：yield を next の前にもう一度呼んだ panic の位置は、yield を呼んだ所（P8-009）', () => {
+  const src = readFileSync(new URL('./cases/151_iter_pull_yield_again.go', import.meta.url), 'utf8');
+  const e = (() => { try { runGo(src); } catch (x) { return x; } })();
+  assert.equal(e.cause.go.split('\n')[0], 'panic: iter.Pull: yield called again before next');
+  assert.equal(e.cause.loc.line, 21);
 });

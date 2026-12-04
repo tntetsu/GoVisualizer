@@ -88,7 +88,7 @@ export function execute(ast, rt) {
 
 /** どのゴルーチンも動けない（本物と同じ文面。待っているゴルーチンの一覧を添える） */
 export function deadlock(sched) {
-  const lines = sched.waiting.map(g => `goroutine ${g.id} [${g.wait ?? 'select (no cases)'}]:\n${g.kind === 'main' ? 'main.main()' : `main.${g.name}()`}`);
+  const lines = sched.waiting.map(g => `goroutine ${g.id} [${g.wait ?? 'select (no cases)'}]:\n${g.kind === 'main' ? 'main.main()' : `main.${g.fname ?? g.name}()`}`);
   const loc = sched.recorder.trace[sched.recorder.trace.length - 1]?.loc;
   const p = new GoPanic('deadlock', 'どのゴルーチンも待ったままで、先へ進めません（デッドロック）', loc,
     `fatal error: all goroutines are asleep - deadlock!\n\n${lines.join('\n\n')}`);
@@ -1339,12 +1339,13 @@ function goName(p, call) {
 function* invoke(p, env, rt, d, cd) {
   switch (p.kind) {
     case 'builtin': return yield builtin(p, env, rt, d, cd);
-    case 'native': return yield p.f.native(p.args, rt, d, cd);
+    case 'native': return yield p.f.native(p.args, rt, d, cd, p.node);
     case 'pkg':
       if (p.name === 'iter.Pull' || p.name === 'iter.Pull2') return iterPull(p, rt);
       if (ITER_STD.has(p.name)) return yield iterStd(p, rt, d, cd);
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
-      if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length;
+      // 本物は iter.Pull の時点でコルーチンを作る。エンジンは最初の手渡しで作るので、まだ動き始めていない Pull も数える
+      if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length + (rt.pullsNotStarted ?? 0);
       if (p.name.startsWith('sync.')) return yield syncCall(p, rt);
       if (p.name === 'time.Sleep' || p.name === 'time.After') return yield timeCall(p, rt);
       return callPackage(p.name, p.args, pkgCtx(p.node, rt, d, cd));
@@ -1451,15 +1452,17 @@ function iterPull(p, rt) {
   const vts = under(under(node.callee.gtype).results[0]).results.slice(0, -1);
   const zeros = () => vts.map(t => zeroValue(t));
   const st = { done: false, yieldNext: false, vals: zeros(), ok: false, panic: null, g: null };
+  rt.pullsNotStarted = (rt.pullsNotStarted ?? 0) + 1;
   const fn = (name, params, native) => ({ __type__: 'JSFunction', name, params, native });
   function* handoff(how) {
     rt.race?.release(rt.sched.cur, st);
     yield new Handoff(how === 'next' ? st.g : st.g.coroCaller, how);
     rt.race?.acquire(rt.sched.cur, st);
   }
-  const yieldFn = fn('iter.Pull[...].func1.1', two ? ['k', 'v'] : ['v'], function* (args) {
+  const yieldFn = fn('iter.Pull[...].func1.1', two ? ['k', 'v'] : ['v'], function* (args, _rt, _d, _cd, callNode) {
     if (st.done) return false;
-    if (!st.yieldNext) throw new GoPanic('other', 'iter.Pull の yield を、next を呼ぶ前にもう一度呼びました', loc, 'panic: iter.Pull: yield called again before next');
+    // yield を外に持ち出して、next を呼ばずに呼んだ（位置は yield を呼んだ所）
+    if (!st.yieldNext) throw new GoPanic('other', 'iter.Pull の yield を、next を呼ぶ前にもう一度呼びました', callNode?.loc ?? loc, 'panic: iter.Pull: yield called again before next');
     st.yieldNext = false;
     st.vals = args;
     st.ok = true;
@@ -1483,7 +1486,11 @@ function iterPull(p, rt) {
   }
   // 手渡して、戻ってきたら seq の panic を投げ直す。コルーチンは最初の手渡しで作る（深さは最初に呼んだ所に合わせる）
   function* resume(cd) {
-    st.g ??= rt.sched.coro(body(cd), { name: `iter.Pull: ${seq?.name ?? 'func'}`, createdAt: loc });
+    if (!st.g) {
+      rt.pullsNotStarted--;
+      // fname：デッドロックの一覧に出す関数（本物のスタックの利用者のフレーム main.Count・main.main.func1）
+      st.g = rt.sched.coro(body(cd), { name: `iter.Pull: ${seq?.name ?? 'func'}`, fname: seq?.name ?? 'func', createdAt: loc });
+    }
     yield* handoff('next');
     if (st.panic) throw st.panic;
   }
