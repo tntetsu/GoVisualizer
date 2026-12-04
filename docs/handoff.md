@@ -64,11 +64,11 @@
    - エンジン：trampoline.js（`Handoff`・`Scheduler.coro`）、write-tracking.js（`switchFlow` の `next`/`yield` でスタックをつなげる・`joinedTo`/`base`）、interpreter.js（関数の値の `native`・`iterPull`）、
      packages.js・check.js（`iter.Pull`/`Pull2` と、型 `Seq`/`Seq2` から V を読む）。例 `tests/cases/135〜138`・`tests/compile-errors/254・255`。npm test 731 件が通った（compile-errors を足す前）
    - 画面（`../JSVisualizer-multilang`）：state-view のつなぎ目の線・呼んだ側のカードを描かない、i18n の `flow-join`、style.css。3 例 × 全タブ × 2 時点でブラウザのエラー 0 件
-   - 進捗ファイルに P8-009（Pull の残り）・P8-010（サンプル 48・マニュアル）
-   - 済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット
-   - まだのもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中から呼んだ関数での `next()`
+   - 進捗ファイルに P8-009（Pull の残り）・P8-010（サンプル 48・マニュアル）。済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット。まだのもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中から呼んだ関数での `next()`
 10. **push して、ループを起動した**（12-04、田中さん「push して、ループを起動してください」）：画面 ab16195・タグ multilang-2026.12.04.5、GoVisualizer f6f067b（前のセッションの 7d1af13・a68cdf7 を含む）、agentic-coding-notes 27c1634。
    ループの 10 回目の起動（`--items 10 --hours 4`。P8-001〜010）。**実行中は、人のセッションはこのリポジトリのファイルに触らない**。終わったら記録（`docs/loops/runs/`）と inbox を読み、push（許可）。その後に共通化（XR-030）→ RsVisualizer
+   - P8-001 済み（ループ。npm test・coverage・test:dom 変化なし・わざと壊す確認（mutation）84 通りが通った）：check.js の `rangeFuncYield`（`rangeKind = 'func'`・本物の 7 つの文面）、例 `compile-errors/256〜265`。実行は interpreter.js が「range で回す関数 はまだ対応していません」（P8-002 で外す）。
+     残した課題：変数なしの `for range X {}` が構文エラー（parse.js。`for range 3` も。本物は通る）。P8-002 の例で要るなら、そこで直す
 
 ### 利用者とのやり取りで決まっていること
 

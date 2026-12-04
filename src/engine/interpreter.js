@@ -17,7 +17,7 @@ import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from '
 import { drive, TICK, GOSCHED, BLOCK, Scheduler, Handoff } from './trampoline.js';
 import { registerEnglish } from './messages-en.js';
 import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
-import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
+import { GoPanic, ExitSignal, GoCompileError, GoUnsupportedError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
   isMap, isChan, typeString, arrayOf, identical, lookupMember, promotedMethod, chanOf,
@@ -1863,6 +1863,8 @@ function* rangeStmt(node, env, rt, d, cd) {
       break;
     }
     case 'chan': get = null; break;
+    // 型の検査は通す（P8-001）。実行は P8-002（ADR-010 の 1）
+    case 'func': throw new GoUnsupportedError('range で回す関数', node.right.loc, 'range over func');
     case 'map': {
       const m = coll;
       const keys = m ? m.items.map(it => it.k) : [];

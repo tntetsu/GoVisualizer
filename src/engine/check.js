@@ -973,6 +973,10 @@ class Checker {
           keyT = u.elem; valT = null; s.rangeKind = 'chan';
           break;
         }
+        case 'func':
+          [keyT = null, valT = null] = this.rangeFuncYield(s, x, u);
+          s.rangeKind = 'func';
+          break;
         case 'basic':
           if (u.cls === 'string') { keyT = T.int; valT = T.rune; s.rangeKind = 'string'; break; }
         // fallthrough
@@ -981,6 +985,12 @@ class Checker {
       }
     }
     if (x.mode === 'const' && isString(x.type)) this.convertUntyped(x, T.string, 'range');
+    if (s.rangeKind === 'func') {
+      // 変数の数は yield の引数の数まで（本物は、多すぎる最初の変数の所で言う）
+      const what = `${exprString(s.right)} (${this.desc(x)})`;
+      if (s.key && !keyT) throw this.error(`${exprString(s.right)} の yield は引数をとらないので、range の変数は書けません`, s.key, `range over ${what} permits no iteration variables`);
+      if (s.value && !valT) throw this.error(`${exprString(s.right)} の yield は引数が 1 つなので、range の変数は 1 つだけ書けます`, s.value, `range over ${what} permits only one iteration variable`);
+    }
     const vars = [s.key, s.value];
     const types = [keyT, valT];
     if (s.define) {
@@ -992,6 +1002,26 @@ class Checker {
         if (l.mode !== 'blank') this.assignTypes(types[i], l.type, v, 'range');
       });
     }
+  }
+
+  /**
+   * range で回す関数（ADR-010 の 1）：func(yield func() bool)・func(yield func(K) bool)・func(yield func(K, V) bool) か調べ、
+   * yield の引数の型（ループの変数の型）を返す。誤りは本物の types2 と同じ順・文面
+   */
+  rangeFuncYield(s, x, u) {
+    const name = exprString(s.right);
+    const bad = (ja, en) => this.error(`${name} は range で回せません。range で回す関数は func(yield func(...) bool) の形にします（${ja}）`, s.right,
+      `cannot range over ${name} (${this.desc(x)}): func must be func(yield func(...) bool): ${en}`);
+    if (u.params.length !== 1) throw bad('引数を yield の 1 つだけにします', 'wrong argument count');
+    if (u.results.length !== 0) throw bad('結果を返さない関数にします', 'unexpected results');
+    const y = under(u.params[0]);
+    if (y?.kind !== 'func') throw bad('引数を関数にします', 'argument is not func');
+    if (y.params.length > 2) throw bad('yield の引数は 2 つまでにします', 'yield func has too many parameters');
+    if (y.results.length !== 1 || !identical(y.results[0], T.bool)) {
+      if (y.results.length === 1 && isBoolean(y.results[0])) throw bad(`yield の結果は自分で定義した ${typeString(y.results[0])} でなく bool にします`, 'yield func returns user-defined boolean, not bool');
+      throw bad('yield は bool を返す関数にします', 'yield func does not return bool');
+    }
+    return y.params;
   }
 
   /** select 文：case ごとに送信・受信（v := <-ch・v, ok = <-ch）を調べ、中の文を調べる。break は select を抜ける */

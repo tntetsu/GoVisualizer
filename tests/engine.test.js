@@ -27,6 +27,10 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   assert.match(fail(main('\tc := context.Background()\n\t_ = c', '', 'import "context"')).message, /パッケージ "context" はまだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
+  // range で回す関数は、型の検査は通し、実行はまだ（P8-001。実行は P8-002）
+  const seq = 'func Count(yield func(int) bool) { yield(1) }\n';
+  assert.equal(fail(main('\tfor x := range Count {\n\t\t_ = x\n\t}', seq)), null);
+  assert.match(runFail(main('\tfor x := range Count {\n\t\t_ = x\n\t}', seq)).message, /range で回す関数 はまだ対応していません/);
   // パッケージの型のメソッドは、呼ぶ形だけ（bufio.Scanner の Scan など）
   const bufio = 'import (\n\t"bufio"\n\t"os"\n)';
   assert.match(fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := sc.Scan\n\t_ = f', '', bufio)).message, /bufio\.Scanner のメソッドを呼ばずに使うこと.*まだ対応していません/);
