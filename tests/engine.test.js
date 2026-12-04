@@ -27,10 +27,6 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   assert.match(fail(main('\tc := context.Background()\n\t_ = c', '', 'import "context"')).message, /パッケージ "context" はまだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
-  // range で回す関数は、型の検査は通し、実行はまだ（P8-001。実行は P8-002）
-  const seq = 'func Count(yield func(int) bool) { yield(1) }\n';
-  assert.equal(fail(main('\tfor x := range Count {\n\t\t_ = x\n\t}', seq)), null);
-  assert.match(runFail(main('\tfor x := range Count {\n\t\t_ = x\n\t}', seq)).message, /range で回す関数 はまだ対応していません/);
   // パッケージの型のメソッドは、呼ぶ形だけ（bufio.Scanner の Scan など）
   const bufio = 'import (\n\t"bufio"\n\t"os"\n)';
   assert.match(fail(main('\tsc := bufio.NewScanner(os.Stdin)\n\tf := sc.Scan\n\t_ = f', '', bufio)).message, /bufio\.Scanner のメソッドを呼ばずに使うこと.*まだ対応していません/);
@@ -447,4 +443,68 @@ test('仮の時計：全員が止まったら、いちばん早いタイマー�
   // タイマーもなければデッドロック
   function* stuck() { yield BLOCK; }
   assert.throws(() => new Scheduler({}).run(stuck(), { name: 'main', kind: 'main' }, () => new Error('deadlock')), /deadlock/);
+});
+
+// ── range で回す関数（ADR-010 の 1。P8-002） ──
+test('range で回す関数：本体のフレームの名前は本物と同じ（main-range1・入れ子・メソッド・関数リテラルの中・本体の中の関数リテラル）', () => {
+  // 本物の runtime.FuncForPC の名前（main. を除く）を、Go 1.27 で確かめた
+  const src = `package main
+
+func Count(n int) func(func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := 0; i < n; i++ {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+type T struct{}
+
+func (t *T) M() {
+	for x := range Count(1) {
+		_ = x
+	}
+}
+
+func (t T) V() {
+	for range Count(1) {
+	}
+}
+
+func main() {
+	f0 := func() {}
+	f0()
+	for x := range Count(1) {
+		_ = x
+		g := func() {}
+		g()
+		for y := range Count(1) {
+			_ = y
+			h := func() {}
+			h()
+		}
+		for range Count(1) {
+		}
+	}
+	f1 := func() {
+		for range Count(1) {
+		}
+	}
+	f1()
+	for range Count(1) {
+	}
+	var t T
+	t.M()
+	t.V()
+}
+`;
+  const { trace } = runGo(src);
+  const names = new Set(trace.flatMap(e => e.callStack.map(f => f.name)));
+  for (const n of ['main.func1', 'main-range1', 'main-range1.func1', 'main-range1-range1', 'main-range1-range1.1', 'main-range1-range2',
+    'main.func2', 'main.func2-range1', 'main-range2', '(*T).M-range1', 'T.V-range1', 'Count.func1']) assert.ok(names.has(n), `${n} がない：${[...names]}`);
+  // 本体のフレームは、イテレーター（Count.func1）から呼ばれる。各回の最初に LoopBinding を記録する
+  const b = trace.find(e => e.nodeType === 'LoopBinding' && e.callStack.at(-1)?.name === 'main-range1');
+  assert.deepEqual(b.callStack.map(f => f.name), ['main', 'Count.func1', 'main-range1']);
 });

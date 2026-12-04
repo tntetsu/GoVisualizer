@@ -527,6 +527,10 @@ class Converter {
     const kids = this.kids(n);
     const body = this.block(kids[kids.length - 1]);
     const head = kids.length > 1 ? kids[0] : null;
+    // 変数のない for range X（bareRange）
+    if (head && bareRange(this.all(n)[1], this.src)) {
+      return this.node('ForOfStatement', n.from, n.to, { define: false, key: null, value: null, left: null, right: this.expr(head), body });
+    }
     if (!head) return this.node('ForStatement', n.from, n.to, { init: null, test: null, update: null, body });
     if (head.name === 'ForClause') {
       const all = this.all(head);
@@ -814,16 +818,24 @@ class Converter {
 // ── 構文エラーの説明 ───────────────────────────────────────────────────────────
 
 /** 木の最初の誤りの位置 */
-function firstErrorPos(tree) {
+function firstErrorPos(tree, text) {
   let pos = null;
   tree.iterate({
     enter(n) {
       if (pos !== null) return false;
-      if (n.type.isError) { pos = n.from; return false; }
+      if (n.type.isError && !bareRange(n.node, text)) { pos = n.from; return false; }
       return undefined;
     },
   });
   return pos;
+}
+
+/**
+ * 変数のない `for range X {}`（Go 1.4 から書ける）：@lezer/go の文法にないので、range が誤りのノードになる。
+ * for の直後の誤りのノードで、中身が range だけなら誤りとしない（forStmt が ForOfStatement にする）
+ */
+function bareRange(node, text) {
+  return node?.parent?.name === 'ForStatement' && node.prevSibling?.name === 'for' && text.slice(node.from, node.to) === 'range';
 }
 
 /** かっこの対応を字句で調べ、閉じていないかっこ・余分な閉じかっこを見つける */
@@ -1088,7 +1100,7 @@ export function parse(source) {
   const src = source.startsWith('﻿') ? ` ${source.slice(1)}` : source;
   const { text, inserted } = patchSemicolons(src);
   const tree = goParser.parse(text);
-  const errPos = firstErrorPos(tree);
+  const errPos = firstErrorPos(tree, text);
   const orig = (p) => p - inserted.filter(q => q < p).length;
   const nl = newlineError(tree, tokenize(text), pm, orig);
   if (nl && (errPos === null || orig(errPos) >= sourceOffset(source, nl.loc))) throw nl;

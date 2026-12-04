@@ -1468,13 +1468,15 @@ export function* callMethodOf(v, t, name, rt, d, cd, loc) {
 }
 
 /** ユーザーの関数を呼ぶ（引数は準備した値） */
+function stackOverflow(loc) {
+  const p = new GoPanic('stack-overflow', '関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）', loc,
+    'runtime: goroutine stack exceeds 1000000000-byte limit');
+  p.fatal = true;
+  return p;
+}
+
 export function* callFunction(fn, args, rt, depth, callDepth, loc, { recv, closureEnv, callNode, deferState } = {}) {
-  if (callDepth + 1 > MAX_CALL_DEPTH) {
-    const p = new GoPanic('stack-overflow', '関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）', loc,
-      'runtime: goroutine stack exceeds 1000000000-byte limit');
-    p.fatal = true;
-    throw p;
-  }
+  if (callDepth + 1 > MAX_CALL_DEPTH) throw stackOverflow(loc);
   const frame = { name: fn.displayName ?? fn.id?.name, loc: loc || { line: 0, column: 0 }, args: null, callId: 0, varTypes: {}, globalTypes: rt.globalTypes };
   // 1 行で書いた関数（本体が func の行にある）。本物との比較（tests/tools/state-changes.js）で使う
   if (fn.body.body.length && fn.body.body[0].loc.line === fn.loc.line) frame.oneLine = true;
@@ -1863,8 +1865,7 @@ function* rangeStmt(node, env, rt, d, cd) {
       break;
     }
     case 'chan': get = null; break;
-    // 型の検査は通す（P8-001）。実行は P8-002（ADR-010 の 1）
-    case 'func': throw new GoUnsupportedError('range で回す関数', node.right.loc, 'range over func');
+    case 'func': return yield rangeFunc(node, coll, env, rt, d, cd);
     case 'map': {
       const m = coll;
       const keys = m ? m.items.map(it => it.k) : [];
@@ -1909,6 +1910,52 @@ function* rangeStmt(node, env, rt, d, cd) {
     if (r !== 'next') return r;
   }
   return undefined;
+}
+
+/**
+ * range で回す関数（ADR-010 の 1）：イテレーター coll を、yield に当たる関数の値を引数にして呼ぶ。yield(v) のたびに、
+ * ループの本体を新しいフレーム（本物と同じ名前 main-range1。変数は囲む関数のスコープを見る）で評価する。
+ * 本体のふつうの終わり・continue は true、break は false を返す。return・外のループへの break／continue は false を返し、
+ * イテレーターが戻った後に、囲む関数でその続きをする（シグナルを返す）。defer・return は囲む関数のもの（env.fn）
+ */
+function* rangeFunc(node, seq, env, rt, d, cd) {
+  const binding = { type: 'LoopBinding', loc: node.left?.loc ?? node.loc, end: node.left?.end ?? null, range: node.left?.range };
+  const ptypes = under(node.right.gtype).params.length ? under(under(node.right.gtype).params[0]).params : [];
+  let pending;
+  const body = function* (args, _rt, d2, cd2) {
+    const frame = { name: node.bodyName ?? 'range', loc: node.loc, args: args.map(a => cloneValue(a)), callId: 0, varTypes: {}, globalTypes: rt.globalTypes };
+    const benv = new GoScope(env, 'function');
+    benv.frame = frame;
+    benv.fn = env.fn;
+    rt.callCount += 1;
+    frame.callId = rt.callCount;
+    rt.recorder.pushFrame(frame, benv);
+    let r;
+    try {
+      const ienv = new GoScope(benv, 'block');
+      if (node.left) {
+        const tok = rt.recorder.enter(binding, ienv, d2, cd2 + 1);
+        const vars = [node.key, node.value];
+        for (let j = 0; j < vars.length; j++) {
+          const v = vars[j];
+          if (!v || j >= args.length) continue;
+          const x = copyValue(args[j]);
+          if (node.define) { if (v.name !== '_') declareVar(ienv, v.name, ptypes[j], x, rt); }
+          else if (!(v.type === 'Identifier' && v.name === '_')) (yield place(v, ienv, rt, d2 + 1, cd2 + 1)).set(x);
+        }
+        rt.recorder.exit(tok, args.length > 1 && node.value ? args[1] : args[0]);
+      }
+      r = loopControl(yield evaluate(node.body, ienv, rt, d2, cd2 + 1), node.labelName);
+    } finally {
+      rt.recorder.popFrame();
+    }
+    if (r === 'next') return true;
+    if (r !== 'break') pending = r;
+    return false;
+  };
+  const yieldFn = { __type__: 'JSFunction', name: node.bodyName ?? 'range', params: ptypes.map((_, i) => `v${i}`), native: body };
+  yield invoke(funcCall(seq, [yieldFn], node.right), env, rt, d, cd);
+  return pending;
 }
 
 function* switchStmt(node, env, rt, d, cd) {
@@ -1961,7 +2008,15 @@ function nameClosures(n, prefix, counter, top, seen = new WeakSet()) {
   if (Array.isArray(n)) { for (const x of n) nameClosures(x, prefix, counter, top, seen); return; }
   if (n.type === 'FunctionExpression') {
     n.displayName = top ? `${prefix}.func${++counter.k}` : `${prefix}.${++counter.k}`;
-    nameClosures(n.body, n.displayName, { k: 0 }, false, seen);
+    nameClosures(n.body, n.displayName, { k: 0, r: 0 }, false, seen);
+    return;
+  }
+  // range で回す関数の本体（本物の main-range1）。番号は関数リテラルと別に数える。本体の中の関数リテラルは、
+  // 本体が宣言した関数の直下なら main-range1.func1、そうでなければ main-range1-range1.1（本物と同じ）
+  if (n.type === 'ForOfStatement' && n.rangeKind === 'func') {
+    n.bodyName = `${prefix}-range${++counter.r}`;
+    nameClosures(n.right, prefix, counter, top, seen);
+    nameClosures(n.body, n.bodyName, { k: 0, r: 0 }, top === true ? 'range' : false, seen);
     return;
   }
   for (const key of Object.keys(n)) if (!SKIP.has(key)) nameClosures(n[key], prefix, counter, top, seen);
@@ -1976,11 +2031,11 @@ export function nameFunctions(ast) {
     else if (d.recv) d.displayName = d.ptrRecv ? `(*${d.recvType.elem.name}).${d.id.name}` : `${d.recvType.name}.${d.id.name}`;
     else if (d.id.name === 'init') d.displayName = `init.${initCount++}`;   // 本物と同じく init.0・init.1（書いた順）
     else d.displayName = d.id.name;
-    nameClosures(d.body, d.displayName, { k: 0 }, true);
+    nameClosures(d.body, d.displayName, { k: 0, r: 0 }, true);
     // 総称関数の写し（ADR-007）：名前は検査が付けた Max[int]。その中の関数リテラルは Max[int].func1
-    for (const inst of d.instances ?? []) nameClosures(inst.body, inst.displayName, { k: 0 }, true);
+    for (const inst of d.instances ?? []) nameClosures(inst.body, inst.displayName, { k: 0, r: 0 }, true);
   }
-  for (const d of ast.body.filter(x => x.type === 'VariableDeclaration')) nameClosures(d.values, 'glob', { k: 0 }, true);
+  for (const d of ast.body.filter(x => x.type === 'VariableDeclaration')) nameClosures(d.values, 'glob', { k: 0, r: 0 }, true);
 }
 
 function* runProgram(node, env, rt, d, cd) {
