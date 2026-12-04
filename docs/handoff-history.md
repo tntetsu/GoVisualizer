@@ -292,3 +292,14 @@
    P7-001〜008 はループの 9 回目の起動（0063〜0070。0065 は私の項目の誤りで人に返った：ループの変えられない mutation-check.mjs を求めた）。CI は 8ef99a9 で HAR-014（同期のない順は本物でも変わる → `_anyorder`）。
    各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-04 の節。ループの残した「人が直す」2 つ（progress.md の説明・ADR-004 の 35 行）と CLAUDE.md を直した。開発計画書に Phase 7 の状態と「9. 共通化（XR-030）」の行。
    **コミット・push はまだ**（ループのコミット 11 個とこの片付け）。capture-spike は 34 本 × 全タブ（816 枚）でブラウザのエラー 0 件
+
+## 12-04 の引継ぎから移した Phase 4〜7 の済んだ項目（Phase 8 のループの後で）
+
+1. **Phase 4・5 は済み・公開した**（12-03）：報告書 [phase4-report.md](phase4-report.md)・[phase5-report.md](phase5-report.md)。https://tntetsu.github.io/GoVisualizer/ （公開は手動の実行。最後は run 47117526435）。
+   7 回目（P2-032〜039）・8 回目（P5-001〜006）の起動の各回の中身は [handoff-history.md](handoff-history.md)。公開の前に CI が Delve のごみで落ち、直した（[HAR-013](harness/HAR-013-delve-reads-multiline-declaration.md)）。4ddb424 まで push 済み
+2. **Phase 6 は済み**（12-04、田中さん「Phase 6 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-008](adr/ADR-008-execution-flows.md)、報告書 [phase6-report.md](phase6-report.md)、台帳 XR-026〜029。4f26572・agentic-coding-notes 9ce5d1d まで push 済み
+5. **Phase 7 は済み**（12-04、田中さん「push して、画面の作業の残りを進めて」）：報告書 [phase7-report.md](phase7-report.md)。画面はコールスタック・メモリ・ヒートマップ・実行トレース・ライフタイム。
+   push 済み：画面 481067e・タグ multilang-2026.12.04.3、GoVisualizer 5825033（CI 成功）。その後の分：画面 0bbe168（ライフタイムのレーン）、GoVisualizer e4f3dba・
+   a49e73f（マニュアルのゴルーチンの場面・画像 3 枚 × 2 言語・撮影の場面・報告書・計画書・CLAUDE.md）・8872e34（撮り直しで変わった英語版の画像 2 枚）。
+   田中さん「push」で、画面 0bbe168・タグ multilang-2026.12.04.4 と GoVisualizer 5adfeaa を push した（CI の参照を更新。5adfeaa の CI run 47260863360 は成功）
+   - 残った課題：チャネルの送信→受信の矢印（エンジンが組を記録していない）、競合のない共有変数の印
