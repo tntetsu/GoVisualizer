@@ -10,7 +10,7 @@ import {
 } from './types.js';
 import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
-  isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual,
+  isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual, makeMap, mapGet, mapSet, mapDelete,
 } from './values.js';
 import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, STRINGS_READER } from './packages.js';
 import { growCap, roundupsize } from './sizes.js';
@@ -1079,6 +1079,36 @@ export function callPackage(name, args, ctx) {
       const a = sliceElems(args[0]), b = sliceElems(args[1]);
       return a.length === b.length && a.every((x, i) => valuesEqual(x, b[i]));
     }
+    // ── maps（P8-006。イテレーターを返す・受け取るものは interpreter.js の iterStd） ──
+    case 'maps.Clone': {
+      const m = args[0];
+      if (m === null) return null;
+      const c = makeMap(m.__g.type);
+      m.items.forEach(it => mapSet(c, it.k, copyValue(it.v)));
+      return c;
+    }
+    case 'maps.Copy': {
+      const [dst, src] = args;
+      for (const it of src ? [...src.items] : []) {
+        if (dst === null) throw ctx.panic('nil-map', 'nil の map（make で作っていない map）に書き込もうとしました', 'assignment to entry in nil map');
+        mapSet(dst, it.k, copyValue(it.v));
+      }
+      return undefined;
+    }
+    case 'maps.DeleteFunc': {
+      const [m, del] = args;
+      for (const it of m ? [...m.items] : []) {
+        if (mapGet(m, it.k) === undefined) continue;
+        if (ctx.callFunc(del, [it.k, mapGet(m, it.k)])) mapDelete(m, it.k);
+      }
+      return undefined;
+    }
+    case 'maps.Equal': {
+      const [a, b] = args;
+      const ai = a ? a.items : [], bl = b ? b.items.length : 0;
+      if (ai.length !== bl) return false;
+      return ai.every(it => { const w = mapGet(b, it.k); return w !== undefined && valuesEqual(it.v, w); });
+    }
     case 'slices.BinarySearch': {
       // 本物と同じく、target 以上の最初の位置と、そこが target と等しいか
       const xs = sliceElems(args[0]), t = args[1];
@@ -1180,7 +1210,7 @@ function indexPanic(s, i, ctx) {
 }
 
 /** cmp.Compare（NaN はどの数よりも小さく、NaN どうしは等しい） */
-function cmpCompare(x, y) {
+export function cmpCompare(x, y) {
   const xn = typeof x === 'number' && Number.isNaN(x), yn = typeof y === 'number' && Number.isNaN(y);
   if (xn) return yn ? 0 : -1;
   if (yn) return 1;

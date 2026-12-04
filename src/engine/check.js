@@ -2062,7 +2062,21 @@ class Checker {
         throw this.error(`${name} には func(yield func(${want === 1 ? 'V' : 'K, V'}) bool) の形の関数を渡します（${exprString(x0.node)} は ${typeString(x0.type)}）`, x0.node,
           `in call to ${name}, type ${typeString(x0.type)} of ${exprString(x0.node)} does not match iter.${m.generic}[${want === 1 ? 'V' : 'K, V'}] (cannot infer ${tp})`);
       }
+      if (m.constraint === 'ordered') this.satisfyPkg(yp[0], 'ordered', n);
+      if (m.constraint === 'key') this.satisfyPkg(yp[0], 'comparable', n);
       ft = m.sig(x0.type, yp);
+    } else if (m.generic === 'M') {
+      // M は最初の（nil でない）map の引数の型、K・V はそのキー・値の型（maps.Keys など。P8-006）
+      const mx = xs.find(x => x.mode !== 'nil' && x.type && isMap(x.type));
+      if (!mx) {
+        const x0 = xs[0];
+        if (!x0) throw this.error(`${name} の引数が足りません`, n, `not enough arguments in call to ${name}`);
+        throw this.error(`${name} の最初の引数には map を渡します（${x0.mode === 'nil' ? 'nil では型が決まりません' : `${exprString(x0.node)} は map ではありません`}）`, n,
+          `in call to ${name}, cannot infer ${x0.mode === 'nil' ? 'Map' : 'K'}`);
+      }
+      const u = under(mx.type);
+      this.satisfyPkg(u.elem, m.constraint, n);
+      ft = m.sig(mx.type, u.key, u.elem, (b, targs) => this.pkgTypeInst(`iter.${b}`, targs));
     } else {
       // S は最初の（nil でない）スライスの引数の型、E はその要素の型
       const sx = xs.find(x => x.mode !== 'nil' && x.type && isSlice(x.type));
@@ -2078,7 +2092,7 @@ class Checker {
       }
       const e = under(sx.type).elem;
       this.satisfyPkg(e, m.constraint, n);
-      ft = m.sig(sx.type, e);
+      ft = m.sig(sx.type, e, (b, targs) => this.pkgTypeInst(`iter.${b}`, targs));
     }
     n.callKind = 'pkg';
     n.pkgFunc = f.pkgFunc;
@@ -2225,11 +2239,17 @@ class Checker {
         `${few ? 'not enough' : 'too many'} type arguments for type ${member}: have ${te.args.length}, want ${g.tparams.length}`);
     }
     const targs = te.args.map(a => this.resolveType(a, env));
+    return this.pkgTypeInst(`${imp.path}.${member}`, targs);
+  }
+
+  /** パッケージの総称型 base（iter.Seq など、パッケージの道の名前）の実体。slices.All の結果の型 iter.Seq2[int,E] もここで作る（P8-006） */
+  pkgTypeInst(base, targs) {
+    const [path, member] = base.split('.');
     this.pkgInstances ??= [];
-    const old = this.pkgInstances.find(t => t.generic.base === te.name && t.generic.targs.every((x, k) => identical(x, targs[k])));
+    const old = this.pkgInstances.find(t => t.generic.base === base && t.generic.targs.every((x, k) => identical(x, targs[k])));
     if (old) return old;
-    const t = named(`${te.name}[${targs.map(x => typeString(x)).join(',')}]`, g.make(targs));
-    t.generic = { base: te.name, targs };
+    const t = named(`${base}[${targs.map(x => typeString(x)).join(',')}]`, PACKAGES[path][member].genericType.make(targs));
+    t.generic = { base, targs };
     this.pkgInstances.push(t);
     return t;
   }

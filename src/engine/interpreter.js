@@ -28,7 +28,7 @@ import {
   runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, isGoChan, sliceElems,
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
-import { callPackage, strconvSentinel } from './builtins.js';
+import { callPackage, strconvSentinel, cmpCompare } from './builtins.js';
 import { OS_FILE, TIME_TIME } from './packages.js';
 import { resetAddrs } from './fmt.js';
 import { RaceDetector } from './race.js';
@@ -1342,6 +1342,7 @@ function* invoke(p, env, rt, d, cd) {
     case 'native': return yield p.f.native(p.args, rt, d, cd);
     case 'pkg':
       if (p.name === 'iter.Pull' || p.name === 'iter.Pull2') return iterPull(p, rt);
+      if (ITER_STD.has(p.name)) return yield iterStd(p, rt, d, cd);
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
       if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length;
       if (p.name.startsWith('sync.')) return yield syncCall(p, rt);
@@ -1351,6 +1352,88 @@ function* invoke(p, env, rt, d, cd) {
     case 'user': return yield callFunction(p.fn, p.args, rt, d, cd, p.node?.loc, { recv: p.recv, closureEnv: p.closureEnv, callNode: p.node });
   }
   return undefined;
+}
+
+/** イテレーターを返す・受け取る標準の関数（ADR-010 の 3。P8-006）。maps の Clone・Copy・DeleteFunc・Equal は builtins.js */
+const ITER_STD = new Set(['slices.All', 'slices.Values', 'slices.Backward', 'slices.Collect', 'slices.Sorted', 'slices.AppendSeq',
+  'maps.Keys', 'maps.Values', 'maps.All', 'maps.Collect', 'maps.Insert']);
+
+/**
+ * イテレーターを返す関数は、組み込みのジェネレーターを持つ関数の値（iter.Pull の next と同じ形）を返す。名前は本物と同じ slices.All[...].func1。
+ * 受け取る関数（Collect・Sorted・AppendSeq・Insert）は、組み込みの yield を渡して seq を呼ぶ。
+ * seq が利用者の関数なら、今の総称関数（slices.SortFunc の比べる関数）と同じく、ステップで中に入れる
+ */
+function* iterStd(p, rt, d, cd) {
+  const { name, args, node } = p;
+  const ft = under(node.callee.gtype);
+  const fn = (nm, params, native) => ({ __type__: 'JSFunction', name: nm, params, native });
+  const call = (f, vals, d2, cd2) => invoke(funcCall(f, vals, node), null, rt, d2, cd2);
+  const iterFn = (each) => fn(`${name}[...].func1`, ['yield'], function* ([y], _rt, d2, cd2) {
+    yield* each(function* (...vals) { return Boolean(yield call(y, vals, d2, cd2)); });
+  });
+  switch (name) {
+    case 'slices.All': case 'slices.Values': case 'slices.Backward': {
+      const s = args[0];
+      const n = s ? s.len : 0;
+      return iterFn(function* (y) {
+        for (let k = 0; k < n; k++) {
+          const i = name === 'slices.Backward' ? n - 1 - k : k;
+          const v = s.array[s.offset + i];
+          if (!(yield* (name === 'slices.Values' ? y(v) : y(i, v)))) return;
+        }
+      });
+    }
+    case 'maps.Keys': case 'maps.Values': case 'maps.All': {
+      // range m と同じ：始めのキーの並びを覚え、途中で消えたキーは飛ばす
+      const m = args[0];
+      const keys = m ? m.items.map(it => it.k) : [];
+      return iterFn(function* (y) {
+        for (const k of keys) {
+          const v = mapGet(m, k);
+          if (v === undefined) continue;
+          if (!(yield* (name === 'maps.Keys' ? y(k) : name === 'maps.Values' ? y(v) : y(k, v)))) return;
+        }
+      });
+    }
+    case 'slices.Collect': case 'slices.Sorted': case 'slices.AppendSeq': {
+      const st = ft.results[0];
+      let out = name === 'slices.AppendSeq' ? args[0] : null;
+      const seq = name === 'slices.AppendSeq' ? args[1] : args[0];
+      yield call(seq, [fn(`${name}[...].func1`, ['v'], function* ([v]) { out = appendOne(st, out, v, node.loc); return true; })], d, cd);
+      if (name === 'slices.Sorted' && out && out.len > 1) {
+        const part = out.array.slice(out.offset, out.offset + out.len).sort(cmpCompare);
+        noteHeapWrite();
+        part.forEach((v, i) => { out.array[out.offset + i] = v; });
+      }
+      return out;
+    }
+    default: {   // maps.Collect・maps.Insert（ITER_STD の残り）
+      const m = name === 'maps.Collect' ? makeMap(ft.results[0]) : args[0];
+      const seq = name === 'maps.Collect' ? args[0] : args[1];
+      yield call(seq, [fn(`${name}[...].func1`, ['k', 'v'], function* ([k, v]) {
+        if (m === null) throw runtimePanic('nil-map', 'nil の map（make で作っていない map）に書き込もうとしました', 'assignment to entry in nil map', node.loc);
+        mapSet(m, k, copyValue(v));
+        return true;
+      })], d, cd);
+      return name === 'maps.Collect' ? m : undefined;
+    }
+  }
+}
+
+/** append(s, v) の 1 つ分（容量が足りなければ、append と同じ増やし方で新しい配列に写す） */
+function appendOne(st, s, v, loc) {
+  const et = under(st).elem;
+  const len = s?.len ?? 0, cap = s?.cap ?? 0;
+  if (s && len < cap) {
+    noteHeapWrite();
+    s.array[s.offset + len] = copyValue(v);
+    return makeSlice(st, s.array, s.offset, len + 1, cap);
+  }
+  const newCap = growCap(len + 1, cap, et);
+  const arr = backingArray(et, newCap, null, loc);
+  for (let i = 0; i < len; i++) arr[i] = s.array[s.offset + i];
+  arr[len] = copyValue(v);
+  return makeSlice(st, arr, 0, len + 1, newCap);
 }
 
 /**

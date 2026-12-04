@@ -4,7 +4,7 @@
  * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・io（EOF）・sort・unicode・bufio の一部。
  * 型は、ふつうの関数の型（funcOf）で書く。fmt の Println などは ...any を受け取る。
  */
-import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named, structOf, pointerTo, chanOf } from './types.js';
+import { T, ANY, ERROR, sliceOf, mapOf, funcOf, ifaceOf, named, structOf, pointerTo, chanOf } from './types.js';
 
 const f = (params, results, variadic = false) => funcOf(params, results, variadic);
 const anys = sliceOf(ANY);
@@ -145,6 +145,27 @@ export const PACKAGES = {
     Reverse: gen('S', 'any', (s) => f([s], []), 'slices.go:483'),
     Equal: gen('S', 'comparable', (s) => f([s, s], [T.bool]), 'slices.go:20'),
     BinarySearch: gen('S', 'ordered', (s, e) => f([s, e], [T.int, T.bool]), 'sort.go:126'),
+    // イテレーター（ADR-010 の 3。P8-006）：I(名前, 型引数) は iter.Seq[E]・iter.Seq2[int, E] の実体（検査の pkgTypeInst）
+    All: gen('S', 'any', (s, e, I) => f([s], [I('Seq2', [T.int, e])]), 'iter.go:16'),
+    Values: gen('S', 'any', (s, e, I) => f([s], [I('Seq', [e])]), 'iter.go:28'),
+    Backward: gen('S', 'any', (s, e, I) => f([s], [I('Seq2', [T.int, e])]), 'iter.go:40'),
+    AppendSeq: gen('S', 'any', (s, e, I) => f([s, I('Seq', [e])], [s]), 'iter.go:52'),
+    // 引数の iter.Seq[E] から E を読む（Sorted は E が cmp.Ordered）
+    Collect: gen('Seq', 'any', (seq, vs) => f([seq], [sliceOf(vs[0])])),
+    Sorted: gen('Seq', 'ordered', (seq, vs) => f([seq], [sliceOf(vs[0])])),
+  },
+  // maps（ADR-010 の 3。P8-006）：'M' は最初の引数の map の型 M と、キー・値の型 K・V。constraint は V の制約（Equal）
+  maps: {
+    Keys: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq', [k])])),
+    Values: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq', [v])])),
+    All: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq2', [k, v])])),
+    Insert: gen('M', 'any', (m, k, v, I) => f([m, I('Seq2', [k, v])], [])),
+    Clone: gen('M', 'any', (m) => f([m], [m])),
+    Copy: gen('M', 'any', (m) => f([m, m], [])),
+    DeleteFunc: gen('M', 'any', (m, k, v) => f([m, f([k, v], [T.bool])], [])),
+    Equal: gen('M', 'comparable', (m) => f([m, m], [T.bool])),
+    // 引数の iter.Seq2[K, V] から K・V を読む（K は comparable）
+    Collect: gen('Seq2', 'key', (seq, vs) => f([seq], [mapOf(vs[0], vs[1])])),
   },
   // iter.Pull・Pull2（ADR-010 の 2）：Seq は引数 seq の型と yield の引数の型（V。Pull2 は K, V）から呼び出しの型を作る（検査の pkgGenericCall）
   iter: {
