@@ -11,6 +11,8 @@ scripts/loop.mjs が、環境変数 GOVIS_LOOP=1 を付けて claude -p を呼�
         … 兄弟のリポジトリ・作業ブランチ・台帳は、人とのセッションで変える（台帳に回したいことは docs/loops/inbox.md）
     ハーネスとループ自身の変更（GUARDED）… ループは自分を縛る仕組みを変えられない
     確かめ用の印のコマンド（GOVIS_LOOP_PROBE）… scripts/loop.mjs が起動の前に、このフックが効くことを確かめる
+    確認（npm test・coverage:check・test:dom・mutation:check）を run_in_background で流すこと（LOOP-001）
+        … 終わりの知らせを待つ間に、知らせが来たと思い込んで、まだ動いている確認のログを読んだ（0027・0078）。前景で終わりまで待たせる
 
 Bash のコマンドの読み方は protect-production.py の bash_target を使う（守る範囲だけを差し替える）。
 入力（標準入力の JSON）: { tool_name, tool_input: { command | file_path | notebook_path }, cwd }
@@ -96,6 +98,14 @@ def forbidden_command(command):
     return None
 
 
+# 確認のコマンド（前景で流す。3 つを同時に流すと約 9 分で前景の上限 10 分に近いので、mutation:check は別の呼び出しにする。LOOP-001）
+CHECKS = re.compile(r"\bnpm\s+(?:run\s+(?:coverage:check|test:dom|mutation:check|test)|test)\b|scripts/(?:coverage-check|capture-dom|mutation-check)\.mjs")
+BACKGROUND_REASON = ("ループの間は、確認（npm test・coverage:check・test:dom・mutation:check）を run_in_background で流すのを止めています"
+                     "（LOOP-001：知らせを待つ間に、知らせが来たと思い込む失敗が 2 回あった）。同じコマンドを、run_in_background なしで、"
+                     "timeout 600000 を付けて前景で流し、終わりまで待ってください（coverage:check と test:dom は & と wait で同時に 1 回、mutation:check は別の 1 回に分ける。3 つ同時だと約 9 分で上限 10 分に近い）。"
+                     ".claude/hooks/loop-guard.py")
+
+
 def deny(reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -122,6 +132,9 @@ def main():
     if tool != "Bash":
         return
     command = inp.get("command", "")
+    if inp.get("run_in_background") and CHECKS.search(command):
+        deny(BACKGROUND_REASON)
+        return
     what = forbidden_command(command)
     if not what:
         protect = load_protect()

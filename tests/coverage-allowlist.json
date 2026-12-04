@@ -19,10 +19,6 @@
       "why": "パーサーが作る文の種類は、上の case ですべて扱っている（守りの行）"
     },
     {
-      "code": "break;",
-      "why": "上の case で、種類をすべて扱っている（守りの行）"
-    },
-    {
       "code": "throw new GoUnsupportedError(`式（${n.type}）`, n.loc, `expression (${n.type})`);",
       "why": "パーサーが作る式の種類は、上の case ですべて扱っている（守りの行）"
     },

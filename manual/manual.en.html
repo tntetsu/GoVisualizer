@@ -478,6 +478,10 @@
         <li><strong>Call Stack</strong>: while the iterator runs after a call to <code>next()</code>, its frames are drawn <strong>on top of</strong> the frames of the flow that called <code>next()</code>. A line "<code>▲ next() — generator above, the flow that called next() below</code>" marks the joint. When it stops at <code>yield</code>, the iterator's flow goes back to a card (named <code>iter.Pull: …</code>, with the line where it stopped)</li>
         <li><strong><code>stop()</code></strong>: the waiting <code>yield</code> returns <code>false</code>, and the iterator cleans up and finishes. <code>next()</code> after <code>stop()</code> returns the zero value and <code>false</code>. Always call <code>stop()</code> when you stop taking values (<code>defer stop()</code> makes it hard to forget)</li>
       </ul>
+      <div class="view-grid">
+        <figure><img src="manual/en/view-callstack-range.png" alt="Call Stack view: frames main, Count.func1 and main-range1 stacked from the bottom, with n = 1 in main-range1" loading="lazy" /><figcaption>Call Stack (sample “Iterators”: the body <code>main-range1</code> stacked on top of the iterator <code>Count.func1</code>)</figcaption></figure>
+        <figure><img src="manual/en/view-callstack-pull.png" alt="Call Stack view: the iter.Pull flow heading and the Count.func1 frame at the top, the main frame below a dashed joint line, and cards of finished generators further below" loading="lazy" /><figcaption>Call Stack (sample “iter.Pull”: <code>Count.func1</code> running on top of main, which called <code>next()</code>)</figcaption></figure>
+      </div>
 
       <h3>Views of behavior</h3>
       <table>

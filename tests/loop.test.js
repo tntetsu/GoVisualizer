@@ -315,6 +315,20 @@ test('ループの hook：リポジトリの外とハーネス・ループの仕
   }
 });
 
+test('ループの hook：確認を run_in_background で流すのを止め、前景なら通す。人とのセッションでは止めない（LOOP-001）', () => {
+  const bg = (command, env) => guard('Bash', { command, run_in_background: true }, env);
+  // 0078 の回が実際に流した形
+  const real = 'D=/tmp/claude-1000/s/1/scratchpad; npm run coverage:check > $D/cov.log 2>&1 & npm run test:dom > $D/dom.log 2>&1 & npm run mutation:check > $D/mut.log 2>&1 & wait';
+  for (const c of [real, 'npm test > /tmp/claude-1/t.log 2>&1', 'npm run mutation:check', 'npm run test:dom', 'node scripts/coverage-check.mjs']) {
+    assert.equal(bg(c), 'deny', c);
+    assert.equal(sh(c), null, `前景なら通す：${c}`);
+    assert.equal(bg(c, {}), null, `人とのセッションでは止めない：${c}`);
+  }
+  for (const c of ['node scripts/build.mjs --serve', 'go run tests/cases/01_integers.go', 'node --test tests/docs.test.js', 'npm run doctor']) {
+    assert.equal(bg(c), null, c);
+  }
+});
+
 test('ループの hook：引用符の中の > ・ | ・ ; を、リダイレクト・区切りと読まない（HAR-010）', () => {
   // 0015 の回で実際に止めた形（node -e の中のアロー関数と正規表現を、/^(maybe への書き込みと読んだ）
   for (const c of [

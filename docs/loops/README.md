@@ -90,6 +90,7 @@ node scripts/loop.mjs --dry-run       # 選ぶ項目と、起動の前の確か�
   - ハーネスとループ自身の変更：`.claude/`・`.github/`・`.harness/`（確認の印）・`scripts/loop.mjs`・`docs/loops/README.md`・`docs/loops/prompt.md`・
     `tests/loop.test.js`・`tests/harness.test.js`・確認のスクリプト（`scripts/coverage-check.mjs`・`scripts/capture-dom.mjs`・`scripts/mutation-check.mjs`・`scripts/harness-stamp.mjs`）
   - 確かめ用の印のコマンド（`GOVIS_LOOP_PROBE`）
+  - 確認（`npm test`・`coverage:check`・`test:dom`・`mutation:check`）を `run_in_background` で流すこと（前景で終わりまで待たせる。[LOOP-001](LOOP-001-imagined-task-notification.md)）
 - push・公開の確認（`.claude/settings.json` の `ask`）は、`-p` では人に尋ねられないので通らない。ループの hook は、それより前に理由を付けて止める
 - **止めきれないもの**：hook はコマンドの文面を読むので、`node -e`・`python3 -c` の中で直接ファイルを書くことまでは読めない（確認の印 `.harness/` を書き換えるなど）。
   スクリプトが済んだ回を判定するときに、確認の印を自分で照らし合わせ、人が push の前に各回の記録とコミットを見ることで補う

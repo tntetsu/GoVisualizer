@@ -33,7 +33,9 @@ const EXTRA = {
  * - list：&Node{…} で作ったノードを Next でつないだところ（メモリ・オブジェクトのビュー）
  * - slices：s = append(s, 40) のあと、s と arr が同じ配列を共有しているところ（メモリのビュー。ADR-006）
  */
-const SCENES = { pointers: ['37_pointers', 4], list: ['19_linked_list', 34], slices: ['30_slices', 6], goroutinesWait: ['42_channels', 12], goroutines: ['42_channels', 30] };
+const SCENES = { pointers: ['37_pointers', 4], list: ['19_linked_list', 34], slices: ['30_slices', 6], goroutinesWait: ['42_channels', 12], goroutines: ['42_channels', 30],
+  // イテレーター（ADR-010）：本体 main-range1 を実行中／終わりから戻って、iter.Pull の Count が next() でつながって動いている所
+  rangeFunc: ['47_iterators', 9], pull: ['48_iter_pull', 0, 36] };
 
 /**
  * @param {import('playwright').Browser} browser
@@ -70,13 +72,18 @@ async function captureLang(browser, lang) {
     await page.locator('.debug-pane').screenshot({ path: path.join(out, file) });
   };
   /** 編集モードでサンプルを選び、実行して humanStep を n 回進める */
-  const runSample = async (key, humanSteps) => {
+  // back：最後まで進めてから「人」の単位で戻る回数（終わりの近くの場面）
+  const runSample = async (key, humanSteps, back = 0) => {
     if (await page.locator('#btn-edit').isEnabled()) await page.locator('#btn-edit').click();
     await page.selectOption('#sample-select', key);
     await page.waitForTimeout(300);
     await page.locator('#btn-run').click();
     await page.locator('#btn-human-forward').waitFor({ state: 'visible' });
     for (let i = 0; i < humanSteps; i++) await page.locator('#btn-human-forward').click();
+    if (back) {
+      await page.locator('#btn-end').click();
+      for (let i = 0; i < back; i++) await page.locator('#btn-human-back').click();
+    }
     await page.waitForTimeout(400);
   };
 
@@ -128,6 +135,12 @@ async function captureLang(browser, lang) {
   await runSample(...SCENES.goroutines);
   await shotView('memory', 'view-memory-chan.png');
   await shotView('lifetime', 'view-lifetime-flows.png');
+
+  // ── イテレーター（ADR-010）：range で回す関数の本体のフレーム、iter.Pull のつなぎ目 ──
+  await runSample(...SCENES.rangeFunc);
+  await shotView('state', 'view-callstack-range.png');
+  await runSample(...SCENES.pull);
+  await shotView('state', 'view-callstack-pull.png');
 
   // ── エラー表示（panic：スライスの範囲の外）：エディタに入力するとカッコが自動で補われるので、誤りのあるコードを読み込む ──
   await page.goto(`${home}?code=samples/manual-error.json`, { waitUntil: 'networkidle' });

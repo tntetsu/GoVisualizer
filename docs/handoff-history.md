@@ -303,3 +303,18 @@
    a49e73f（マニュアルのゴルーチンの場面・画像 3 枚 × 2 言語・撮影の場面・報告書・計画書・CLAUDE.md）・8872e34（撮り直しで変わった英語版の画像 2 枚）。
    田中さん「push」で、画面 0bbe168・タグ multilang-2026.12.04.4 と GoVisualizer 5adfeaa を push した（CI の参照を更新。5adfeaa の CI run 47260863360 は成功）
    - 残った課題：チャネルの送信→受信の矢印（エンジンが組を記録していない）、競合のない共有変数の印
+
+## 12-04 の引継ぎから移した Phase 8 の途中経過（報告書を書いた後で）
+
+6. **ADR-010（Phase 8 イテレーター）を採用した**（12-04、田中さん「Phase8を進めてください」、3 つの論点を案のとおりに）：[ADR-010](adr/ADR-010-iterators.md)。
+   本物（Go 1.27・Delve）で、本体のフレーム `main.main-range1`・`break`/`return`/`defer` の動き・3 つの panic の文面・`iter.Pull` が別のゴルーチン（`[coroutine]`）で動くことを確かめた。
+   決めたこと：本体のフレームの名前は本物の `main-range1`、`iter.Pull` は Phase 8 で全部作る、標準は入門で使うもの（`iter`・`slices`・`maps`）。印は ADR-010 に上げた。台帳 XR-027 に追記（agentic-coding-notes。未コミット）。
+   進捗ファイルに P8-001〜008（`range` で回す関数・`iter.Seq`・標準・Delve・サンプル 47）。**コミット・push・ループの起動はまだ**
+7. **競合・デッドロック・リークのサンプルを足した**（12-04、田中さんの依頼）：`44_data_race_counter`（`-race` と同じ組）・`45_deadlock`・`46_goroutine_leak`（37 本に。マニュアルの数と表・Phase 7 の報告書に追記）。
+   `tests/race.test.js` の対象にサンプルも加えた。npm test 724 件・わざと壊す確認（mutation）84 通り・3 本 × 全タブのブラウザのエラー 0 件。**コミット・push はまだ**
+   - 残した課題：`sum += <-results`（受け取りで待つ式の中の代入）の 1 行で、Delve の列と順が食い違った（本物は `k=1` の後に `sum=1`）。サンプルは 2 行に分けて避けた。エンジンと Delve の観察のどちらの問題かは未調査（ループの項目にする候補）
+9. **iter.Pull の土台を作った**（同じ指示）：ADR-010 の 2 の追記のとおり。
+   - エンジン：trampoline.js（`Handoff`・`Scheduler.coro`）、write-tracking.js（`switchFlow` の `next`/`yield` でスタックをつなげる・`joinedTo`/`base`）、interpreter.js（関数の値の `native`・`iterPull`）、
+     packages.js・check.js（`iter.Pull`/`Pull2` と、型 `Seq`/`Seq2` から V を読む）。例 `tests/cases/135〜138`・`tests/compile-errors/254・255`。npm test 731 件が通った（compile-errors を足す前）
+   - 画面（`../JSVisualizer-multilang`）：state-view のつなぎ目の線・呼んだ側のカードを描かない、i18n の `flow-join`、style.css。3 例 × 全タブ × 2 時点でブラウザのエラー 0 件
+   - 進捗ファイルに P8-009（Pull の残り）・P8-010（サンプル 48・マニュアル）。済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット。まだのもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中から呼んだ関数での `next()`

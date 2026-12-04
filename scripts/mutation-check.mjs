@@ -83,6 +83,8 @@ const MUTATIONS = [
     from: "  if (node.rangeKind === 'map') return true;", to: "  if (false) return true;", test: 'tests/line-state.test.js' },
   { name: "ループ：時間の上限で止まらない", file: 'scripts/loop.mjs',
     from: "    if (remaining <= 0) { stopReason = '時間の上限'; break; }", to: "    if (false) { stopReason = '時間の上限'; break; }", test: 'tests/loop.test.js' },
+  { name: "ループの hook：確認を run_in_background で流すのを止めない（LOOP-001）", file: '.claude/hooks/loop-guard.py',
+    from: 'if inp.get("run_in_background") and CHECKS.search(command):', to: 'if False:', test: 'tests/loop.test.js' },
   { name: "ループの hook：git push を止めない", file: '.claude/hooks/loop-guard.py',
     from: "            if sub in (\"push\", \"remote\", \"config\"):", to: "            if sub in (\"remote\", \"config\"):", test: 'tests/loop.test.js' },
   { name: "ループの hook：リポジトリの外への書き込みを止めない", file: '.claude/hooks/loop-guard.py',

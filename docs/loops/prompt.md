@@ -12,11 +12,12 @@
 3. 評価器（`src/engine/`）・言語プロファイル（`src/lang/go.js`）を直す。エラーは、日本語は初学者向けの説明、英語は本物と同じ文面（`tests/messages-en.test.js`）
 4. 確認を流し、すべて通す：`npm test`・`npm run coverage:check`・エンジンか言語プロファイルを変えたら `npm run test:dom`・テストを変えたら `npm run mutation:check`。
    `test:dom` の違いが、今回の項目で意図したもの以外にあれば、直す。直せなければ人に返す。
-   `npm test` が通ったら、要る確認（`coverage:check`・`test:dom`・`mutation:check`）は **1 つの Bash の呼び出しで同時に、`run_in_background` で流し、終わりの知らせを待つ**（知らせで続きが始まる。
-   順に流すと約 8.5 分、同時なら約 6 分。HAR-009 の追記）。形：`npm run coverage:check > <一時ディレクトリ>/cov.log 2>&1 & npm run test:dom > <一時ディレクトリ>/dom.log 2>&1 & npm run mutation:check > <一時ディレクトリ>/mut.log 2>&1 & wait`
+   `npm test` が通ったら、要る確認は **前景で（`run_in_background` なし、`timeout` 600000）流し、終わりまで待つ**。`coverage:check` と `test:dom` は 1 つの Bash の呼び出しで同時に、
+   `mutation:check` は別の呼び出しで（3 つ同時だと約 9 分で、前景の上限 10 分に近い。`run_in_background` で流すと、知らせを待つ間に知らせが来たと思い込む失敗が 2 回あったので、ループの hook が止める。LOOP-001）。
+   形：`npm run coverage:check > <一時ディレクトリ>/cov.log 2>&1 & npm run test:dom > <一時ディレクトリ>/dom.log 2>&1 & wait` と、`npm run mutation:check > <一時ディレクトリ>/mut.log 2>&1`
    （要らない確認は外す。`<一時ディレクトリ>` はセッションの一時ディレクトリ `/tmp/claude-…`）。終わったら 3 つのログの終わりを読み、どれかが落ちていれば直して、落ちたものだけを流し直す。
    待つための見張り（Monitor・`while`／`until` のループ）は置かない（`pgrep -f` の見張りは自分に当たって抜けず、回が 9〜18 分むだに待った。HAR-009）。
-   待つあいだに、進捗ファイル・引継ぎを書いてよい。確認の結果を見るまではコミットしない
+   進捗ファイル・引継ぎは、確認を流す前に書いておく。確認の結果を見るまではコミットしない
 5. 済んだら：docs/progress.md の**今回の項目のチェックボックスだけ**を `[x]` にする（ほかの行・試した回数は変えない）。引継ぎの「0. 最新」を今の状態にする。
    引継ぎ・進捗を書いたら、コミットの前に `node --test tests/docs.test.js` を流して通す（引継ぎは 80 行まで・文書が指すファイルが実在する。コミットの hook も流し、落ちると止める。0025・0027 で 1 回ずつ止められた）。
    自分が変えたファイルを名指しで `git add` し、コミットする（メッセージの終わりに `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`）。

@@ -479,6 +479,10 @@
         <li><strong>コールスタック</strong>：<code>next()</code> を呼んでイテレーターが動いている間は、イテレーターのフレームが、<code>next()</code> を呼んだ側のフレームの<strong>上につながって</strong>描かれます。つなぎ目には「<code>▲ next() — 上はジェネレーター、下は next() を呼んだ流れ</code>」の線が引かれます。<code>yield</code> で止まると、イテレーターの流れはカード（名前は <code>iter.Pull: …</code>。止まっている行）に戻ります</li>
         <li><strong><code>stop()</code></strong>：止まっている <code>yield</code> が <code>false</code> を返し、イテレーターが後始末をして終わります。<code>stop()</code> の後の <code>next()</code> は、ゼロ値と <code>false</code> を返します。取り出すのをやめたら必ず <code>stop()</code> を呼びます（<code>defer stop()</code> にしておくと忘れません）</li>
       </ul>
+      <div class="view-grid">
+        <figure><img src="manual/ja/view-callstack-range.png" alt="コールスタックビュー。下から main、Count.func1、main-range1 のフレームが積まれ、main-range1 に n = 1" loading="lazy" /><figcaption>コールスタック（サンプル「Iterators」。本体の <code>main-range1</code> が、イテレーター <code>Count.func1</code> の上に積まれている）</figcaption></figure>
+        <figure><img src="manual/ja/view-callstack-pull.png" alt="コールスタックビュー。上に iter.Pull の流れの見出しと Count.func1 のフレーム、点線のつなぎ目の下に main のフレーム、さらに下に終わったジェネレーターのカード" loading="lazy" /><figcaption>コールスタック（サンプル「iter.Pull」。<code>Count.func1</code> が、<code>next()</code> を呼んだ main の上につながって動いている）</figcaption></figure>
+      </div>
 
       <h3>振る舞いを見るビュー</h3>
       <table>

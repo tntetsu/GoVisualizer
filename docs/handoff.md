@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-04。Phase 2〜7 は済み、Phase 5 まで公開。Phase 8（イテレーター）は P8-001〜010 がループで済み、報告書はまだ。その後に共通化（XR-030））
+## 0. 最新（2026-12-04。Phase 2〜7 は済み、Phase 5 まで公開。Phase 8（イテレーター）も済み。その後に共通化（XR-030））
 
 ### 今の状態
 
@@ -46,18 +46,7 @@
 ### 次にやること
 
 1. **Phase 4〜7 は済み**（Phase 5 まで公開）：経緯は [handoff-history.md](handoff-history.md) の 12-04 の節（Phase 8 のセッションで移した）
-6. **ADR-010（Phase 8 イテレーター）を採用した**（12-04、田中さん「Phase8を進めてください」、3 つの論点を案のとおりに）：[ADR-010](adr/ADR-010-iterators.md)。
-   本物（Go 1.27・Delve）で、本体のフレーム `main.main-range1`・`break`/`return`/`defer` の動き・3 つの panic の文面・`iter.Pull` が別のゴルーチン（`[coroutine]`）で動くことを確かめた。
-   決めたこと：本体のフレームの名前は本物の `main-range1`、`iter.Pull` は Phase 8 で全部作る、標準は入門で使うもの（`iter`・`slices`・`maps`）。印は ADR-010 に上げた。台帳 XR-027 に追記（agentic-coding-notes。未コミット）。
-   進捗ファイルに P8-001〜008（`range` で回す関数・`iter.Seq`・標準・Delve・サンプル 47）。**コミット・push・ループの起動はまだ**
-7. **競合・デッドロック・リークのサンプルを足した**（12-04、田中さんの依頼）：`44_data_race_counter`（`-race` と同じ組）・`45_deadlock`・`46_goroutine_leak`（37 本に。マニュアルの数と表・Phase 7 の報告書に追記）。
-   `tests/race.test.js` の対象にサンプルも加えた。npm test 724 件・わざと壊す確認（mutation）84 通り・3 本 × 全タブのブラウザのエラー 0 件。**コミット・push はまだ**
-   - 残した課題：`sum += <-results`（受け取りで待つ式の中の代入）の 1 行で、Delve の列と順が食い違った（本物は `k=1` の後に `sum=1`）。サンプルは 2 行に分けて避けた。エンジンと Delve の観察のどちらの問題かは未調査（ループの項目にする候補）
-9. **iter.Pull の土台を作った**（同じ指示）：ADR-010 の 2 の追記のとおり。
-   - エンジン：trampoline.js（`Handoff`・`Scheduler.coro`）、write-tracking.js（`switchFlow` の `next`/`yield` でスタックをつなげる・`joinedTo`/`base`）、interpreter.js（関数の値の `native`・`iterPull`）、
-     packages.js・check.js（`iter.Pull`/`Pull2` と、型 `Seq`/`Seq2` から V を読む）。例 `tests/cases/135〜138`・`tests/compile-errors/254・255`。npm test 731 件が通った（compile-errors を足す前）
-   - 画面（`../JSVisualizer-multilang`）：state-view のつなぎ目の線・呼んだ側のカードを描かない、i18n の `flow-join`、style.css。3 例 × 全タブ × 2 時点でブラウザのエラー 0 件
-   - 進捗ファイルに P8-009（Pull の残り）・P8-010（サンプル 48・マニュアル）。済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット。まだのもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中から呼んだ関数での `next()`
+2. **Phase 8 の設計・サンプル 44〜46・iter.Pull の土台**（12-04）：中身は [phase8-report.md](phase8-report.md)、経緯は [handoff-history.md](handoff-history.md) の 12-04 の節
 10. **ループの 10 回目の起動は済んだ**（12-04、田中さん「push して、ループを起動してください」。0071〜0080、P8-001〜010 がすべて 1 回目で済み、約 2 時間 22 分・13.93 ドル、inbox なし、回数の上限で止まった）。
    push 済み：画面 ab16195・タグ multilang-2026.12.04.5、GoVisualizer f6f067b（CI run 47269135625 は成功）、agentic-coding-notes 27c1634。
    **push はまだ**：GoVisualizer の 21 コミット（18d240e と、ループの 07c24f4 まで）。コミットしていない変更は引継ぎだけ。各回の中身は各回のコミットと docs/loops/runs/ の 0071〜0080
@@ -66,7 +55,14 @@
    - ループが残したこと（人が判断）：(1) マニュアルの節の画像（撮影の場面を人が足す） (2) 0078 で待つ間に自分の書いた知らせの形の文を本物と取り違えた（0027 と同じ。prompt.md か仕組みで直し、記録する）
      (3) coverage の古い登録 1 件（check.js の `break;`）を外す (4) ゴルーチンの番号が本物と違う（コルーチンは本物 7・エンジン 2。今までと同じ扱い）
    - 前から残っているもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中からの `next()`、`sum += <-ch` の 1 行の Delve との順の食い違い
-11. **田中さんの確認待ち**：21 コミットの push。その後の案：人とのセッションで (1)〜(3) を片付け、Phase 8 の報告書（phase8-report.md）を書いて Phase 8 を済みに（開発計画書・CLAUDE.md）。その後に共通化（XR-030）→ RsVisualizer
+11. **push して、片付けと報告書**（12-04、田中さん「push して、案のとおりで進めてください」。95ea59b まで push 済み）：
+   (1) マニュアルの画像（撮影の場面 `rangeFunc`・`pull`、画像 2 枚 × 2 言語。撮り直しで描き方がぶれただけの 5 枚は元に戻した）
+   (2) [LOOP-001](loops/LOOP-001-imagined-task-notification.md)（ループの間は確認を run_in_background で流すのを loop-guard.py が止める・prompt.md の 4・README の 7 節・わざと壊す確認（mutation）に 1 通り）
+   (3) coverage の古い登録（check.js の `break;`）を外した。Phase 8 の報告書 [phase8-report.md](phase8-report.md)、開発計画書・CLAUDE.md を済みに。**Phase 8 は済み**
+   - 新しく見つけた残り：関数リテラルが取り込んだ変数に、コールスタックで型の名前が付かない（Phase 8 より前から）
+12. **確認とコミットは済み、push は田中さんの確認待ち**：npm test 789 件、coverage・test:dom（39 本は変わらず）・わざと壊す確認（mutation）85 通り。
+   3 つ同時は 549 秒で前景の上限 10 分に近かったので、LOOP-001 でループには 2 回に分けさせた（coverage と test:dom の同時 153 秒、mutation:check 421 秒）。
+   push の後は共通化（XR-030）→ RsVisualizer
 
 ### 利用者とのやり取りで決まっていること
 
