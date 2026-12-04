@@ -643,17 +643,21 @@ function dequeue(q) {
  * 送信 ch <- v。待っている受け手がいれば値を直接渡し、受け手を次に動く席へ（自分は続ける）。
  * バッファに空きがあれば入れる。どちらもなければ、受け手が来るまで待つ。nil のチャネルにはずっと待つ
  */
+/** 送信の印：どの流れが、どの時点（トレースの位置）で送ったか（受信の次のイベントの comm。台帳 XR-027） */
+const sendStamp = (rt) => ({ flow: rt.sched.cur.id, step: rt.recorder.trace.length - 1 });
+
 function* chanSend(ch, v, rt, loc) {
   if (ch === null) { yield park(rt, 'chan send (nil chan)'); return; }
   const g = rt.sched.cur;
+  const from = sendStamp(rt);
   // 本物の -race は、送信をチャネルの読み込み、close を書き込みとして数える（runtime/chan.go の racereadpc・racewritepc）
   rt.race?.access(g, ch, 'chan', false, loc, 'chan');
   if (ch.closed) throw closedPanic('send', loc);
   rt.race?.release(g, ch);
-  if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: v, ok: true }); rt.race?.acquire(g, ch, 'r'); return; }
-  if (ch.buf.length < ch.cap) { ch.buf.push(v); return; }
+  if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: v, ok: true, from }); rt.race?.acquire(g, ch, 'r'); return; }
+  if (ch.buf.length < ch.cap) { ch.buf.push(v); ch.bufFrom.push(from); return; }
   // 待っている間に閉じられたら、送り手の側でパニック
-  const r = yield park(rt, 'chan send', ch.sendq, { value: v });
+  const r = yield park(rt, 'chan send', ch.sendq, { value: v, from });
   rt.race?.acquire(g, ch, r?.closed ? 's' : 'r');
   if (r?.closed) throw closedPanic('send', loc);
 }
@@ -699,18 +703,19 @@ function* chanRecv(ch, rt) {
   rt.race?.release(g, ch, 'r');
   const r = yield chanRecvRaw(ch, rt);
   rt.race?.acquire(g, ch);
+  if (r?.from) rt.recorder.noteComm?.(r.from);
   return r;
 }
 
 function* chanRecvRaw(ch, rt) {
   if (ch.sendq.length) {
     const s = dequeue(ch.sendq);
-    let value = s.value;
-    if (ch.cap > 0) { value = ch.buf.shift(); ch.buf.push(s.value); }
+    let value = s.value, from = s.from;
+    if (ch.cap > 0) { value = ch.buf.shift(); from = ch.bufFrom.shift(); ch.buf.push(s.value); ch.bufFrom.push(s.from); }
     rt.sched.ready(s.g, { idx: s.idx });
-    return { value, ok: true };
+    return { value, ok: true, from };
   }
-  if (ch.buf.length) return { value: ch.buf.shift(), ok: true };
+  if (ch.buf.length) return { value: ch.buf.shift(), ok: true, from: ch.bufFrom.shift() };
   if (ch.closed) return { value: zeroValue(chanElem(ch)), ok: false };
   return yield park(rt, 'chan receive', ch.recvq, {});
 }
@@ -735,7 +740,7 @@ function* timeCall(p, rt) {
     const t = makeStruct(TIME_TIME);
     t.fields.ext = rt.sched.now;
     if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: t, ok: true }); }
-    else ch.buf.push(t);
+    else { ch.buf.push(t); ch.bufFrom.push(null); }
   });
   return ch;
 }
@@ -786,7 +791,7 @@ function* selectStmt(node, env, rt, d, cd) {
     cases.forEach((c, i) => {
       if (c.ch === null) return;
       const q = c.send ? c.ch.sendq : c.ch.recvq;
-      const e = { g, sel, idx: i, q, ...(c.send ? { value: c.v } : {}) };
+      const e = { g, sel, idx: i, q, ...(c.send ? { value: c.v, from: sendStamp(rt) } : {}) };
       q.push(e);
       sel.entries.push(e);
     });
@@ -797,7 +802,10 @@ function* selectStmt(node, env, rt, d, cd) {
     idx = r.idx;
     rt.race?.acquire(g, cases[idx].ch, cases[idx].send ? 'r' : 's');
     if (cases[idx].send) { if (r.closed) throw closedPanic('send', node.cases[idx].send.loc); }
-    else recv = { value: r.value, ok: r.ok };
+    else {
+      recv = { value: r.value, ok: r.ok };
+      if (r.from) rt.recorder.noteComm?.(r.from);
+    }
   }
   const c = node.cases[idx];
   const cenv = new GoScope(env, 'block');
@@ -1506,6 +1514,9 @@ function iterPull(p, rt) {
     yield* resume(cd);
     return undefined;
   });
+  // next・stop がどのコルーチン（流れ）のものか（メモリのビューが、止まっているコルーチンの箱へ矢印を引く。XR-027）。
+  // 関数の値はトレースの写しでも同じ物なので、getter で後から作られた流れの番号を返す。列挙しない（トレースの比べ・JSON に出さない）
+  for (const f of [next, stop]) Object.defineProperty(f, 'coroId', { get: () => st.g?.id ?? null, enumerable: false });
   return tuple([next, stop]);
 }
 

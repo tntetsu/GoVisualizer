@@ -466,6 +466,8 @@
         <li><strong>この流れだけ進む</strong>：見出しの横の切り替えを入れると、どのステップのボタンでも、そのゴルーチンのイベントだけに止まります（ほかのゴルーチンの所は飛ばします）</li>
         <li><strong>メモリ</strong>：チャネルは変数から矢印で指す箱になり、中にバッファのマス（空いたマスは空欄）、閉じたか（<code>closed</code>）、待っている受け手・送り手（<code>recv</code>・<code>send</code>）が書かれます</li>
         <li><strong>ヒートマップ・実行トレース・ライフタイム</strong>：ゴルーチンごとに線・レーンを分けます。動いていないゴルーチンの線・帯は薄くなります。実行トレースでは、ゴルーチンが切り替わる所に見出しの行が入ります</li>
+        <li><strong>ライフタイムのチャネルの矢印</strong>：あるゴルーチンが送った値を別のゴルーチンが受け取ると、送った時点から受け取った時点へ矢印を引きます（まだ受け取っていない矢印は薄く描きます）。同じゴルーチンの中で送って受け取るもの（<code>main</code> だけで使うバッファのあるチャネル）は描きません</li>
+        <li><strong>呼び出しツリー</strong>：<code>go f()</code> で動かした関数は、<code>go</code> 文を実行した呼び出しから<strong>点線の枝</strong>でつながります。<code>main</code> が終わった時に止まったままのゴルーチンの呼び出しは、最後まで実行中（▶）のままです</li>
         <li><strong>データ競合の候補</strong>：2 つのゴルーチンが同期（チャネル・<code>Mutex</code>・<code>WaitGroup</code>）なしで同じ変数を読み書きすると、その変数に ⚠ が付き、見つかった時点のコールスタックに、ぶつかった行が出ます。結果が正しく見えても危ない書き方です（本物の <code>go run -race</code> と同じ考え方）</li>
       </ul>
 
@@ -478,6 +480,8 @@
       <p><code>iter.Pull</code>（サンプル「iter.Pull (next &amp; stop)」）は、<code>for range</code> の代わりに、<code>next()</code> を呼ぶたびに値を 1 つずつ取り出します。イテレーターは、ゴルーチンとは別の「ジェネレーター」の流れとして動き、<code>yield</code> の所で止まって待ちます。</p>
       <ul>
         <li><strong>コールスタック</strong>：<code>next()</code> を呼んでイテレーターが動いている間は、イテレーターのフレームが、<code>next()</code> を呼んだ側のフレームの<strong>上につながって</strong>描かれます。つなぎ目には「<code>▲ next() — 上はジェネレーター、下は next() を呼んだ流れ</code>」の線が引かれます。<code>yield</code> で止まると、イテレーターの流れはカード（名前は <code>iter.Pull: …</code>。止まっている行）に戻ります</li>
+        <li><strong>メモリ</strong>：イテレーターが <code>yield</code> で止まっている間は、HEAP に「コルーチン」の箱が描かれ、見出しに関数と止まっている行、中にイテレーターの変数（止まった時の値）が書かれます。<code>next</code>・<code>stop</code> の変数から矢印でこの箱を指します。動いている間は、コールスタックの上につながっているので箱は描きません</li>
+        <li><strong>呼び出しツリー</strong>：イテレーターの関数は、<code>iter.Pull</code> を呼んだ呼び出しから点線の枝でつながり、何度 <code>next()</code> で再開しても 1 つの呼び出しとして描かれます</li>
         <li><strong><code>stop()</code></strong>：止まっている <code>yield</code> が <code>false</code> を返し、イテレーターが後始末をして終わります。<code>stop()</code> の後の <code>next()</code> は、ゼロ値と <code>false</code> を返します。取り出すのをやめたら必ず <code>stop()</code> を呼びます（<code>defer stop()</code> にしておくと忘れません）</li>
       </ul>
       <div class="view-grid">

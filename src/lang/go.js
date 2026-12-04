@@ -163,6 +163,8 @@ export const goValueModel = {
     return { target: v.array, offset: v.offset, len: v.len, cap: v.cap };
   },
   heapOrder: (v) => v?.__g?.id ?? null,
+  /** iter.Pull の next・stop の関数の値なら、そのコルーチン（流れ）の番号。メモリのビューが、止まっているコルーチンの箱へ矢印を引く（XR-027） */
+  flowOf: (v) => (v?.__type__ === 'JSFunction' ? v.coroId ?? null : null),
   /** チャネルは、変数から矢印で指すヒープの箱（make で作ったチャネルは、本物でもヒープの hchan を指す） */
   onHeap: (v) => isGoChan(unbox(v)),
   /** チャネルの箱のマス：バッファ（空いたマスは空欄）、閉じたか、待っている受け手・送り手のゴルーチン（ADR-009 の 4） */

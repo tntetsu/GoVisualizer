@@ -465,6 +465,8 @@
         <li><strong>Follow this flow</strong>: turn on the switch next to the heading, and every step button stops only at events of that goroutine (events of other goroutines are skipped)</li>
         <li><strong>Memory</strong>: a channel is a box that a variable points to, with its buffer cells (empty cells are blank), whether it is <code>closed</code>, and the goroutines waiting to receive or send (<code>recv</code>, <code>send</code>)</li>
         <li><strong>Heatmap, Exec Trace and Lifetime</strong>: lines and lanes are drawn per goroutine, and those of goroutines that are not running are faint. Exec Trace has a heading row where the running goroutine changes</li>
+        <li><strong>Channel arrows in lifetime</strong>: when one goroutine receives a value sent by another, an arrow goes from the time of the send to the time of the receive (arrows not received yet are drawn light). Sends and receives within the same goroutine (a buffered channel used only in <code>main</code>) are not drawn</li>
+        <li><strong>Call tree</strong>: a function started with <code>go f()</code> hangs from the call that ran the <code>go</code> statement by a <strong>dotted branch</strong>. Calls of goroutines still blocked when <code>main</code> ends stay running (▶)</li>
         <li><strong>Data race candidates</strong>: when two goroutines read and write the same variable without synchronization (a channel, <code>Mutex</code> or <code>WaitGroup</code>), the variable is marked ⚠ and the Call Stack at that point shows the lines that conflict. It is unsafe even if the result looks right (the same idea as <code>go run -race</code>)</li>
       </ul>
 
@@ -477,6 +479,8 @@
       <p><code>iter.Pull</code> (sample "iter.Pull (next &amp; stop)") takes values one at a time each time you call <code>next()</code>, instead of <code>for range</code>. The iterator runs as a "generator" flow, separate from goroutines, and stops and waits at <code>yield</code>.</p>
       <ul>
         <li><strong>Call Stack</strong>: while the iterator runs after a call to <code>next()</code>, its frames are drawn <strong>on top of</strong> the frames of the flow that called <code>next()</code>. A line "<code>▲ next() — generator above, the flow that called next() below</code>" marks the joint. When it stops at <code>yield</code>, the iterator's flow goes back to a card (named <code>iter.Pull: …</code>, with the line where it stopped)</li>
+        <li><strong>Memory</strong>: while the iterator is paused at <code>yield</code>, HEAP shows a “coroutine” box with the function and the paused line in its title and the iterator’s variables (their values when it paused) inside. The <code>next</code> and <code>stop</code> variables point to this box. While it runs, it is joined on top of the call stack, so no box is drawn</li>
+        <li><strong>Call tree</strong>: the iterator function hangs from the call that called <code>iter.Pull</code> by a dotted branch, and stays one call however many times <code>next()</code> resumes it</li>
         <li><strong><code>stop()</code></strong>: the waiting <code>yield</code> returns <code>false</code>, and the iterator cleans up and finishes. <code>next()</code> after <code>stop()</code> returns the zero value and <code>false</code>. Always call <code>stop()</code> when you stop taking values (<code>defer stop()</code> makes it hard to forget)</li>
       </ul>
       <div class="view-grid">

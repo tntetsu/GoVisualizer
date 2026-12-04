@@ -246,6 +246,8 @@ export function makeChan(t, cap = 0) {
   // 待っているゴルーチンの列（受け手・送り手）。記録の写しには入れない（列挙しない）
   Object.defineProperty(c, 'recvq', { value: [], enumerable: false });
   Object.defineProperty(c, 'sendq', { value: [], enumerable: false });
+  // バッファの各値を、どの流れがどの時点で送ったか（buf と同じ並び。送信から受信への矢印。台帳 XR-027）
+  Object.defineProperty(c, 'bufFrom', { value: [], enumerable: false });
   return c;
 }
 

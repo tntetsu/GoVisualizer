@@ -47,9 +47,16 @@ export class GoRecorder extends TrackingRecorder {
         : { callStack: this.callStack, frameEnvStack: this.frameEnvStack, callSiteEnvs: this.callSiteEnvs, curEnv: this.curEnv };
       e.frozen = e.saved.callStack.map(f => ({ ...f }));
       e.loc = this.trace[this.trace.length - 1]?.loc ?? e.loc;
-      if (how === 'yield') { e.base = null; e.joinedTo = null; }
+      if (how === 'yield') {
+        e.base = null; e.joinedTo = null;
+        // yield で止まったコルーチンの変数の写し（フレームごと）。メモリのビューが箱に描く（ADR-010 の 2・台帳 XR-027）。
+        // 止まっている間、自分の変数は変わらないので、止まった時に 1 回だけ写す（写しの対応表は別。中の配列などは、STACK の物と同じ箱にならない）
+        const sv = e.saved, seen = new Map();
+        e.vars = Object.freeze(sv.frameEnvStack.map((fe, i) => Object.freeze(fe.snapshotFrom(sv.callSiteEnvs[i + 1] ?? sv.curEnv, seen, this.clone))));
+      }
     }
     const n = this.#flows.get(next.id);
+    n.vars = null;
     if (how === 'next') {
       const own = n.saved ?? { callStack: [], frameEnvStack: [], callSiteEnvs: [], curEnv: null };
       const site = this.curEnv;
@@ -70,23 +77,34 @@ export class GoRecorder extends TrackingRecorder {
     this.invalidate();
   }
 
+  /**
+   * チャネルの受信：受け取った値を送った流れと時点（{ flow, step }）。次のイベント（受け手の流れ）の comm に入れる
+   * （ライフタイムのビューが、送信から受信へ矢印を引く。台帳 XR-027）
+   */
+  #comm = null;
+  noteComm(from) { this.#comm = { flow: from.flow, step: from.step }; }
+
   /** データ競合の候補（ADR-009 の 3。race.js）。次のイベントの races に入れる */
   #races = null;
   noteRace(r) { (this.#races ??= []).push(Object.freeze(r)); }
 
   eventExtras() {
-    if (!this.#flows || this.#flows.size < 2) return {};
+    if (!this.#flows || this.#flows.size < 2) { this.#comm = null; return {}; }
     const races = this.#races;
     this.#races = null;
+    const comm = this.#comm;
+    this.#comm = null;
     if (!this.#flowList) {
-      this.#flowList = Object.freeze([...this.#flows.values()].map(({ g, frozen, loc, base, joinedTo }) => Object.freeze({
+      this.#flowList = Object.freeze([...this.#flows.values()].map(({ g, frozen, loc, base, joinedTo, vars }) => Object.freeze({
         id: g.id, name: g.name, kind: g.kind, state: g.state, wait: g.wait ?? null, createdAt: g.createdAt ?? null,
         // 動いている流れのコールスタックは、イベントの callStack
         loc: g === this.#curFlow ? null : loc, callStack: g === this.#curFlow ? null : frozen,
         // next() でつながっているジェネレーター：イベントの callStack の base から上が自分のフレーム、下は joinedTo の流れ（ADR-010 の 2）
         ...(joinedTo ? { joinedTo, base } : {}),
+        // yield で止まっているコルーチンの変数（フレームごと。終わったら持たない）
+        ...(vars && g !== this.#curFlow && g.state !== 'done' ? { vars } : {}),
       })));
     }
-    return races ? { flow: this.#curFlow.id, flows: this.#flowList, races } : { flow: this.#curFlow.id, flows: this.#flowList };
+    return { flow: this.#curFlow.id, flows: this.#flowList, ...(races ? { races } : {}), ...(comm ? { comm } : {}) };
   }
 }

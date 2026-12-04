@@ -529,3 +529,29 @@ test('iter.Pull：yield を next の前にもう一度呼んだ panic の位置�
   assert.equal(e.cause.go.split('\n')[0], 'panic: iter.Pull: yield called again before next');
   assert.equal(e.cause.loc.line, 21);
 });
+
+test('iter.Pull（ADR-010 の 2・XR-027）：yield で止まっているコルーチンは、flows の vars に止まった時の変数を持つ。動いている間・終わった後は持たない。next・stop は coroId で流れを指す', () => {
+  const src = 'package main\n\nimport (\n\t"fmt"\n\t"iter"\n)\n\nfunc gen(yield func(int) bool) {\n\tfor n := 1; n <= 2; n++ {\n\t\tsq := n * n\n\t\tif !yield(sq) {\n\t\t\treturn\n\t\t}\n\t}\n}\n\nfunc main() {\n\tnext, stop := iter.Pull(gen)\n\tv, _ := next()\n\tw, _ := next()\n\tstop()\n\tfmt.Println(v, w)\n}\n';
+  const { trace } = runGo(src);
+  const coroOf = (ev) => ev.flows?.find(f => f.kind === 'generator');
+  const paused = trace.filter(ev => ev.flow === 1 && coroOf(ev)?.vars).map(ev => { const { n, sq, yield: y } = coroOf(ev).vars[0]; return `${n} ${sq} ${y?.name}`; });
+  assert.deepEqual([...new Set(paused)], ['1 1 iter.Pull[...].func1.1', '2 4 iter.Pull[...].func1.1']);
+  assert.ok(trace.filter(ev => coroOf(ev) && ev.flow === coroOf(ev).id).every(ev => !coroOf(ev).vars), '動いている間に vars がある');
+  assert.ok(!coroOf(trace.at(-1)).vars, '終わった後に vars がある');
+  const next = trace.at(-2).frameEnvs[0].next;
+  assert.equal(next.name, 'iter.Pull[...].func2');
+  assert.equal(next.coroId, coroOf(trace.at(-1)).id);
+  assert.ok(!Object.keys(next).includes('coroId'));   // 列挙しない（トレースの比べに出ない）
+});
+
+test('チャネル（XR-027）：受信の次のイベントの comm に、受け取った値を送った流れと時点。直接の手渡し・バッファ・待っていた送り手・select・time.After（送り手なし）', () => {
+  const src = 'package main\n\nimport (\n\t"fmt"\n\t"time"\n)\n\nfunc main() {\n\tch := make(chan int)\n\tbuf := make(chan int, 2)\n\tgo func() {\n\t\tch <- 1\n\t\tbuf <- 2\n\t\tbuf <- 3\n\t\tbuf <- 4\n\t}()\n\ta := <-ch\n\ttime.Sleep(1)\n\tb := <-buf\n\tvar c int\n\tselect {\n\tcase c = <-buf:\n\t}\n\td := <-buf\n\t<-time.After(1)\n\tfmt.Println(a, b, c, d)\n}\n';
+  const { trace, stdout } = runGo(src);
+  assert.equal(Buffer.from(stdout).toString(), '1 2 3 4\n');
+  const comms = trace.map((ev, i) => [ev, i]).filter(([ev]) => ev.comm).map(([ev, i]) => ({
+    recvLine: ev.loc.line, recvFlow: ev.flow, sendFlow: ev.comm.flow, sendLine: trace[ev.comm.step].loc.line, before: ev.comm.step < i,
+  }));
+  // time.After の受信には送り手がいないので comm を付けない
+  assert.deepEqual(comms.map(c => [c.sendLine, c.recvLine]), [[12, 17], [13, 19], [14, 22], [15, 24]]);
+  assert.ok(comms.every(c => c.sendFlow === 2 && c.recvFlow === 1 && c.before), JSON.stringify(comms));
+});

@@ -123,3 +123,53 @@ test('流れ（画面）：ライフタイムは流れごとのレーン。動�
   assert.ok(await page.locator('rect.lf-bar:not(.lf-bar--inactive)').count() >= 2);
   assert.deepEqual(page.errors, []);
 });
+
+test('流れ（画面）：呼び出しツリーに、go f() とジェネレーターの呼び出しを点線の枝で描く。終わらなかったゴルーチンは実行中のまま（ADR-008 の 4・XR-027）', async () => {
+  const g = await site.open({ sample: '41_goroutines', end: true, tab: 'calltree' });
+  const names = await g.locator('.ct-node .ct-name').allTextContents();
+  assert.deepEqual(names.filter(n => n === 'worker').length, 3, names.join(' | '));
+  assert.equal(await g.locator('line.ct-edge--spawn').count(), 3);
+  assert.deepEqual(g.errors, []);
+  const leak = await site.open({ sample: '46_goroutine_leak', end: true, tab: 'calltree' });
+  assert.equal(await leak.locator('.ct-node--active', { hasText: 'worker' }).count(), 2);   // main が終わっても止まったまま
+  assert.deepEqual(leak.errors, []);
+  const pull = await site.open({ sample: '48_iter_pull', end: true, tab: 'calltree' });
+  // Count.func1 は 4 回再開しても 1 つの呼び出し
+  assert.equal((await pull.locator('.ct-node .ct-name').allTextContents()).filter(n => n === 'Count.func1').length, 1);
+  assert.deepEqual(pull.errors, []);
+});
+
+test('流れ（画面）：メモリのビューで、yield で止まっているコルーチンは HEAP の箱（関数・止まっている行・変数）。next・stop から矢印（ADR-010 の 2・XR-027）', async () => {
+  const src = readFileSync(new URL('../samples/go/48_iter_pull.go', import.meta.url), 'utf8');
+  const { runGo } = await import('../src/engine/go-debugger.js');
+  const trace = runGo(src).trace;
+  // 2 回目の next() から戻った後（Count.func1 は n == 11 で止まっている）
+  const at = trace.findIndex(e => e.flow === 1 && e.flows?.some(f => f.vars?.[0]?.n === 11));
+  const page = await site.open({ code: src, expr: at, tab: 'memory', lang: 'ja' });
+  const box = page.locator('.mv-heap-obj--coro');
+  assert.equal(await box.count(), 1);
+  assert.match(await box.locator('.mv-heap-title').textContent(), /^コルーチン Count\.func1（19 行目の yield で止まっている）$/);
+  assert.equal((await box.locator('[data-cell-key="n"] .mv-cell-val').textContent()).trim(), '11');
+  const id = await box.getAttribute('data-heap-id');
+  for (const v of ['next', 'stop']) assert.equal(await page.locator(`.mv-var-row[data-var$="|${v}"]`).getAttribute('data-ref-heap'), id);
+  assert.ok(await page.locator('svg.mv-arrows path.mv-arrow').count() >= 2);
+  assert.deepEqual(page.errors, []);
+  // 動いている間（Count.func1 がスタックの上につながっている）は箱を描かない
+  const run = trace.findIndex(e => e.flow === 4);
+  const p2 = await site.open({ code: src, expr: run, tab: 'memory' });
+  assert.equal(await p2.locator('.mv-heap-obj--coro').count(), 0);
+  assert.deepEqual(p2.errors, []);
+});
+
+test('流れ（画面）：ライフタイムに、チャネルの送信から受信への矢印（流れが違うときだけ）。まだ受け取っていないものは薄い（ADR-008 の 4・XR-027）', async () => {
+  const page = await site.open({ sample: '42_channels', human: 10, tab: 'lifetime' });
+  const arrows = page.locator('svg.lf-svg path.lf-comm');
+  // producer（goroutine 2）から main（goroutine 1）へ 3 本。main の中のバッファのあるチャネル（送り手も受け手も main）は描かない
+  assert.equal(await arrows.count(), 3);
+  const future = await arrows.evaluateAll(ls => ls.map(l => l.classList.contains('lf-comm--future')));
+  assert.ok(future.includes(true) && future.includes(false), JSON.stringify(future));   // 途中の時点：受け取った矢印と、まだのもの
+  const pts = await arrows.evaluateAll(ls => ls.map(l => l.getAttribute('d').match(/-?[\d.]+/g).map(Number)));
+  // 送った側（goroutine 2 のレーン）は上、受けた側（goroutine 1）は下
+  assert.ok(pts.every(p => p[1] < p[p.length - 1]), JSON.stringify(pts));
+  assert.deepEqual(page.errors, []);
+});
