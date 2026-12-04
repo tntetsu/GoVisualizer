@@ -53,6 +53,15 @@ class Fallthrough {}
 
 /** スナップショット用のクローン：配列の箱の情報（__g）を保つ */
 function goCloneHook(val, clone, seen) {
+  // チャネル：バッファの値と、待っているゴルーチンの番号（メモリのビューの箱が描く。ADR-009 の 4）。待ちの列そのものは写さない
+  if (isGoChan(val)) {
+    const c = { __type__: 'GoChan', __g: { ...val.__g }, cap: val.cap, buf: [], closed: val.closed };
+    seen.set(val, c);
+    for (const x of val.buf) c.buf.push(clone(x));
+    c.recvWait = val.recvq.map(w => w.g.id);
+    c.sendWait = val.sendq.map(w => w.g.id);
+    return c;
+  }
   if (Array.isArray(val) && val.__g) {
     const c = [];
     seen.set(val, c);
@@ -615,7 +624,7 @@ function* unary(node, env, rt, d, cd) {
 function* park(rt, reason, queue, item) {
   const g = rt.sched.cur;
   g.wait = reason;
-  if (queue) queue.push({ g, ...item });
+  if (queue) { queue.push({ g, ...item }); noteHeapWrite(); }   // 待ちの列はチャネルの写しに入る
   return yield BLOCK;
 }
 
@@ -626,6 +635,7 @@ function* park(rt, reason, queue, item) {
 function dequeue(q) {
   const w = q.shift();
   if (w.sel) for (const e of w.sel.entries) if (e !== w) { const i = e.q.indexOf(e); if (i >= 0) e.q.splice(i, 1); }
+  noteHeapWrite();
   return w;
 }
 
@@ -780,6 +790,7 @@ function* selectStmt(node, env, rt, d, cd) {
       q.push(e);
       sel.entries.push(e);
     });
+    noteHeapWrite();
     for (const c of cases) rt.race?.release(g, c.ch, c.send ? 's' : 'r');
     g.wait = 'select';
     const r = yield BLOCK;

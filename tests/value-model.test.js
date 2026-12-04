@@ -150,3 +150,24 @@ test('言語プロファイルの形とエラーの英語表示', () => {
   assert.equal(localizeGoError(err.message, 'en'), 'Compile error (line 4): declared and not used: x');
   assert.equal(localizeGoError(err.message, 'ja'), err.message);
 });
+
+test('チャネル（ADR-009 の 4）：書き方に len・cap・閉じたか・待っているゴルーチン。メモリのビューの箱はバッファのマスと待ちの列', () => {
+  const src = 'package main\n\nimport "fmt"\n\nfunc main() {\n\tbuf := make(chan string, 3)\n\tbuf <- "a"\n\tdone := make(chan bool)\n\tgo func() {\n\t\tfmt.Println(<-buf)\n\t\tdone <- true\n\t}()\n\t<-done\n\tclose(buf)\n\tfmt.Println(len(buf))\n}\n';
+  const dbg = new GoDebugger(src);
+  // クロージャが取り込んだ変数はスコープの列（env）にある
+  const vars = (e) => Object.assign({}, ...(e.frameEnvs ?? []), ...(e.env ?? []));
+  // main が done で待っている間（ゴルーチン 2 が動いている）
+  const waiting = dbg.trace.find(e => e.flow === 2 && vars(e).done?.recvWait?.length);
+  const done = vars(waiting).done;
+  assert.equal(vm.kind(done), 'string');
+  assert.equal(vm.onHeap(done), true);
+  assert.equal(vm.literal(done), 'chan bool (len 0, cap 0, recv: goroutine 1)');
+  assert.equal(vm.label(done), vm.literal(done));
+  assert.deepEqual(vm.heapCells(done).map(([k, v]) => [k, vm.literal(v)]), [['recv', 'goroutine 1']]);
+  // 閉じた後：空いたマスは空欄、closed のマス
+  const last = vars(dbg.trace.findLast(e => vars(e).buf)).buf;
+  assert.equal(vm.literal(last), 'chan string (len 0, cap 3, closed)');
+  assert.deepEqual(vm.heapCells(last).map(([k, v]) => [k, vm.literal(v)]), [[0, ''], [1, ''], [2, ''], ['closed', 'true']]);
+  assert.equal(vm.heapCells(1), null);
+  assert.equal(vm.onHeap(1), false);
+});

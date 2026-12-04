@@ -56,3 +56,37 @@ test('流れ（画面）：「この流れだけ進む」は選んだゴルー�
   assert.ok(new Set(off).size > 1, `切り替えを外すと、ほかの流れにも止まる：${off.join(', ')}`);
   assert.deepEqual(page.errors, []);
 });
+
+test('流れ（画面）：データ競合の候補は、変数に ⚠ を付け、見つかったイベントでどの行とどの行がぶつかったかを出す（ADR-009 の 3）', async () => {
+  const race = readFileSync(new URL('./cases/125_race_counter.go', import.meta.url), 'utf8');
+  // 競合が見つかるイベントまで式の単位で進める（エンジンのトレースの位置）
+  const { runGo } = await import('../src/engine/go-debugger.js');
+  const at = runGo(race).trace.findIndex(e => e.races);
+  const page = await site.open({ code: race, expr: at, tab: 'state', lang: 'en' });
+  assert.match(await page.locator('.scv-race').textContent(), /Data race candidate: count — read line 16 \(goroutine 2\) ↔ previous write line 16 \(goroutine 3\)/);
+  assert.equal(await page.locator('.var-row--race .race-mark').count(), 1);
+  assert.deepEqual(page.errors, []);
+});
+
+test('流れ（画面）：終わった時点で残っているゴルーチンに、リークの印', async () => {
+  const page = await site.open({ code, end: true, tab: 'state', lang: 'en' });
+  const leaks = page.locator('.scv-flow--leak');
+  assert.ok(await leaks.count() >= 1);
+  assert.match(await leaks.first().locator('.scv-frame-badge').textContent(), /leaked \(left when main ended\)/);
+  assert.deepEqual(page.errors, []);
+});
+
+test('流れ（画面）：メモリのビューでチャネルは箱（バッファのマス・待っているゴルーチン）。変数から矢印で指す（ADR-009 の 4）', async () => {
+  const src = 'package main\n\nimport "fmt"\n\nfunc main() {\n\tbuf := make(chan string, 3)\n\tbuf <- "a"\n\tbuf <- "b"\n\tdone := make(chan bool)\n\tgo func() {\n\t\tv := <-buf\n\t\tfmt.Println(v)\n\t\tdone <- true\n\t}()\n\t<-done\n}\n';
+  const { runGo } = await import('../src/engine/go-debugger.js');
+  // ゴルーチン 2 が buf から受け取った後（main は done で待っている）
+  const at = runGo(src).trace.findIndex(e => e.flow === 2 && e.nodeType === 'VariableDeclaration' && e.phase === 'exit');
+  const page = await site.open({ code: src, expr: at + 1, tab: 'memory' });
+  const titles = await page.locator('.mv-heap-obj .mv-heap-title').allTextContents();
+  assert.ok(titles.some(t => /chan string \(len 1, cap 3\)/.test(t)), titles.join(' | '));
+  const box = page.locator('.mv-heap-obj', { hasText: 'chan bool' });
+  assert.match(await box.locator('[data-cell-key="recv"]').textContent(), /goroutine 1/);
+  const bufBox = page.locator('.mv-heap-obj', { hasText: 'chan string' });
+  assert.equal(await bufBox.locator('[data-cell-key]').count(), 3);   // バッファの 3 マス
+  assert.deepEqual(page.errors, []);
+});

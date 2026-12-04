@@ -55,6 +55,11 @@ function pointerText(p) {
   return isGoStruct(p.target) ? `&.${p.key}` : `&[${p.key}]`;
 }
 
+/** メモリのビューのチャネルの箱のマスに書く文字（引用符なしで書く。空いたマス・待っているゴルーチン） */
+const note = (text) => ({ __type__: 'GoNote', text });
+const isNote = (v) => v?.__type__ === 'GoNote';
+const goroutines = (ids) => note(ids.map(id => `goroutine ${id}`).join(', '));
+
 /** Go の値の見せ方（JSVisualizer の ValueModel） */
 export const goValueModel = {
   kind(v) {
@@ -67,7 +72,8 @@ export const goValueModel = {
       case 'string': return 'string';
     }
     if (isGoFunc(v)) return 'function';
-    if (isGoPtr(v) || isTuple(v) || isError(v) || isGoChan(v)) return 'string';   // チャネルは 1 つの値（箱はメモリのビューを作る人のセッションで。ADR-009 の 6）   // 1 つの値（&x・(1, nil)・エラーの文）
+    // 1 つの値（&x・(1, nil)・エラーの文・チャネル）。チャネルはメモリのビューでヒープの箱になる（onHeap・heapCells。ADR-009 の 4）
+    if (isGoPtr(v) || isTuple(v) || isError(v) || isGoChan(v) || isNote(v)) return 'string';
     if (isGoSlice(v) || isGoArray(v)) return 'sequence';
     if (isGoMap(v)) return 'mapping';
     if (isGoStruct(v)) return 'object';
@@ -85,7 +91,13 @@ export const goValueModel = {
     if (isGoPtr(v)) { const e = numErrorText(v); return e === null ? pointerText(v) : `error(${quote(e)})`; }
     if (isTuple(v)) return `(${v.values.map(x => goValueModel.literal(x)).join(', ')})`;
     if (isError(v)) return `error(${quote(v.msg)})`;
-    if (isGoChan(v)) return `${typeString(v.__g.type)} (len ${v.buf.length}, cap ${v.cap})`;
+    if (isGoChan(v)) {
+      // 閉じたか・待っているゴルーチンも書く（実行トレースなどで「変わった」と強調されたとき、何が変わったかが読める）
+      const extra = [v.closed ? 'closed' : null, v.recvWait?.length ? `recv: ${goroutines(v.recvWait).text}` : null,
+        v.sendWait?.length ? `send: ${goroutines(v.sendWait).text}` : null].filter(Boolean);
+      return `${typeString(v.__g.type)} (len ${v.buf.length}, cap ${v.cap}${extra.map(x => `, ${x}`).join('')})`;
+    }
+    if (isNote(v)) return v.text;
     if (isGoFunc(v)) return v.name;
     return String(v);
   },
@@ -110,6 +122,7 @@ export const goValueModel = {
     const t = v?.__g?.type;
     if (!t) return 'Object';
     if (isGoSlice(v)) return `${typeString(t)} (len ${v.len}, cap ${v.cap})`;
+    if (isGoChan(v)) return goValueModel.literal(v);   // チャネルの箱の見出し：chan string (len 1, cap 3)
     if (v.__g.backing) return `${typeString(t)}（元の配列）`;
     if (v.__g.cell) return `new(${typeString(t.elem)})`;
     return typeString(t);
@@ -150,6 +163,19 @@ export const goValueModel = {
     return { target: v.array, offset: v.offset, len: v.len, cap: v.cap };
   },
   heapOrder: (v) => v?.__g?.id ?? null,
+  /** チャネルは、変数から矢印で指すヒープの箱（make で作ったチャネルは、本物でもヒープの hchan を指す） */
+  onHeap: (v) => isGoChan(unbox(v)),
+  /** チャネルの箱のマス：バッファ（空いたマスは空欄）、閉じたか、待っている受け手・送り手のゴルーチン（ADR-009 の 4） */
+  heapCells(v) {
+    v = unbox(v);
+    if (!isGoChan(v)) return null;
+    const cells = [];
+    for (let i = 0; i < v.cap; i++) cells.push([i, i < v.buf.length ? v.buf[i] : note('')]);
+    if (v.closed) cells.push(['closed', true]);
+    if (v.recvWait?.length) cells.push(['recv', goroutines(v.recvWait)]);
+    if (v.sendWait?.length) cells.push(['send', goroutines(v.sendWait)]);
+    return cells;
+  },
 };
 
 /**
