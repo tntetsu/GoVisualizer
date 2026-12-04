@@ -1922,7 +1922,16 @@ function* rangeFunc(node, seq, env, rt, d, cd) {
   const binding = { type: 'LoopBinding', loc: node.left?.loc ?? node.loc, end: node.left?.end ?? null, range: node.left?.range };
   const ptypes = under(node.right.gtype).params.length ? under(under(node.right.gtype).params[0]).params : [];
   let pending;
+  // 誤った使い方の検査（本物の rangefunc の状態と同じ）：ready → false を返した（done）／本体が panic した（panic）→ ループの後（exit）
+  let state = 'ready';
+  const misuse = (en, ja) => runtimePanic('other', ja, en, node.loc);
   const body = function* (args, _rt, d2, cd2) {
+    if (state === 'done') throw misuse('range function continued iteration after function for loop body returned false',
+      'ループの本体が false を返した（break などで終わった）後に、イテレーターがまた yield を呼びました（yield が false を返したら、イテレーターはすぐに return します）');
+    if (state === 'panic') throw misuse('range function continued iteration after loop body panic',
+      'ループの本体が panic した後に、イテレーターがまた yield を呼びました');
+    if (state === 'exit') throw misuse('range function continued iteration after whole loop exit',
+      'for 文のループが終わった後に、取っておいた yield を呼びました（yield はループの間だけ使えます）');
     const frame = { name: node.bodyName ?? 'range', loc: node.loc, args: args.map(a => cloneValue(a)), callId: 0, varTypes: {}, globalTypes: rt.globalTypes };
     const benv = new GoScope(env, 'function');
     benv.frame = frame;
@@ -1946,15 +1955,29 @@ function* rangeFunc(node, seq, env, rt, d, cd) {
         rt.recorder.exit(tok, args.length > 1 && node.value ? args[1] : args[0]);
       }
       r = loopControl(yield evaluate(node.body, ienv, rt, d2, cd2 + 1), node.labelName);
+    } catch (e) {
+      if (e instanceof GoPanic) state = 'panic';
+      throw e;
     } finally {
       rt.recorder.popFrame();
     }
     if (r === 'next') return true;
     if (r !== 'break') pending = r;
+    state = 'done';
     return false;
   };
   const yieldFn = { __type__: 'JSFunction', name: node.bodyName ?? 'range', params: ptypes.map((_, i) => `v${i}`), native: body };
-  yield invoke(funcCall(seq, [yieldFn], node.right), env, rt, d, cd);
+  try {
+    yield invoke(funcCall(seq, [yieldFn], node.right), env, rt, d, cd);
+  } catch (e) {
+    state = 'exit';
+    throw e;
+  }
+  const was = state;
+  state = 'exit';
+  // 本体の panic をイテレーターが recover して、ふつうに戻った（panic がここまで来ていない）
+  if (was === 'panic') throw misuse('range function recovered a loop body panic and did not resume panicking',
+      'ループの本体の panic を、イテレーターが recover して止めてしまいました（イテレーターは本体の panic を止めずに、そのまま伝えます）');
   return pending;
 }
 
