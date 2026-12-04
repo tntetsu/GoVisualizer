@@ -68,6 +68,7 @@
      packages.js の time。例は tests/cases/117〜124。残したこと：`time.Tick`・time.Time の表示・Go 1.23 からの time.After の cap が 0（今は 1）・Mutex の飢餓モード
    - P7-006 は済み（ループの回。npm test・coverage:check・わざと壊す確認は通り、コミットした。push はまだ）：Delve でゴルーチンを追えた。dlv-states.js・state-changes.js が流れごとに列を分け（joinFlows：main の後に g2| から）、本物は GOMAXPROCS=1・`-tags=faketime`（止めている間に時計が進まず sysmon が席を取り上げない）。
      go 文の例ではチャネルの数・sync の状態を伏せる（maskShared）。95〜124 の `_nostate` を外した（30 の map だけ残る）。progress.md 92 行の「_nostate を付ける（P7-006 まで）」と ADR-004 の 34 行は人が直す
+   - P7-007 は済み（ループの回。3 つの確認は通り、コミットした。push はまだ）：src/engine/race.js（ベクトル時計。go 文・チャネル・close・Mutex・WaitGroup。変数・フィールド・要素・`*p` の場所ごとに最初の 1 組）をイベントの `races`（{ name, write, line, loc, flow, prev }）に記録。tests/tools/race-report.js が本物の -race を読み、tests/race.test.js が 125〜134 の `_race_`・`_norace_` を「行の組の集まり」で比べる。**-race は本物のスケジューラーが順をばらつかせる**（randomizeScheduler）ので、比べる例はどの順でも同じ報告のものだけ（105 は本物の -race でだけ送り手が動き食い違う）。残したこと：append の要素の写し・map・select の送信のチャネルの読み込み・バッファのあるチャネルは多めに同期（見落としはあり得る）・画面の印（人とのセッション）
 
 ### 利用者とのやり取りで決まっていること
 

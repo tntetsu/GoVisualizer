@@ -97,8 +97,14 @@ export class TrackingRecorder extends Recorder {
     this.#minTouched = 0;
   }
 
+  /** データ競合の候補（ADR-009 の 3。race.js）。次のイベントの races に入れる */
+  #races = null;
+  noteRace(r) { (this.#races ??= []).push(Object.freeze(r)); }
+
   eventExtras() {
     if (!this.#flows || this.#flows.size < 2) return {};
+    const races = this.#races;
+    this.#races = null;
     if (!this.#flowList) {
       this.#flowList = Object.freeze([...this.#flows.values()].map(({ g, frozen, loc }) => Object.freeze({
         id: g.id, name: g.name, kind: g.kind, state: g.state, wait: g.wait ?? null, createdAt: g.createdAt ?? null,
@@ -106,7 +112,7 @@ export class TrackingRecorder extends Recorder {
         loc: g === this.#curFlow ? null : loc, callStack: g === this.#curFlow ? null : frozen,
       })));
     }
-    return { flow: this.#curFlow.id, flows: this.#flowList };
+    return races ? { flow: this.#curFlow.id, flows: this.#flowList, races } : { flow: this.#curFlow.id, flows: this.#flowList };
   }
 
   pushFrame(frame, callEnv) {

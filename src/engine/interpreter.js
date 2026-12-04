@@ -31,6 +31,7 @@ import { growCap, sizeof, roundupsize } from './sizes.js';
 import { callPackage, strconvSentinel } from './builtins.js';
 import { OS_FILE, TIME_TIME } from './packages.js';
 import { resetAddrs } from './fmt.js';
+import { RaceDetector } from './race.js';
 
 /**
  * 呼び出しの深さ（フレームの数）の上限。評価器はトランポリンなので JS のスタックではあふれない（ADR-005）。
@@ -71,6 +72,8 @@ export function createRecorder(maxSteps = 0, { share = true, trackWrites = true 
 export function execute(ast, rt) {
   const sched = new Scheduler(rt.recorder);
   rt.sched = sched;
+  // データ競合の候補（ADR-009 の 3）：見つけたら、次のイベントの races に入れる
+  rt.race = new RaceDetector((r) => rt.recorder.noteRace?.(r));
   return sched.run(evaluate(ast, rt.global, rt, 0, 0), { name: 'main', kind: 'main' }, deadlock);
 }
 
@@ -285,7 +288,8 @@ function* _eval(node, env, rt, depth, callDepth) {
       // 関数の値と引数は、今のゴルーチンで評価する（本物と同じ）。呼び出しは新しいゴルーチンで（ADR-009）
       const call = node.call;
       const prepared = yield prepareCall(call, env, rt, d, callDepth);
-      rt.sched.spawn(invoke(prepared, null, rt, 1, 0), { name: goName(prepared, call), kind: 'goroutine', createdAt: node.loc });
+      const g = rt.sched.spawn(invoke(prepared, null, rt, 1, 0), { name: goName(prepared, call), kind: 'goroutine', createdAt: node.loc });
+      rt.race?.fork(rt.sched.cur, g);
       return undefined;
     }
 
@@ -306,6 +310,7 @@ function* _eval(node, env, rt, depth, callDepth) {
       if (node.constValue !== undefined) return node.constValue;
       const s = scopeOf(node.name, env);
       if (!s) throw new GoCompileError(`${node.name} が見つかりません`, node.loc, `undefined: ${node.name}`);
+      if (rt.race?.on) rt.race.access(rt.sched.cur, s, node.name, false, node.loc, node.name);
       return s.bindings.get(node.name);
     }
 
@@ -395,9 +400,10 @@ function* place(node, env, rt, d, cd) {
       if (node.name === '_') return { get: () => undefined, set: () => {} };
       const s = scopeOf(node.name, env);
       if (!s) throw new GoCompileError(`${node.name} が見つかりません`, node.loc, `undefined: ${node.name}`);
+      const race = rt.race?.on ? (w) => rt.race.access(rt.sched.cur, s, node.name, w, node.loc, node.name) : null;
       return {
-        get: () => s.bindings.get(node.name),
-        set: (v) => setVar(s, node.name, v),
+        get: () => { race?.(false); return s.bindings.get(node.name); },
+        set: (v) => { race?.(true); setVar(s, node.name, v); },
         ptr: () => { const cur = s.bindings.get(node.name); return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrToVar(s, node.name); },
       };
     }
@@ -405,7 +411,8 @@ function* place(node, env, rt, d, cd) {
       // *p
       const p = yield val(node.argument);
       if (p === null) throw nilPanic(node.loc);
-      return { get: () => ptrLoad(p), set: (v) => ptrStore(p, v), ptr: () => p };
+      const race = rt.race?.on && p.key !== null ? (w) => rt.race.access(rt.sched.cur, p.scope ?? p.target, p.scope ? p.name : p.key, w, node.loc, `*${node.argument.name ?? 'p'}`) : null;
+      return { get: () => { race?.(false); return ptrLoad(p); }, set: (v) => { race?.(true); ptrStore(p, v); }, ptr: () => p };
     }
     case 'MemberExpression': {
       if (node.computed) return yield indexPlace(node, env, rt, d, cd);
@@ -428,9 +435,10 @@ function* place(node, env, rt, d, cd) {
       if (isGoPtr(holder)) holder = ptrLoad(holder);
       const box0 = holder;
       const key = path[path.length - 1];
+      const race = rt.race?.on ? (w) => rt.race.access(rt.sched.cur, box0, key, w, node.loc, key) : null;
       return {
-        get: () => box0.fields[key],
-        set: (v) => { const cur = box0.fields[key]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else { noteHeapWrite(); box0.fields[key] = v; } },
+        get: () => { race?.(false); return box0.fields[key]; },
+        set: (v) => { race?.(true); const cur = box0.fields[key]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else { noteHeapWrite(); box0.fields[key] = v; } },
         ptr: () => { const cur = box0.fields[key]; return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrTo(box0, key); },
       };
     }
@@ -480,9 +488,10 @@ function* indexPlace(node, env, rt, d, cd) {
   const i = yield val(node.property);
   if (i < 0 || i >= len) throw indexPanic(i, len, node.loc);
   const k = offset + Number(i);
+  const race = rt.race?.on ? (w) => rt.race.access(rt.sched.cur, arr, k, w, node.loc, `${node.object.name ?? ''}[${i}]`) : null;
   return {
-    get: () => arr[k],
-    set: (v) => { const cur = arr[k]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else { noteHeapWrite(); arr[k] = v; } },
+    get: () => { race?.(false); return arr[k]; },
+    set: (v) => { race?.(true); const cur = arr[k]; if (isGoArray(cur) || isGoStruct(cur)) assignInPlace(cur, v); else { noteHeapWrite(); arr[k] = v; } },
     ptr: () => { const cur = arr[k]; return isGoArray(cur) || isGoStruct(cur) ? ptrTo(cur) : ptrTo(arr, k); },
   };
 }
@@ -626,11 +635,17 @@ function dequeue(q) {
  */
 function* chanSend(ch, v, rt, loc) {
   if (ch === null) { yield park(rt, 'chan send (nil chan)'); return; }
+  const g = rt.sched.cur;
+  // 本物の -race は、送信をチャネルの読み込み、close を書き込みとして数える（runtime/chan.go の racereadpc・racewritepc）
+  rt.race?.access(g, ch, 'chan', false, loc, 'chan');
   if (ch.closed) throw closedPanic('send', loc);
-  if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: v, ok: true }); return; }
+  rt.race?.release(g, ch);
+  if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: v, ok: true }); rt.race?.acquire(g, ch, 'r'); return; }
   if (ch.buf.length < ch.cap) { ch.buf.push(v); return; }
   // 待っている間に閉じられたら、送り手の側でパニック
-  if ((yield park(rt, 'chan send', ch.sendq, { value: v }))?.closed) throw closedPanic('send', loc);
+  const r = yield park(rt, 'chan send', ch.sendq, { value: v });
+  rt.race?.acquire(g, ch, r?.closed ? 's' : 'r');
+  if (r?.closed) throw closedPanic('send', loc);
 }
 
 /** チャネルの要素の型 */
@@ -653,6 +668,8 @@ function closedPanic(what, loc) {
 function chanClose(ch, rt, loc) {
   if (ch === null) throw closedPanic('nil', loc);
   if (ch.closed) throw closedPanic('close', loc);
+  rt.race?.access(rt.sched.cur, ch, 'chan', true, loc, 'chan');
+  rt.race?.release(rt.sched.cur, ch);
   ch.closed = true;
   const zero = zeroValue(chanElem(ch));
   const woken = [];
@@ -668,6 +685,14 @@ function chanClose(ch, rt, loc) {
  */
 function* chanRecv(ch, rt) {
   if (ch === null) { yield park(rt, 'chan receive (nil chan)'); return undefined; }
+  const g = rt.sched.cur;
+  rt.race?.release(g, ch, 'r');
+  const r = yield chanRecvRaw(ch, rt);
+  rt.race?.acquire(g, ch);
+  return r;
+}
+
+function* chanRecvRaw(ch, rt) {
   if (ch.sendq.length) {
     const s = dequeue(ch.sendq);
     let value = s.value;
@@ -755,9 +780,11 @@ function* selectStmt(node, env, rt, d, cd) {
       q.push(e);
       sel.entries.push(e);
     });
+    for (const c of cases) rt.race?.release(g, c.ch, c.send ? 's' : 'r');
     g.wait = 'select';
     const r = yield BLOCK;
     idx = r.idx;
+    rt.race?.acquire(g, cases[idx].ch, cases[idx].send ? 'r' : 's');
     if (cases[idx].send) { if (r.closed) throw closedPanic('send', node.cases[idx].send.loc); }
     else recv = { value: r.value, ok: r.ok };
   }
@@ -808,10 +835,12 @@ function* syncCall(p, rt) {
     case 'sync.WaitGroup.Add': return wgAdd(o, Number(args[0]), rt, loc);
     case 'sync.WaitGroup.Done': return wgAdd(o, -1, rt, loc);
     case 'sync.WaitGroup.Wait': {
-      if (wgCount(o) === 0) return undefined;
-      const q = waitersOf(o);
-      wgSet(o, wgCount(o), q.length + 1);
-      yield park(rt, 'sync.WaitGroup.Wait', q, {});
+      if (wgCount(o) !== 0) {
+        const q = waitersOf(o);
+        wgSet(o, wgCount(o), q.length + 1);
+        yield park(rt, 'sync.WaitGroup.Wait', q, {});
+      }
+      rt.race?.acquire(rt.sched.cur, o);
       return undefined;
     }
     case 'sync.WaitGroup.Go': {
@@ -822,7 +851,8 @@ function* syncCall(p, rt) {
         yield invoke(funcCall(f, [], p.node), null, rt, 1, 0);
         wgAdd(o, -1, rt, loc);
       };
-      rt.sched.spawn(body(), { name: 'sync.(*WaitGroup).Go.func1', kind: 'goroutine', createdAt: loc });
+      const g = rt.sched.spawn(body(), { name: 'sync.(*WaitGroup).Go.func1', kind: 'goroutine', createdAt: loc });
+      rt.race?.fork(rt.sched.cur, g);
       return undefined;
     }
     case 'sync.Mutex.Lock': {
@@ -831,7 +861,7 @@ function* syncCall(p, rt) {
       let woken = false;
       for (;;) {
         const st = o.fields.state;
-        if (!(st & 1)) { muSet(o, true, woken ? false : (st & 2) !== 0, q.length); return undefined; }
+        if (!(st & 1)) { muSet(o, true, woken ? false : (st & 2) !== 0, q.length); rt.race?.acquire(rt.sched.cur, o); return undefined; }
         muSet(o, true, woken ? false : (st & 2) !== 0, q.length + 1);
         const g = rt.sched.cur;
         g.wait = 'sync.Mutex.Lock';
@@ -848,6 +878,7 @@ function* syncCall(p, rt) {
         pn.fatal = true;
         throw pn;
       }
+      rt.race?.release(rt.sched.cur, o);
       const q = waitersOf(o);
       // 待っている相手がいて、まだ誰も起こしていなければ、1 つ起こす（起こされた相手がロックを取り直す）
       if (q.length && !(st & 2)) {
@@ -869,6 +900,7 @@ function wgAdd(wg, delta, rt, loc) {
     pn.value = en;
     throw pn;
   }
+  if (delta < 0) rt.race?.release(rt.sched.cur, wg);
   const q = waitersOf(wg);
   if (n === 0 && q.length) {
     wgSet(wg, 0, 0);
