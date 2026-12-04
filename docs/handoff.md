@@ -54,6 +54,8 @@
      式評価のビューが見えている節ごとに `scrollIntoView` して 3,000 段で 10 秒 → 一番内側の節だけに（1 秒）。`check-siblings --all` はすべて同じ
    - Go：`write-tracking.js` を消して `flows.js`（`GoRecorder`）、`trampoline.js` は合図とスケジューラーだけ。トレースが 194 本で移す前と同一性の形まで同じ。深さの上限を 3,000 段に戻した（マニュアル・テスト）。
      わざと壊す確認（mutation）の 2 通りを共通コアのテストへ移し、「上限を 3000 段にする」を「上限をなくす」に替えた（83 通り）。CI の参照を新しいタグに
+   - 確認：Go の npm test・coverage・test:dom（39 本・2769 件が同じ）・わざと壊す確認（mutation）83 通り、共通コア 309 件、画面 234 件。コミット：Go 67f891e、台帳 87aac8d（XR-019・XR-021 を閉じた）。
+     **push とタグの push はまだ（田中さんの確認待ち）**：共通コア eba4244＋タグ、画面 159af26＋タグ、Go 67f891e（CI は新しいタグを参照するので、タグの push が先）、台帳 87aac8d
    - 残り：Python・Java・C/C++ はそれぞれのセッションで移す（手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030 に書いた）。その後に RsVisualizer
 
 ### 利用者とのやり取りで決まっていること
