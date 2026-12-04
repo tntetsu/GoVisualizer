@@ -37,8 +37,8 @@ const MUTATIONS = [
   // 危ないコマンド（Cpp-HAR-005・029）
   { name: 'hook：共有のリポジトリの push を、ほかのコマンドとつないでも止めない（Cpp-HAR-032）', file: '.claude/hooks/command-guard.py',
     from: '    if other_push and other_push[1]:', to: '    if False:', test: 'tests/harness.test.js' },
-  { name: '評価器：呼び出しの深さの上限を 3000 段にする（画面の呼び出しツリーが JS のスタックを使い切る。Cpp-HAR-033、台帳 XR-021）', file: 'src/engine/interpreter.js',
-    from: 'export const MAX_CALL_DEPTH = 1000;', to: 'export const MAX_CALL_DEPTH = 3000;', test: 'tests/ui-deep-recursion.test.js' },
+  { name: '評価器：呼び出しの深さの上限をなくす（止まらない再帰が、深くなりすぎたと説明せずに最大ステップ数で止まる。Cpp-HAR-033）', file: 'src/engine/interpreter.js',
+    from: 'export const MAX_CALL_DEPTH = 3000;', to: 'export const MAX_CALL_DEPTH = Infinity;', test: 'tests/ui-deep-recursion.test.js' },
   // メモリのビューのスライス（ADR-006）
   { name: '言語プロファイル：スライスの中身（slice）を返さない（メモリのビューが要素の写しの箱に戻る）', file: 'src/lang/go.js',
     from: '    if (!isGoSlice(v)) return null;\n    return { target: v.array', to: '    return null;\n    return { target: v.array', test: 'tests/ui-memory.test.js' },
@@ -183,22 +183,19 @@ const MUTATIONS = [
   { name: 'エンジン：文字列をバイトでなく文字で数える', file: 'src/engine/interpreter.js',
     from: "      if (isString(t)) return v.length;", to: "      if (isString(t)) return [...new TextDecoder().decode(Uint8Array.from(v, c => c.charCodeAt(0)))].length;", test: 'tests/oracle.test.js' },
   // 評価器の形（ADR-005）
-  { name: 'エンジン：子のジェネレーターの例外を親へ投げ直さない（defer・recover が働かない）', file: 'src/engine/trampoline.js',
-    // スケジューラー（Phase 7）にも同じ書き方があるので、前の行と組で探す
-    from: '      stack.pop();\n      if (!stack.length) throw e;', to: '      stack.pop();\n      throw e;', test: 'tests/engine.test.js' },
+  // 駆動役（drive・Trampoline。子の例外を親へ投げ直す）と、書き込みの追跡の TrackedMap は共通コアへ移した（JSInterpreter の ADR-019）。
+  // 壊したときに見つけるのは共通コアのテスト（src/core/core.test.js）
   // スケジューラー（ADR-009 の 1）：本物の GOMAXPROCS=1 の順。同期のない順は本物でも変わるので（HAR-014）、規則は単体のテストが確かめる
   { name: 'エンジン：go 文のゴルーチンを次に動く席でなく自分の列の後ろに入れる（ADR-009）', file: 'src/engine/trampoline.js',
     from: '    this.recorder.addFlow?.(g);\n    this.#putNext(g);', to: '    this.recorder.addFlow?.(g);\n    this.local.push(g);', test: 'tests/engine.test.js' },
   // P7-003 のループの案（inbox 12-04）。同期で決まらない順は本物でも変わる（HAR-014）ので、見つけるのは単体のテスト
   { name: 'エンジン：runtime.Gosched() のゴルーチンを全体の列でなく自分の列に入れる（ADR-009）', file: 'src/engine/trampoline.js',
     from: "        g.state = 'runnable';\n        this.global.push(g);", to: "        g.state = 'runnable';\n        this.local.push(g);", test: 'tests/engine.test.js' },
-  // 書き込みの追跡（write-tracking.js）：知らせ忘れると、外側のフレームが古い値のまま表示される
+  // 書き込みの追跡（共通コアの TrackingRecorder。評価器の noteHeapWrite()）：知らせ忘れると、外側のフレームが古い値のまま表示される
   { name: 'エンジン：添字への代入を、書き込みとして知らせない', file: 'src/engine/interpreter.js',
     from: 'else { noteHeapWrite(); arr[k] = v; }', to: 'else { arr[k] = v; }', test: 'tests/engine.test.js' },
   { name: 'エンジン：ポインタの先（要素・フィールド）への書き込みを知らせない', file: 'src/engine/values.js',
     from: '  noteHeapWrite();\n  if (isGoStruct(p.target))', to: '  if (isGoStruct(p.target))', test: 'tests/engine.test.js' },
-  { name: 'エンジン：スコープの変数への書き込みを覚えない', file: 'src/engine/write-tracking.js',
-    from: '  set(k, v) { if (this.owner) markDirty(this.owner); return super.set(k, v); }', to: '  set(k, v) { return super.set(k, v); }', test: 'tests/engine.test.js' },
   // 静的な検査（ADR-003）
   { name: 'エンジン：使わない変数を知らせない', file: 'src/engine/check.js',
     from: '      if (!v.used && v.type !== T.invalid) {', to: '      if (false) {', test: 'tests/compile-errors.test.js' },

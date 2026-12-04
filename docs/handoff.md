@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-04。Phase 2〜7 は済み、Phase 5 まで公開。Phase 8（イテレーター）も済み。その後に共通化（XR-030））
+## 0. 最新（2026-12-04。Phase 2〜8 は済み、Phase 5 まで公開。共通化（XR-030）は共通コア・画面・Go まで）
 
 ### 今の状態
 
@@ -47,22 +47,14 @@
 
 1. **Phase 4〜7 は済み**（Phase 5 まで公開）：経緯は [handoff-history.md](handoff-history.md) の 12-04 の節（Phase 8 のセッションで移した）
 2. **Phase 8 の設計・サンプル 44〜46・iter.Pull の土台**（12-04）：中身は [phase8-report.md](phase8-report.md)、経緯は [handoff-history.md](handoff-history.md) の 12-04 の節
-10. **ループの 10 回目の起動は済んだ**（12-04、田中さん「push して、ループを起動してください」。0071〜0080、P8-001〜010 がすべて 1 回目で済み、約 2 時間 22 分・13.93 ドル、inbox なし、回数の上限で止まった）。
-   push 済み：画面 ab16195・タグ multilang-2026.12.04.5、GoVisualizer f6f067b（CI run 47269135625 は成功）、agentic-coding-notes 27c1634。
-   **push はまだ**：GoVisualizer の 21 コミット（18d240e と、ループの 07c24f4 まで）。コミットしていない変更は引継ぎだけ。各回の中身は各回のコミットと docs/loops/runs/ の 0071〜0080
-   - P8-001〜007：check.js の `rangeFuncYield`、interpreter.js の `rangeFunc`（本体 `main-range1`・4 つの panic）・`iterStd`（slices・maps のイテレーター）、`iter.Seq`/`Seq2`（`pkgGenericType`）、
-     `tests/tools/dlv-states.js` の本体のフレーム。例 `tests/cases/139〜155`・`compile-errors/256〜277`。P8-008・010：サンプル 47_iterators・48_iter_pull（39 本）、マニュアルの「イテレーターの見方」（**画像はまだ**）・README
-   - ループが残したこと（人が判断）：(1) マニュアルの節の画像（撮影の場面を人が足す） (2) 0078 で待つ間に自分の書いた知らせの形の文を本物と取り違えた（0027 と同じ。prompt.md か仕組みで直し、記録する）
-     (3) coverage の古い登録 1 件（check.js の `break;`）を外す (4) ゴルーチンの番号が本物と違う（コルーチンは本物 7・エンジン 2。今までと同じ扱い）
-   - 前から残っているもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中からの `next()`、`sum += <-ch` の 1 行の Delve との順の食い違い
-11. **push して、片付けと報告書**（12-04、田中さん「push して、案のとおりで進めてください」。95ea59b まで push 済み）：
-   (1) マニュアルの画像（撮影の場面 `rangeFunc`・`pull`、画像 2 枚 × 2 言語。撮り直しで描き方がぶれただけの 5 枚は元に戻した）
-   (2) [LOOP-001](loops/LOOP-001-imagined-task-notification.md)（ループの間は確認を run_in_background で流すのを loop-guard.py が止める・prompt.md の 4・README の 7 節・わざと壊す確認（mutation）に 1 通り）
-   (3) coverage の古い登録（check.js の `break;`）を外した。Phase 8 の報告書 [phase8-report.md](phase8-report.md)、開発計画書・CLAUDE.md を済みに。**Phase 8 は済み**
-   - 新しく見つけた残り：関数リテラルが取り込んだ変数に、コールスタックで型の名前が付かない（Phase 8 より前から）
-12. **確認とコミットは済み、push は田中さんの確認待ち**：npm test 789 件、coverage・test:dom（39 本は変わらず）・わざと壊す確認（mutation）85 通り。
-   3 つ同時は 549 秒で前景の上限 10 分に近かったので、LOOP-001 でループには 2 回に分けさせた（coverage と test:dom の同時 153 秒、mutation:check 421 秒）。
-   push の後は共通化（XR-030）→ RsVisualizer
+3. **ループの 10 回目の起動・片付け・Phase 8 の報告書**（12-04。b7b7b4c まで push 済み）：[handoff-history.md](handoff-history.md) の 12-04 の節（共通化のセッションで移した）
+4. **共通化（XR-030）：共通コア・画面・Go は済み、push・タグの push は田中さんの確認待ち**（12-04、田中さん「push して、共通化（XR-030）を進めてください」。論点 4 つはすべて推奨の案）
+   - 共通コア（`../JSInterpreter-core`、eba4244・タグ multilang-core-2026.12.04）：ADR-019、コアの trampoline.js（`drive`・`Trampoline`・`CONTINUE`/`PAUSE`）・write-tracking.js（`TrackingRecorder`・`TrackedMap`・`noteHeapWrite`・`invalidate`・`createSeen`/`afterSnapshot`）、core.test.js に 10 件
+   - 画面（`../JSVisualizer-multilang`、159af26・タグ multilang-2026.12.04.6）：画面の tree-walk.js（明示的なスタック）で trace-builder の `#computeCost`・絞り込み、呼び出しツリー・再帰ツリーの配置を直した（XR-021）。
+     式評価のビューが見えている節ごとに `scrollIntoView` して 3,000 段で 10 秒 → 一番内側の節だけに（1 秒）。`check-siblings --all` はすべて同じ
+   - Go：`write-tracking.js` を消して `flows.js`（`GoRecorder`）、`trampoline.js` は合図とスケジューラーだけ。トレースが 194 本で移す前と同一性の形まで同じ。深さの上限を 3,000 段に戻した（マニュアル・テスト）。
+     わざと壊す確認（mutation）の 2 通りを共通コアのテストへ移し、「上限を 3000 段にする」を「上限をなくす」に替えた（83 通り）。CI の参照を新しいタグに
+   - 残り：Python・Java・C/C++ はそれぞれのセッションで移す（手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030 に書いた）。その後に RsVisualizer
 
 ### 利用者とのやり取りで決まっていること
 

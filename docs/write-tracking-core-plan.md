@@ -1,8 +1,10 @@
 # 書き込みの追跡を共通コアへ移す手順（記録の時間を再帰の深さの 2 乗にしない）
 
-GoVisualizer で作って確かめた「書き込みの追跡」（[src/engine/write-tracking.js](../src/engine/write-tracking.js)、2026-12-01、コミット 5b14985）を、後日、共通コア（JSInterpreter の `feature/interp-core`）へ移すための記録。田中さんの依頼（2026-12-01「後日に共通コアへ移したいのでやり方を記録して」）。台帳は XR-019（記録の時間が深さの 2 乗。PyVisualizer が見つけた）。
+GoVisualizer で作って確かめた「書き込みの追跡」（エンジンの write-tracking.js（12-04 に共通コアへ移した）、2026-12-01、コミット 5b14985）を、後日、共通コア（JSInterpreter の `feature/interp-core`）へ移すための記録。田中さんの依頼（2026-12-01「後日に共通コアへ移したいのでやり方を記録して」）。台帳は XR-019（記録の時間が深さの 2 乗。PyVisualizer が見つけた）。
 
 経緯：評価器をジェネレーター＋トランポリンにすると（Go の ADR-005、Python の ADR-015、C/C++ の ADR-016。台帳 XR-018）、JS のスタックでは止まらなくなる。記録のメモリは写しの共有（共通コアの ADR-018、台帳 XR-016）で抑えた。残ったのが記録の**時間**で、ここで扱う。
+
+**2026-12-04：共通コアへ移した**（JSInterpreter の ADR-019、台帳 XR-030）。4 節の手順と違う所と、Python・Java・C/C++ の移し方は 7 節。
 
 ## 1. 問題
 
@@ -80,3 +82,25 @@ Go で `noteHeapWrite()` を呼んでいる所（洗い出しは「配列の要�
 
 - **メモリはまだ深さの 2 乗**：トレースが、イベントごとにフレームの数の長さの配列（`frameEnvs`・`callStack`）を持つので、フレームを積むたびに深さの長さの配列ができる（Go sum(10000) で 840 MB）。Go の呼び出しの深さの上限は 3,000 段（無限の再帰が 1.2 秒・105 MB で止まる）。これを越えるには、トレースの形（フレームの配列を、前のイベントとの差分や、親を指す鎖にする）を変える必要があり、画面（JSVisualizer の作業ブランチ）に及ぶ
 - 大きな物を多くのフレームが持つときに、中身を書き換えるたびに全部を写し直す（(2) はどの物かを問わない）。物ごとの世代の番号にすれば減らせるが、元の物に番号を付ける必要がある
+
+## 7. 移した結果と、各言語の移し方（2026-12-04。JSInterpreter の ADR-019）
+
+**4 節の手順と違う所**：`Recorder` 本体には入れず、共通コアの `TrackingRecorder`（`Recorder` の派生クラス。`src/core/write-tracking.js`）にした。`Scope` の既定も変えない（JS 版に一切影響しない形）。
+各言語は `TrackingRecorder` を使い、スコープの `bindings` を `TrackedMap` にする。言語ごとの小さな足し分（`invalidate()`・`TrackedMap` の `shared`）はコアにある。
+駆動役も共通コアに置いた（`src/core/trampoline.js` の `drive(gen, onSignal)`・`Trampoline`）。
+
+**GoVisualizer**（済み）：`trampoline.js` は合図（`nestedSignal`・`schedSignal`）とスケジューラーだけ、`flows.js` の `GoRecorder`（流れの記録）が `TrackingRecorder` を継ぐ。
+移す前と後のトレースが 194 本で同一性の形まで同じ（比べ方は下の手順 3）。わざと壊す確認（mutation）のうち、駆動役と `TrackedMap` の 2 通りは共通コアのテストへ移した。
+
+**Python・Java・C/C++ の移し方**（それぞれのリポジトリのセッションで。田中さんの判断 2026-12-04）：
+
+1. 兄弟の作業ツリー `../JSInterpreter-core` が ADR-019 の入ったコミット（タグ `multilang-core-*` の最新）にあることを確かめる
+2. 移す前のトレースを控える：全サンプル・全テストの例を実行し、各イベントを `tests/tools/trace-serialize.js`（なければ GoVisualizer のものを写す）で文字列にしてハッシュを取る
+3. `trampoline.js` の `drive` を共通コアの `drive` に置き換える（合図を使わない言語は `onSignal` なし。yield の検査は同じ）。入れ子の駆動役もそのまま `drive`
+4. `write-tracking.js` を消し、`TrackingRecorder`・`TrackedMap`・`noteHeapWrite` を `js-interpreter/core` から取る。言語の足し分：
+   - **Java**：`invalidate()` はコアにある（呼ぶ所はそのまま）
+   - **Python**：足し分なし
+   - **C/C++**：`TrackedMap` の `shared` はコアにある。`CachingSeen`・書き込みの通し番号・`recorded`（一度も写していない箱）は C に残す：`TrackingRecorder` を継いで `createSeen()`（`CachingSeen` を返す）と `afterSnapshot(seen)`（印付け）を上書きし、`TrackedMap` を継いで `noteWrite(k)` で通し番号を進め（`this.owner?.refs?.has(k)`）、`noteHeapWrite(block)` は C の関数で `recorded` を見てからコアの `noteHeapWrite()` を呼ぶ
+5. 手順 2 と同じ物を移した後に作り、全部が同じことを確かめる。全テスト・わざと壊す確認（駆動役と `TrackedMap` の壊し方は共通コアのテストへ移ったので外す）
+6. 深さの上限を 3,000 段にする（Python は本物の `RecursionError` のまま）。`tests/ui-deep-recursion.test.js` が通ることを確かめる（画面の作業ブランチのタグを、XR-021 を直したもの以降に上げる）
+7. CI の参照（共通コア・画面のタグ）を上げる

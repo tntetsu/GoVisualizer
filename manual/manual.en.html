@@ -228,7 +228,7 @@
         <li>Goroutines run in the order of real Go run with <code>GOMAXPROCS=1</code> (real Go usually runs several at once, so the order changes from run to run). When two or more <code>case</code>s of a <code>select</code> are ready, one is chosen with a fixed random seed, so the same one is chosen on every run</li>
         <li><code>time.Sleep</code> and <code>time.After</code> use a simulated clock. Nothing really waits; when every goroutine is waiting, the clock jumps to the next timer</li>
       </ul>
-      <p>When function calls nest more than 1,000 levels deep (counting <code>main</code>), the program stops with the runtime error “runtime: goroutine stack exceeds 1000000000-byte limit” (the same message as real Go). (Real Go grows the stack and runs much deeper.)</p>
+      <p>When function calls nest more than 3,000 levels deep (counting <code>main</code>), the program stops with the runtime error “runtime: goroutine stack exceeds 1000000000-byte limit” (the same message as real Go). (Real Go grows the stack and runs much deeper.)</p>
 
       <h3 id="input">Reading input</h3>
       <p>GoVisualizer runs the whole program first and then lets you step through it, so you cannot type input while it runs. Write the values to read in the <strong>Input</strong> box below the source before pressing “▶ Run”.</p>

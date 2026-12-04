@@ -27,7 +27,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | 文書を変えたら、文書のテストを通す。文書が指すファイルは実在する。ADR の写しに反映済みの印 | テスト。文書を変えたコミットの前に、`commit-gate.py` がその場で流す（Cpp-HAR-021・022） | [`tests/docs.test.js`](../../tests/docs.test.js) |
 | 他のリポジトリに回した課題を、報告書に書くだけで終わらせない | 台帳 `../agentic-coding-notes/cross-repo/`。SessionStart の hook [`.claude/hooks/cross-repo-ledger.py`](../../.claude/hooks/cross-repo-ledger.py)（Cpp-HAR-016） | `tests/docs.test.js`・`tests/harness.test.js` |
 | セッションを終えても、次のセッションで続きができる | Stop の hook [`.claude/hooks/handoff-gate.py`](../../.claude/hooks/handoff-gate.py)（書かせる。Cpp-HAR-020）と SessionStart の hook [`.claude/hooks/handoff-show.py`](../../.claude/hooks/handoff-show.py)（見せる。Cpp-HAR-027） | `tests/harness.test.js` |
-| 呼び出しの深さの上限まで再帰しても、画面が止まらない（エンジンのテストだけでは見つからない） | テスト（Cpp-HAR-033。上限 `MAX_CALL_DEPTH` の深さの止まらない再帰を、ブラウザで最後まで進めて全タブを開く）。わざと壊す確認に「上限を 3000 段にする」。上限は今 1,000 段（台帳 XR-021 が直ったら 3,000 段に戻す） | `tests/ui-deep-recursion.test.js` |
+| 呼び出しの深さの上限まで再帰しても、画面が止まらない（エンジンのテストだけでは見つからない） | テスト（Cpp-HAR-033。上限 `MAX_CALL_DEPTH` の深さの止まらない再帰を、ブラウザで最後まで進めて全タブを開く）。わざと壊す確認に「上限をなくす」。上限は 3,000 段（12-04、台帳 XR-021 を画面の作業ブランチで直して戻した。XR-030） | `tests/ui-deep-recursion.test.js` |
 | ループ（段階 L）に許さないこと（push・タグ・`gh`・リポジトリの外への書き込み・ハーネスとループ自身の変更）を止める。人に返す条件・上限で止まる。hook が効かなければ起動しない | hook `loop-guard.py`（環境変数 `GOVIS_LOOP=1` のときだけ働く）と起動スクリプト `scripts/loop.mjs`（[docs/loops/README.md](../loops/README.md)） | `tests/loop.test.js` |
 | 7 つの hook が、決まった出来事に登録されている | `.claude/settings.json` | `tests/harness.test.js`（段階 S の終わりの条件） |
 

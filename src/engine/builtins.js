@@ -19,7 +19,7 @@ import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.j
 import { parseInt, parseUint, parseFloat, parseBool, formatFloat } from './strconv.js';
 import { GoPanic } from './errors.js';
 import { arrayOf } from './types.js';
-import { noteHeapWrite } from './write-tracking.js';
+import { noteHeapWrite } from 'js-interpreter/core';
 
 const tuple = (values) => ({ __type__: 'GoTuple', values });
 

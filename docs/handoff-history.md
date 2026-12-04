@@ -242,7 +242,7 @@
   - 画面：循環を含む値・BigInt の、変わっていないのに出ていた「変わった」の強調が消える（Python 14,777 件・Java 11,842 件・Go の test:dom で 3 本。JS・C・C++ は 0 件。逆向きは起こらない）
   - 移すときに直したこと：Python の tuple の写しは凍結されていて付け替えで落ちた。参照のまま残す値（Python の小数など）は同じ物かで比べる
 - 確かめたこと（GoVisualizer）：`npm test` 277 件・`coverage:check`・`test:dom`（18 本・1,278 件の表示が同じ）・わざと壊す確認（mutation。47 通り）
-- **記録の時間の 2 乗を直した**（田中さん「時間の 2 乗を直す方を進めて」。このリポジトリだけ）：[src/engine/write-tracking.js](../src/engine/write-tracking.js)。書き込みを数え、前のイベントから外側のフレームに書き込みがなければ、外側のフレームを写さない。中身の書き換えは評価器が `noteHeapWrite()` で知らせる（知らせ忘れると古い表示。テストとわざと壊す確認 3 通りで守る）。sum(3000) 81 秒 → 0.6 秒、fib(20) 約 6 秒 → 約 2 秒。追跡あり・なしのトレースが 84 本で同じ。呼び出しの深さの上限は 3,000 段（メモリの 2 乗が残る。トレースの形を変えないと越えられない）。スライスの元の配列に暫定の上限 2^20 個（HAR-004）
+- **記録の時間の 2 乗を直した**（田中さん「時間の 2 乗を直す方を進めて」。このリポジトリだけ）：エンジンの write-tracking.js（12-04 に共通コアへ移した）。書き込みを数え、前のイベントから外側のフレームに書き込みがなければ、外側のフレームを写さない。中身の書き換えは評価器が `noteHeapWrite()` で知らせる（知らせ忘れると古い表示。テストとわざと壊す確認 3 通りで守る）。sum(3000) 81 秒 → 0.6 秒、fib(20) 約 6 秒 → 約 2 秒。追跡あり・なしのトレースが 84 本で同じ。呼び出しの深さの上限は 3,000 段（メモリの 2 乗が残る。トレースの形を変えないと越えられない）。スライスの元の配列に暫定の上限 2^20 個（HAR-004）
 - 見つけたこと（Python の側。共有と関係ない）：Python の `id()` の見かけの番号が、同じプロセスで実行し直すと続きから振られる（Go の `0xc000…` と同じ誤りで、Go は直した）
 - push（田中さんの許可）：JSInterpreter の `feature/interp-core`（b39951c）とタグ `multilang-core-2026.12.01`、GoVisualizer の main（8bfebc2）、agentic-coding-notes（3ebe328。共有のリポジトリで、ほかのセッションの未 push の 1 コミット 38b6960「XR-015 を済みに」も一緒に出た）。GoVisualizer の CI は成功（run 46629370096、約 4 分）
 - push：書き込みの追跡（5b14985）。CI は成功（run 46645019869、約 4 分）
@@ -318,3 +318,22 @@
      packages.js・check.js（`iter.Pull`/`Pull2` と、型 `Seq`/`Seq2` から V を読む）。例 `tests/cases/135〜138`・`tests/compile-errors/254・255`。npm test 731 件が通った（compile-errors を足す前）
    - 画面（`../JSVisualizer-multilang`）：state-view のつなぎ目の線・呼んだ側のカードを描かない、i18n の `flow-join`、style.css。3 例 × 全タブ × 2 時点でブラウザのエラー 0 件
    - 進捗ファイルに P8-009（Pull の残り）・P8-010（サンプル 48・マニュアル）。済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット。まだのもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中から呼んだ関数での `next()`
+
+## 12-04（Phase 8 の後半：ループの 10 回目・片付け・報告書。共通化のセッションで引継ぎから移した）
+
+10. **ループの 10 回目の起動は済んだ**（12-04、田中さん「push して、ループを起動してください」。0071〜0080、P8-001〜010 がすべて 1 回目で済み、約 2 時間 22 分・13.93 ドル、inbox なし、回数の上限で止まった）。
+   push 済み：画面 ab16195・タグ multilang-2026.12.04.5、GoVisualizer f6f067b（CI run 47269135625 は成功）、agentic-coding-notes 27c1634。
+   **push はまだ**：GoVisualizer の 21 コミット（18d240e と、ループの 07c24f4 まで）。コミットしていない変更は引継ぎだけ。各回の中身は各回のコミットと docs/loops/runs/ の 0071〜0080
+   - P8-001〜007：check.js の `rangeFuncYield`、interpreter.js の `rangeFunc`（本体 `main-range1`・4 つの panic）・`iterStd`（slices・maps のイテレーター）、`iter.Seq`/`Seq2`（`pkgGenericType`）、
+     `tests/tools/dlv-states.js` の本体のフレーム。例 `tests/cases/139〜155`・`compile-errors/256〜277`。P8-008・010：サンプル 47_iterators・48_iter_pull（39 本）、マニュアルの「イテレーターの見方」（**画像はまだ**）・README
+   - ループが残したこと（人が判断）：(1) マニュアルの節の画像（撮影の場面を人が足す） (2) 0078 で待つ間に自分の書いた知らせの形の文を本物と取り違えた（0027 と同じ。prompt.md か仕組みで直し、記録する）
+     (3) coverage の古い登録 1 件（check.js の `break;`）を外す (4) ゴルーチンの番号が本物と違う（コルーチンは本物 7・エンジン 2。今までと同じ扱い）
+   - 前から残っているもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中からの `next()`、`sum += <-ch` の 1 行の Delve との順の食い違い
+11. **push して、片付けと報告書**（12-04、田中さん「push して、案のとおりで進めてください」。95ea59b まで push 済み）：
+   (1) マニュアルの画像（撮影の場面 `rangeFunc`・`pull`、画像 2 枚 × 2 言語。撮り直しで描き方がぶれただけの 5 枚は元に戻した）
+   (2) [LOOP-001](loops/LOOP-001-imagined-task-notification.md)（ループの間は確認を run_in_background で流すのを loop-guard.py が止める・prompt.md の 4・README の 7 節・わざと壊す確認（mutation）に 1 通り）
+   (3) coverage の古い登録（check.js の `break;`）を外した。Phase 8 の報告書 [phase8-report.md](phase8-report.md)、開発計画書・CLAUDE.md を済みに。**Phase 8 は済み**
+   - 新しく見つけた残り：関数リテラルが取り込んだ変数に、コールスタックで型の名前が付かない（Phase 8 より前から）
+12. **確認とコミットは済み、push は田中さんの確認待ち**：npm test 789 件、coverage・test:dom（39 本は変わらず）・わざと壊す確認（mutation）85 通り。
+   3 つ同時は 549 秒で前景の上限 10 分に近かったので、LOOP-001 でループには 2 回に分けさせた（coverage と test:dom の同時 153 秒、mutation:check 421 秒）。
+   push の後は共通化（XR-030）→ RsVisualizer

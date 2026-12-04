@@ -16,7 +16,8 @@
 import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
 import { drive, TICK, GOSCHED, BLOCK, Scheduler, Handoff } from './trampoline.js';
 import { registerEnglish } from './messages-en.js';
-import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
+import { TrackedMap, noteHeapWrite } from 'js-interpreter/core';
+import { GoRecorder } from './flows.js';
 import { GoPanic, ExitSignal, GoCompileError, GoUnsupportedError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
@@ -36,14 +37,13 @@ import { RaceDetector } from './race.js';
 /**
  * 呼び出しの深さ（フレームの数）の上限。評価器はトランポリンなので JS のスタックではあふれない（ADR-005）。
  * 記録は、変わっていない写しを前のイベントと共有し（共通コアの ADR-018）、書き込みがなければ外側のフレームを写さない
- * （write-tracking.js）。それでもトレースはイベントごとにフレームの数の長さの配列を持つので、フレームを積むたびに
+ * （共通コアの TrackingRecorder。JSInterpreter の ADR-019）。それでもトレースはイベントごとにフレームの数の長さの配列を持つので、フレームを積むたびに
  * 深さの長さの配列ができ、メモリは深さの 2 乗で増える（sum(3000) 0.6 秒・86 MB、sum(10000) 5 秒・840 MB）。
  * 無限の再帰が 3,000 段で 1.2 秒・105 MB で止まる。
- * **今は 1,000 段**：画面（JSVisualizer の作業ブランチの呼び出しツリー）が深さだけ再帰し、3,000 段近くで JS のスタックを使い切る
- * （CppVisualizer の HAR-033・台帳 XR-021。2,000 段までは手元の Chromium で動くが、Safari・Firefox はスタックが小さいことがある）。
- * XR-021 が直ったら 3,000 段に戻す（tests/ui-deep-recursion.test.js が、上限の深さで画面が動くことを確かめる）
+ * 画面（JSVisualizer の作業ブランチの呼び出しツリー）も、深さだけ再帰せずにたどる（台帳 XR-021。12-04 に直した。それまでは 1,000 段にしていた）。
+ * tests/ui-deep-recursion.test.js が、上限の深さで画面が動くことを確かめる
  */
-export const MAX_CALL_DEPTH = 1000;
+export const MAX_CALL_DEPTH = 3000;
 
 /** break・continue（ラベル付きも） */
 class GoBreak extends BreakSignal { constructor(label = null) { super(); this.label = label; } }
@@ -74,7 +74,7 @@ function goCloneHook(val, clone, seen) {
 export const cloneValue = createCloner(goCloneHook);
 
 export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
-  return new TrackingRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
+  return new GoRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
 }
 
 /** プログラム（Program のノード）を最後まで実行する */
@@ -104,7 +104,7 @@ const isTuple = (v) => v?.__type__ === 'GoTuple';
 export class GoScope extends Scope {
   constructor(parent = null, kind = 'block') {
     super(parent, kind);
-    this.bindings = new TrackedMap(this);   // 書き込みを数える（write-tracking.js）
+    this.bindings = new TrackedMap(this);   // 書き込みを数える（共通コアの TrackingRecorder）
     this.frame = parent?.frame ?? null;
     this.fn = parent?.fn ?? null;
   }

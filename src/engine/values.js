@@ -15,7 +15,7 @@
  * - 関数の値：{ __type__: 'JSFunction', name, params, … }（画面が関数と見なす形。不変なので複製しない）
  */
 import { under, isAggregate, isArray, isStruct, T, typeString } from './types.js';
-import { noteHeapWrite } from './write-tracking.js';
+import { noteHeapWrite } from 'js-interpreter/core';
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 

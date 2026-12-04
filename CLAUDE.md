@@ -20,7 +20,7 @@
 - パーサーは `@lezer/go` ＋ 自前の AST 変換（式の骨組みは組み直す。構文エラーの説明は自前。ADR-001）
 - **人が決めることと、ループに任せることを分ける**（[docs/start-plan.md](docs/start-plan.md) の 1 節）。設計の判断（ADR）と共有の土台の変更は人とのセッションで、決まった範囲を埋める作業はループ（段階 L で作る）で行う
 
-**現在のステータス**（2026-12-04）: **段階 S・Phase 0（スパイク）は済み**（Go）。`@lezer/go` は式の骨組みを組み直して使う（ADR-001）。値の表現・型の検査・本物との比べ方は ADR-002〜004。本物の Go・Delve との比較がすべて一致し、全ビューに載った。Phase 1（スライスの見せ方。ADR-006）・段階 L（ループを作る）・Phase 2〜3（ループで 31 項目）・Phase 4（アプリ。2026-12-03 に GitHub Pages で公開）・Phase 5（ジェネリクス。ADR-007）・Phase 6（実行の流れの設計。ADR-008）・Phase 7（ゴルーチンとチャネル。ADR-009）・Phase 8（イテレーター。ADR-010）も済み。次は共通化（XR-030）。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
+**現在のステータス**（2026-12-04）: **段階 S・Phase 0（スパイク）は済み**（Go）。`@lezer/go` は式の骨組みを組み直して使う（ADR-001）。値の表現・型の検査・本物との比べ方は ADR-002〜004。本物の Go・Delve との比較がすべて一致し、全ビューに載った。Phase 1（スライスの見せ方。ADR-006）・段階 L（ループを作る）・Phase 2〜3（ループで 31 項目）・Phase 4（アプリ。2026-12-03 に GitHub Pages で公開）・Phase 5（ジェネリクス。ADR-007）・Phase 6（実行の流れの設計。ADR-008）・Phase 7（ゴルーチンとチャネル。ADR-009）・Phase 8（イテレーター。ADR-010）も済み。共通化（XR-030）は共通コア・画面・Go が済み。段階ごとの内容は [docs/development-plan.md](docs/development-plan.md) の 4 節の表（経緯はそちらを正とし、ここには書き足さない）。今の作業の状態は [docs/handoff.md](docs/handoff.md)。どの文書が正かは [docs/sources-of-truth.md](docs/sources-of-truth.md)。
 
 ## 関連リポジトリ
 
@@ -46,7 +46,7 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 
 - JSInterpreter・JSVisualizer・BhvVisualizer の **main には触らない**（**hook が強制する**）。マージは学期後（2027 年 2 月以降。台帳 XR-001）
 - 画面・共通コアに Go のために足すもの（スライスの見せ方・ゴルーチン）は、**作業ブランチ**に足す。足したら、JS 版・Python 版・Java 版・C/C++ 版の画面が変わらないことを確かめる（Phase 1 で `scripts/check-siblings.mjs` を写す）
-- **土台の参照はタグで固定する**。2026-12-04 時点の最新は、JSInterpreter の `multilang-core-2026.12.01`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.04.5`。CI はこのタグを参照する（`tests/harness.test.js` が CI の `env` との食い違いを調べる）
+- **土台の参照はタグで固定する**。2026-12-04 時点の最新は、JSInterpreter の `multilang-core-2026.12.04`・`multilang-master-2026.11.25.2`、JSVisualizer の `multilang-2026.12.04.6`。CI はこのタグを参照する（`tests/harness.test.js` が CI の `env` との食い違いを調べる）
 - 手元の開発は、兄弟ディレクトリの worktree を `file:` で参照する（`package.json`）
 
 ### ハーネス（[docs/harness/](docs/harness/README.md)）

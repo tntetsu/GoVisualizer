@@ -2,8 +2,8 @@
  * trampoline.js — 評価器の駆動役（トランポリン。ADR-005）
  *
  * 評価器の関数（interpreter.js の evaluate など）はジェネレーター関数で、子の評価を `yield 子のジェネレーター` で駆動役に渡す。
- * 駆動役は、ジェネレーターのスタックを JS の配列で持つので、Go の再帰が深くなっても JS のスタックは深くならない
- * （再帰の深さの上限はメモリだけ）。
+ * 駆動役そのもの（drive・Trampoline）は共通コアにある（JSInterpreter の ADR-019。台帳 XR-030）。ここには Go の合図と
+ * ゴルーチンのスケジューラーを置く。
  *
  * 止まる所（ジェネレーターが文字列を yield する）：
  * - 'tick'  … 文に入った所。Phase 5 のゴルーチンの切り替えの単位。今は何もせずに続ける
@@ -13,6 +13,8 @@
  * 記録は共通コアの Recorder の enter()・exit()（子の評価を yield ではさむ）。変わっていない写しは前のイベントと共有する
  * （共通コアの ADR-018。GoVisualizer で作って確かめ、共通コアへ移した。台帳 XR-016）
  */
+
+import { drive as coreDrive, Trampoline, CONTINUE, PAUSE } from 'js-interpreter/core';
 
 export const TICK = 'tick';
 /** 今のゴルーチンが待つ（チャネル・sync）。待ちの列に自分を入れてから yield する */
@@ -29,40 +31,23 @@ export class Handoff {
   constructor(to, how) { this.to = to; this.how = how; }
 }
 
+/** 入れ子の駆動役（組み込みの側から利用者の関数を呼び戻す所）の合図：流れは切り替えず、止まる所（'tick' など）は続ける（ADR-005 の決定の 4） */
+function nestedSignal(v) {
+  if (v instanceof Handoff) throw new Error('組み込みの関数の中から呼ばれた関数では、iter.Pull の next・stop はまだ使えません');
+  return typeof v === 'string' ? CONTINUE : undefined;
+}
+
 /**
- * ジェネレーター gen を最後まで動かして、戻り値を返す。子のジェネレーターが投げた例外は、親のジェネレーターの中へ投げ直す
- * （親の try・catch・finally が普通の関数の呼び出しと同じに働く）。
+ * ジェネレーター gen を最後まで動かして、戻り値を返す（共通コアの drive。ADR-019）。
  * 組み込みの側から利用者の関数を呼び戻す所（fmt が String() を呼ぶ）も、これで入れ子に回す（ADR-005 の決定の 4）
  * @param {Generator} gen
  */
-export function drive(gen) {
-  const stack = [gen];
-  let val, err, hasErr = false;
-  for (;;) {
-    const top = stack[stack.length - 1];
-    let r;
-    try {
-      if (hasErr) { hasErr = false; r = top.throw(err); err = undefined; }
-      else r = top.next(val);
-    } catch (e) {
-      stack.pop();
-      if (!stack.length) throw e;
-      hasErr = true; err = e; val = undefined;
-      continue;
-    }
-    if (r.done) {
-      stack.pop();
-      if (!stack.length) return r.value;
-      val = r.value;
-      continue;
-    }
-    val = undefined;
-    // 入れ子の駆動役（組み込みの側から利用者の関数を呼び戻す所）の中では、流れを切り替えられない
-    if (r.value instanceof Handoff) throw new Error('組み込みの関数の中から呼ばれた関数では、iter.Pull の next・stop はまだ使えません');
-    // 止まる所（'tick' など）：入れ子の駆動役（組み込みの側から利用者の関数を呼び戻す所）では切り替えない（ADR-005 の決定の 4）
-    if (typeof r.value === 'string') continue;
-    stack.push(r.value);
-  }
+export function drive(gen) { return coreDrive(gen, nestedSignal); }
+
+/** スケジューラーの合図：待つ・Gosched・手渡しで止まり、ほかの止まる所（'tick' など）は続ける */
+function schedSignal(v) {
+  if (v === BLOCK || v === GOSCHED || v instanceof Handoff) return PAUSE;
+  return typeof v === 'string' ? CONTINUE : undefined;
 }
 
 /**
@@ -112,7 +97,7 @@ export class Scheduler {
 
   /** ゴルーチンを作る（まだ動かさない） */
   #make(gen, info) {
-    const g = { id: this.all.length + 1, stack: [gen], val: undefined, err: undefined, hasErr: false, state: 'runnable', wait: null, ...info };
+    const g = { id: this.all.length + 1, t: new Trampoline(gen), state: 'runnable', wait: null, ...info };
     this.all.push(g);
     return g;
   }
@@ -138,7 +123,7 @@ export class Scheduler {
   ready(g, val) {
     g.state = 'runnable';
     g.wait = null;
-    g.val = val;
+    g.t.resume(val);
     this.recorder.updateFlow?.(g);
     this.#putNext(g);
   }
@@ -209,29 +194,5 @@ export class Scheduler {
   }
 
   /** ゴルーチン g を、待つ・Gosched・終わるまで動かす */
-  #step(g) {
-    const stack = g.stack;
-    for (;;) {
-      const top = stack[stack.length - 1];
-      let r;
-      try {
-        if (g.hasErr) { g.hasErr = false; const e = g.err; g.err = undefined; r = top.throw(e); }
-        else { const v = g.val; g.val = undefined; r = top.next(v); }
-      } catch (e) {
-        stack.pop();
-        if (!stack.length) throw e;
-        g.hasErr = true; g.err = e;
-        continue;
-      }
-      if (r.done) {
-        stack.pop();
-        if (!stack.length) return { done: true, value: r.value };
-        g.val = r.value;
-        continue;
-      }
-      if (r.value === BLOCK || r.value === GOSCHED || r.value instanceof Handoff) return { op: r.value };
-      if (typeof r.value === 'string') continue;
-      stack.push(r.value);
-    }
-  }
+  #step(g) { return g.t.run(schedSignal); }
 }
