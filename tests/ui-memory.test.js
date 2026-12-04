@@ -95,3 +95,59 @@ test('ADR-006（画面）：構造体のフィールドのスライスも、len�
   assert.match(await cell.getAttribute('data-ref-cell'), /^\d+\|0$/);
   assert.deepEqual(page.errors, []);
 });
+
+test('ADR-006 の追記 1（画面）：長い配列は 10 個ずつの行に折り返し、100 個まで描く。帯は行ごとに分けて描く', async () => {
+  const page = await memoryAtEnd('\ta := make([]int, 30, 40)\n\tfor i := range a {\n\t\ta[i] = i\n\t}\n\ts := a[20:28]\n\ts = append(s, 99)\n\tfmt.Println(s)');
+  const box = page.locator('.mv-heap-content .mv-heap-obj .mv-heap-cells');
+  assert.match(await box.getAttribute('class'), /\bmv-cells-rows\b/);
+  assert.equal(await box.locator(':scope > [data-cell-key]').count(), 40);   // 24 個で切らない
+  assert.equal(await box.locator('.mv-heap-overflow').count(), 0);
+  const id = await page.locator('.mv-heap-content .mv-heap-obj').getAttribute('data-heap-id');
+  assert.equal(await ptr(page, 's').getAttribute('data-ref-cell'), `${id}|20`);
+  const r = await page.evaluate(() => {
+    const cells = document.querySelector('.mv-heap-content .mv-heap-cells');
+    const cell = (k) => [...cells.children].find(c => c.dataset.cellKey === String(k)).getBoundingClientRect();
+    const svg = document.querySelector('svg.mv-arrows').getBoundingClientRect();
+    const segs = [...document.querySelectorAll('line.mv-slice-band[data-slice="s"]')]
+      .filter(l => l.getAttribute('y1') === l.getAttribute('y2'))
+      .map(l => ({ x1: Number(l.getAttribute('x1')), x2: Number(l.getAttribute('x2')), y: Number(l.getAttribute('y1')), cap: l.classList.contains('mv-slice-band--cap') }));
+    return {
+      segs, c0: cell(0).left - svg.left, c20: cell(20).left - svg.left, c28: cell(28).right - svg.left, c29: cell(29).right - svg.left,
+      c30: cell(30).left - svg.left, c39: cell(39).right - svg.left, row3: cell(20).bottom - svg.top, row4: cell(30).top - svg.top,
+      cellsRight: cells.getBoundingClientRect().right, panelRight: document.querySelector('.mv-heap-panel').getBoundingClientRect().right,
+    };
+  });
+  const near = (a, b) => Math.abs(a - b) < 1;
+  assert.ok(near(r.c0, r.c30), `列がそろっていない：${JSON.stringify(r)}`);
+  // 3 行目（20〜29）：20〜28 の実線と 29 の点線、4 行目（30〜39）：点線。3 行目の帯は 3 行目と 4 行目のあいだ
+  const row3 = r.segs.filter(s => s.y > r.row3 && s.y < r.row4);
+  assert.ok(row3.some(s => !s.cap && near(s.x1, r.c20) && near(s.x2, r.c28)), `3 行目の実線がない：${JSON.stringify(r)}`);
+  assert.ok(row3.some(s => s.cap && near(s.x1, r.c28) && near(s.x2, r.c29)), `3 行目の点線がない：${JSON.stringify(r)}`);
+  assert.ok(r.segs.some(s => s.cap && s.y > r.row4 && near(s.x1, r.c30) && near(s.x2, r.c39)), `4 行目の点線がない：${JSON.stringify(r)}`);
+  assert.ok(r.cellsRight <= r.panelRight + 1, `箱がヒープの欄からはみ出す：${JSON.stringify(r)}`);
+  assert.deepEqual(page.errors, []);
+});
+
+test('ADR-006 の追記 2（画面）：一番内側のフレームの帯は濃く、ほかのフレームの帯は薄い。フレームにマウスを載せると、そのフレームの帯が濃くなる', async () => {
+  const page = await site.open({ sample: '10_merge_sort', human: 12, tab: 'memory' });
+  const top = page.locator('.mv-frame.mv-frame--top');
+  const topIndex = await top.getAttribute('data-frame-index');
+  const all = page.locator('svg.mv-arrows line.mv-slice-band[data-slice="a"]');
+  assert.ok(await all.count() >= 6, 'a の帯が 2 本以上ない');
+  const info = () => all.evaluateAll(ls => ls.map(l => ({ f: l.getAttribute('data-frame-index'), other: l.classList.contains('mv-slice-band--other'), hover: l.classList.contains('mv-slice-band--hover') })));
+  const before = await info();
+  assert.ok(before.every(b => b.other === (b.f !== topIndex)), `一番内側の帯だけが濃い、になっていない：${JSON.stringify(before)}`);
+  assert.ok(before.some(b => !b.other) && before.some(b => b.other));
+  // main の nums の帯も薄い
+  assert.ok(await page.locator('svg.mv-arrows line.mv-slice-band--other[data-slice="nums"]').count() >= 1);
+  // 外側のフレーム（mergeSort の 2 段目）にマウスを載せる
+  const outer = page.locator('.mv-frame:not(.mv-frame--top)').first();
+  const outerIndex = await outer.getAttribute('data-frame-index');
+  await outer.hover();
+  const hovered = await info();
+  assert.ok(hovered.filter(b => b.f === outerIndex).every(b => b.hover) && hovered.some(b => b.f === outerIndex), `載せたフレームの帯が濃くならない：${JSON.stringify(hovered)}`);
+  assert.ok(hovered.filter(b => b.f !== outerIndex).every(b => !b.hover));
+  await page.mouse.move(1, 1);
+  assert.ok((await info()).every(b => !b.hover), 'マウスを離しても濃いまま');
+  assert.deepEqual(page.errors, []);
+});
