@@ -60,15 +60,15 @@
 7. **競合・デッドロック・リークのサンプルを足した**（12-04、田中さんの依頼）：`44_data_race_counter`（`-race` と同じ組）・`45_deadlock`・`46_goroutine_leak`（37 本に。マニュアルの数と表・Phase 7 の報告書に追記）。
    `tests/race.test.js` の対象にサンプルも加えた。npm test 724 件・わざと壊す確認（mutation）84 通り・3 本 × 全タブのブラウザのエラー 0 件。**コミット・push はまだ**
    - 残した課題：`sum += <-results`（受け取りで待つ式の中の代入）の 1 行で、Delve の列と順が食い違った（本物は `k=1` の後に `sum=1`）。サンプルは 2 行に分けて避けた。エンジンと Delve の観察のどちらの問題かは未調査（ループの項目にする候補）
-8. **コミットした**（12-04、田中さん「コミットして、iter.Pull の土台を先に進めてください」）：GoVisualizer 080b155・agentic-coding-notes 27c1634（どちらも push はまだ）
-9. **iter.Pull の土台を作った**（同じ指示。コミット済み・push はまだ）：ADR-010 の 2 の追記のとおり。
+9. **iter.Pull の土台を作った**（同じ指示）：ADR-010 の 2 の追記のとおり。
    - エンジン：trampoline.js（`Handoff`・`Scheduler.coro`）、write-tracking.js（`switchFlow` の `next`/`yield` でスタックをつなげる・`joinedTo`/`base`）、interpreter.js（関数の値の `native`・`iterPull`）、
      packages.js・check.js（`iter.Pull`/`Pull2` と、型 `Seq`/`Seq2` から V を読む）。例 `tests/cases/135〜138`・`tests/compile-errors/254・255`。npm test 731 件が通った（compile-errors を足す前）
    - 画面（`../JSVisualizer-multilang`）：state-view のつなぎ目の線・呼んだ側のカードを描かない、i18n の `flow-join`、style.css。3 例 × 全タブ × 2 時点でブラウザのエラー 0 件
    - 進捗ファイルに P8-009（Pull の残り）・P8-010（サンプル 48・マニュアル）
-   - 済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5（**push はまだ**）→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット
+   - 済み：`check-siblings --all`（5 言語すべて同じ）→ 画面 ab16195・タグ multilang-2026.12.04.5→ CI の参照を .5 に → coverage・test:dom・わざと壊す確認（mutation）→ コミット
    - まだのもの：メモリのビューの一時停止中のジェネレーターの箱、組み込みの関数の中から呼んだ関数での `next()`
-10. **その後**：ループの起動（P8-001〜010。許可）。その後に共通化（XR-030）→ RsVisualizer
+10. **push して、ループを起動した**（12-04、田中さん「push して、ループを起動してください」）：画面 ab16195・タグ multilang-2026.12.04.5、GoVisualizer f6f067b（前のセッションの 7d1af13・a68cdf7 を含む）、agentic-coding-notes 27c1634。
+   ループの 10 回目の起動（`--items 10 --hours 4`。P8-001〜010）。**実行中は、人のセッションはこのリポジトリのファイルに触らない**。終わったら記録（`docs/loops/runs/`）と inbox を読み、push（許可）。その後に共通化（XR-030）→ RsVisualizer
 
 ### 利用者とのやり取りで決まっていること
 
