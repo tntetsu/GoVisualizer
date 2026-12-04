@@ -13,7 +13,7 @@
 | 範囲 | `go` 文、チャネル（型と向き・バッファ・`close`・`range`・`v, ok`）、`select`（`default`・決まった種の乱数）、`sync.WaitGroup`・`Mutex`、`time.Sleep`・`time.After`（仮の時計）、デッドロック・ゴルーチンの中の panic（本物の文面） |
 | データ競合 | ベクトル時計で「先に起きた」をたどり、同期のない読み書きの組を候補としてイベントに記録（`races`）。本物の `go run -race` の報告と比べる |
 | 本物との比べ方 | 出力は本物を `GOMAXPROCS=1` で動かして順まで比べる（同期で決まらない順に頼る例は `_anyorder`）。変数の状態の列は Delve でゴルーチンごとに比べる（`-tags=faketime`） |
-| サンプル | `41_goroutines`・`42_channels`・`43_select`（34 本に） |
+| サンプル | `41_goroutines`・`42_channels`・`43_select`（34 本に）。**追記（2026-12-04、田中さんの依頼）**：`44_data_race_counter`（競合の候補の印・Mutex で守った方は印なし）・`45_deadlock`（`close` の忘れ）・`46_goroutine_leak`（`close` の忘れで待ったまま残る worker）を足した（37 本に）。44 は `-race` との比べ（`tests/race.test.js`）の対象にサンプルも加えた |
 | 画面 | コールスタック・メモリ・ヒートマップ・実行トレース・ライフタイム（3 節）。画面の作業ブランチのタグ `multilang-2026.12.04`〜`.3`。JS・Python・Java・C・C++ の画面は変わらない（`check-siblings --all`） |
 | マニュアル | 「ゴルーチンとチャネルの見方」の節と画像 3 枚 × 2 言語、使える範囲・本物と違うところ・困ったとき |
 

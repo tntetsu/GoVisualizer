@@ -1,6 +1,6 @@
 /**
  * データ競合の候補（ADR-009 の 3）：エンジンが記録した組（イベントの races）を、本物の `go run -race` の報告と比べる。
- * 比べるのは tests/cases/ の名前に _race_（競合のある例）・_norace_（ない例）を含む例。
+ * 比べるのは tests/cases/ と samples/go/ の名前に _race_（競合のある例）・_norace_（ない例）を含む例（サンプルの 44 も。2026-12-04）。
  * 組は「今の読み書きの行 / 前の読み書きの行」の集まり（tests/tools/race-report.js）
  */
 import { test } from 'node:test';
@@ -13,13 +13,14 @@ import { runGo } from '../src/engine/go-debugger.js';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
 const CASES = join(ROOT, 'tests/cases');
+const DIRS = [CASES, join(ROOT, 'samples/go')];
 
 /** エンジンが記録した競合の候補（全部のイベントの races） */
 const mineRaces = (src) => runGo(src, { maxSteps: 2_000_000 }).trace.flatMap(e => e.races ?? []);
 
-for (const f of readdirSync(CASES).filter(x => /_(no)?race_/.test(x) && x.endsWith('.go')).sort()) {
+for (const [dir, f] of DIRS.flatMap(d => readdirSync(d).filter(x => /_(no)?race_/.test(x) && x.endsWith('.go')).sort().map(x => [d, x]))) {
   test(`データ競合の候補が本物の -race と同じ: ${f}`, { skip: !hasGo() && 'go がない' }, () => {
-    const src = readFileSync(join(CASES, f), 'utf8');
+    const src = readFileSync(join(dir, f), 'utf8');
     const real = runGoRace(src);
     const mine = mineRaces(src);
     assert.deepEqual(raceKeys(mine), raceKeys(real.races));

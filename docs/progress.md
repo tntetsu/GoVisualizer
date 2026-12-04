@@ -100,3 +100,18 @@ ADR-009 の範囲。順は本物の `GOMAXPROCS=1`（trampoline.js の `Schedule
 - [x] P7-006 Delve との比べ方を流れごとに分ける（`tests/tools/dlv-states.js`・`state-changes.js`：ゴルーチンごとの変数の状態の変化の列。Delve でゴルーチンを追えるかを確かめる）。追えたら、ゴルーチンの例の `_nostate` を外し、`tests/line-state.test.js` の「go 文を使う例は _nostate」のテストを、流れごとに比べる形に直す — ゴルーチンの例が Delve と同じ列（試した回数: 0）
 - [x] P7-007 データ競合の候補（ADR-009 の 3）：トレースから「先に起きた」の関係（チャネルの送受信・`close`・`Mutex`・`WaitGroup`・`go` 文）をベクトル時計でたどり、同期のない読み書きの組をイベントに記録する（画面で印を付けるための欄。画面は人とのセッション）。本物の `go run -race` の報告（読んだ行・書いた行の組）を読む道具を tests/tools/ に足して比べる — 競合のある例・ない例が本物の `-race` と同じ（試した回数: 0）
 - [x] P7-008 サンプル `41_goroutines`（`go`・`WaitGroup`）・`42_channels`（生産者と消費者・バッファ・`close` と `range`）・`43_select`、マニュアルの「使える Go の範囲」「まだ使えないもの」・README を直す — サンプルが本物と同じ、`tests/manual.test.js` が通る（試した回数: 0）
+
+## Phase 8：イテレーター（2026-12-04。ADR-010。田中さんが決めた。`iter.Pull` の項目は、人とのセッションが土台（手渡しの流れ `generator`・画面のつなげる描き方）を作ってから足す）
+
+ADR-010 の範囲。`range` で回す関数は流れを足さず、ループの本体を `yield` から呼ばれる関数（フレームの名前は本物と同じ `main-range1`）として記録する。
+本物との比較は今までどおり `tests/oracle.test.js`（出力・終了コード・panic の最初の行）と `tests/line-state.test.js`（Delve。本体のフレームは `main.main-range1`）。
+本物で確かめた動き（`break` で `yield` が `false`・本体の `return` と `defer`・3 つの panic の文面・型の誤りの文面）は ADR-010 の背景にある。
+
+- [ ] P8-001 型の検査：`func(yield func() bool)`・`func(yield func(K) bool)`・`func(yield func(K, V) bool)` を range で回せるようにする（`rangeKind = 'func'`。変数の型は yield の引数の型）。誤りは本物の文面（`func must be func(yield func(...) bool): wrong argument count`・`yield func does not return bool`・`permits only one iteration variable` など）と日本語の説明 — `tests/compile-errors/` の例が本物と同じ最初のエラー（試した回数: 0）
+- [ ] P8-002 実行：イテレーターを、`yield` に当たる関数の値を引数にして呼ぶ。`yield(v)` のたびに、ループの本体を新しいフレーム（名前は本物の付け方の `main-range1`。入れ子・メソッドの中・関数リテラルの中の名前も本物に合わせる）で評価し、各回の最初に LoopBinding を記録する。本体のふつうの終わり・`continue` は `true`、`break` は `false` — `tests/cases/` の例（`break` の後にイテレーターが後始末の出力をする例を含む）が本物と同じ（試した回数: 0）
+- [ ] P8-003 本体の終わり方の残り：本体の中の `return`（値つき・名前つきの結果）、外のループへのラベルつき `break`・`continue`、本体の中の `defer`（囲む関数に積む。`body defer 2, 1, 0` → `find defer` の順）、本体の panic がイテレーターの `defer` を通って伝わる — `tests/cases/` の例が本物と同じ（試した回数: 0）
+- [ ] P8-004 誤った使い方の 3 つの実行時の panic（本物の文面：`range function continued iteration after function for loop body returned false`・`range function recovered a loop body panic and did not resume panicking`・`range function continued iteration after whole loop exit`。日本語の説明つき） — `tests/cases/` の例が本物と同じ最初の行と終了コード（試した回数: 0）
+- [ ] P8-005 `iter` パッケージの型 `iter.Seq[V]`・`iter.Seq2[K, V]`（今は「パッケージの総称型はまだ対応していません」）。`func Count(n int) iter.Seq[int]` のように返す・受け取る・range で回す、`%T` の文面 — `tests/cases/` の例と `tests/compile-errors/` の例が本物と同じ（試した回数: 0）
+- [ ] P8-006 標準のイテレーター（ADR-010 の 3）：`slices` の `All`・`Values`・`Backward`・`Collect`・`Sorted`・`AppendSeq`、`maps` の `Keys`・`Values`・`All`・`Collect`・`Insert`・`Clone`・`Copy`・`DeleteFunc`・`Equal`（イテレーターは利用者の関数と同じく、ステップで中に入れるか・入れないかは今の組み込みの総称関数に合わせる）。`map` の順に頼る出力は比べない — `tests/cases/` の例が本物と同じ（試した回数: 0）
+- [ ] P8-007 Delve との比べ方：`tests/tools/dlv-states.js` の `frameName` に本体のフレーム（`main.main-range1` など）を足し、`range` で回す関数の例を Delve の変数の状態の変化の列と比べる（本体のフレームの変数は囲む関数の変数） — `range` で回す関数の例が Delve と同じ列（試した回数: 0）
+- [ ] P8-008 サンプル `47_iterators`（自作の `Count`・`break` の後始末・`slices.Collect`・`slices.Sorted(maps.Keys(m))`）、マニュアルの「使える Go の範囲」・README の「まだ使えないもの」から `range` で回す関数を外す（`iter.Pull` はまだ） — サンプルが本物と同じ、`tests/manual.test.js` が通る（試した回数: 0）
