@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, patchSemicolons } from '../src/engine/parse.js';
-import { exprString } from '../src/engine/check.js';
+import { exprString, check } from '../src/engine/check.js';
 
 /** main の中の 1 つ目の文の式（代入なら右辺） */
 function exprOf(code) {
@@ -103,12 +103,16 @@ test('まだ対応していない構文は、そう説明する（ゴルーチ�
   const sel = parse('package main\n\nfunc main() {\n\tselect {\n\tcase v, ok := <-ch:\n\tcase x = <-ch:\n\tcase <-ch:\n\tcase ch <- 1:\n\tdefault:\n\t}\n}\n').body[0].body.body[0];
   assert.deepEqual(sel.cases.map(c => [c.comm?.type ?? null, c.recvExpr?.operator ?? null, c.send?.type ?? null, c.default]),
     [['VariableDeclaration', '<-', null, false], ['ExpressionStatement', '<-', null, false], [null, '<-', null, false], [null, null, 'SendStatement', false], [null, null, null, true]]);
-  // 総称関数・総称型は読む（ADR-007。P5-001・P5-004）。パッケージの総称型（list.List[int] のような書き方）はまだ
+  // 総称関数・総称型は読む（ADR-007。P5-001・P5-004）。パッケージの総称型 iter.Seq[int] も読む（P8-005。パッケージの総称関数 slices.Max[[]int] は検査が「まだ」と言う）
   assert.deepEqual(parse('package main\n\nfunc Map[K, V any](x K) K { return x }\n\nfunc main() {}\n').body[0].typeParams.map(t => [t.name, t.constraint.name]), [['K', 'any'], ['V', 'any']]);
   assert.deepEqual(parse('package main\n\ntype S[T any] struct{}\n\nfunc main() {}\n').body[0].typeParams.map(t => t.name), ['T']);
   assert.deepEqual(parse('package main\n\nfunc main() {\n\tvar p Pair[string, int]\n}\n').body[0].body.body[0].typeExpr.args.map(t => t.name), ['string', 'int']);
   assert.equal(msg('x := Max[int](1, 2)'), null);
-  assert.match(msg('x := slices.Max[[]int](s)'), /パッケージの総称関数.*まだ対応していません/);
+  const seq = parse('package main\n\nfunc main() {\n\tvar s iter.Seq2[int, string]\n\tt := iter.Seq[int](f)\n}\n').body[0].body.body;
+  assert.deepEqual([seq[0].typeExpr.kind, seq[0].typeExpr.name, seq[0].typeExpr.qualified, seq[0].typeExpr.args.map(t => t.name)], ['inst', 'iter.Seq2', true, ['int', 'string']]);
+  assert.deepEqual([seq[1].declarations[0].init.callee.kind, seq[1].declarations[0].init.callee.name, seq[1].declarations[0].init.callee.qualified], ['inst', 'iter.Seq', true]);
+  assert.equal(msg('x := slices.Max[[]int](s)'), null);
+  assert.throws(() => check(parse('package main\n\nimport "slices"\n\nfunc main() {\n\t_ = slices.Max[[]int]([]int{1})\n}\n')), /パッケージの総称関数.*まだ対応していません/);
 });
 
 test('型 switch は SwitchStatement に typeSwitch を付ける（変数・初期化の文・case nil・複数の型・default）', () => {

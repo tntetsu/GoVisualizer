@@ -150,6 +150,9 @@ export const PACKAGES = {
   iter: {
     Pull: gen('Seq', 'any', (seq, vs) => f([seq], [f([], [...vs, T.bool]), f([], [])])),
     Pull2: gen('Seq2', 'any', (seq, vs) => f([seq], [f([], [...vs, T.bool]), f([], [])])),
+    // 型 Seq[V]・Seq2[K, V]（P8-005）：make は型引数から中身の型 func(yield func(V) bool) を作る（検査の pkgGenericType）
+    Seq: { genericType: { decl: 'V any', tparams: ['V'], make: (vs) => f([f(vs, [T.bool])], []) } },
+    Seq2: { genericType: { decl: 'K, V any', tparams: ['K', 'V'], make: (vs) => f([f(vs, [T.bool])], []) } },
   },
   fmt: {
     Println: { type: f([anys], [T.int, ERROR], true) },

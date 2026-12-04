@@ -313,6 +313,7 @@ class Checker {
       }
       // 総称型の実体 Stack[int]・Pair[string, int]（ADR-007）
       case 'inst': {
+        if (te.qualified) return this.pkgGenericType(te, env);
         const e = env.lookup(te.name);
         if (!e) throw this.error(`型 ${te.name} が見つかりません`, te, `undefined: ${te.name}`);
         if (e.kind !== 'type') throw this.error(`${te.name} は型ではありません`, te, `${te.name} is not a type`);
@@ -344,6 +345,10 @@ class Checker {
           throw this.error(`${te.name} は、型パラメータの制約（[T ${te.name}]）にだけ書けます（変数の型には使えません）`, te, `cannot use type ${te.name} outside a type constraint: interface contains type constraints`);
         }
         if (m?.isType) return m.type;   // sort.Interface
+        if (m?.genericType) {
+          throw this.error(`総称型 ${te.name}[${m.genericType.decl}] は、型引数を書かないと使えません（${te.name}[int] のように書きます）`, te,
+            `cannot use generic type ${te.name}[${m.genericType.decl}] without instantiation`);
+        }
         throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
       }
       case 'pointer': return pointerTo(this.resolveType(te.elem, env));
@@ -2202,6 +2207,31 @@ class Checker {
     const parts = tps.map((tp, i) => (tps[i + 1]?.constraint === tp.constraint ? tp.name : `${tp.name} ${typeExprString(tp.constraint)}`));
     const full = `${e.name}[${parts.join(', ')}]`;
     return this.error(`総称型 ${full} は、型引数を書かないと使えません（${e.name}[int] のように書きます）`, te, `cannot use generic type ${full} without instantiation`);
+  }
+
+  /** パッケージの総称型の実体 iter.Seq[int]・iter.Seq2[int,string]（P8-005）：同じ型引数なら前の実体を使う。%T も本物と同じ iter.Seq[int] */
+  pkgGenericType(te, env) {
+    const [pkgName, member] = te.name.split('.');
+    const imp = this.imports.get(pkgName);
+    if (!imp) throw this.error(`パッケージ ${pkgName} が見つかりません（import していません）`, te, `undefined: ${pkgName}`);
+    imp.used = true;
+    const m = PACKAGES[imp.path][member];
+    if (!m) throw this.error(`${te.name} が見つかりません（${pkgName} パッケージにはありません）`, te, `undefined: ${te.name}`);
+    const g = m.genericType;
+    if (!g) throw m.generic ? new GoUnsupportedError('パッケージの総称関数', te.loc, 'generic functions of packages') : new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
+    if (te.args.length !== g.tparams.length) {
+      const few = te.args.length < g.tparams.length;
+      throw this.error(`${te.name} の型引数は ${g.tparams.length} 個です（${te.args.length} 個書いています）`, te,
+        `${few ? 'not enough' : 'too many'} type arguments for type ${member}: have ${te.args.length}, want ${g.tparams.length}`);
+    }
+    const targs = te.args.map(a => this.resolveType(a, env));
+    this.pkgInstances ??= [];
+    const old = this.pkgInstances.find(t => t.generic.base === te.name && t.generic.targs.every((x, k) => identical(x, targs[k])));
+    if (old) return old;
+    const t = named(`${te.name}[${targs.map(x => typeString(x)).join(',')}]`, g.make(targs));
+    t.generic = { base: te.name, targs };
+    this.pkgInstances.push(t);
+    return t;
   }
 
   /** 総称型の実体（Stack[int]）：同じ型引数なら前の実体を使う。名前は本物と同じく Pair[string,int]。メソッドも写す */

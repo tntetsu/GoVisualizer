@@ -155,7 +155,7 @@ export function typeString(t, qualified = false) {
     case 'basic': case 'untyped': case 'invalid': return t.name;
     case 'named':
       // 総称型の実体（ADR-007）：Pair[string,int]、%T では main.Pair[main.Point,int]
-      if (t.generic && qualified) return `main.${t.generic.base}[${t.generic.targs.map(s).join(',')}]`;
+      if (t.generic && qualified) return `${t.generic.base.includes('.') ? '' : 'main.'}${t.generic.base}[${t.generic.targs.map(s).join(',')}]`;
       return qualified && !t.predeclared && !t.name.includes('.') ? `main.${t.name}` : t.name;
     case 'array': return `[${t.len}]${s(t.elem)}`;
     case 'slice': return `[]${s(t.elem)}`;

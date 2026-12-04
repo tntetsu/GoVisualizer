@@ -375,8 +375,10 @@ class Converter {
       }
       case 'ParameterizedType': {
         // 総称型の実体 Stack[int]・Pair[string, int]（ADR-007）
-        if (k(0).name !== 'TypeName') throw this.unsupported('パッケージの総称型', n, 'generic types of packages');
-        return this.node('TypeExpr', n.from, n.to, { kind: 'inst', name: this.text(k(0)), args: this.kids(k(1)).map(t => this.type(t)) });
+        // パッケージの総称型 iter.Seq[int]・iter.Seq2[int, string]（P8-005）は qualified の印を付ける
+        const qualified = k(0).name === 'QualifiedType';
+        if (k(0).name !== 'TypeName' && !qualified) throw this.unsupported('総称型の書き方', n, 'generic type syntax');
+        return this.node('TypeExpr', n.from, n.to, { kind: 'inst', name: this.text(k(0)), qualified, args: this.kids(k(1)).map(t => this.type(t)) });
       }
     }
     throw this.unsupported(`型の書き方（${n.name}）`, n, `type syntax (${n.name})`);
@@ -671,6 +673,10 @@ class Converter {
       }
       case 'ParameterizedExpr': {
         // 型引数を書いた総称関数（Max[int]）：名前に型引数の並びを付ける
+        // iter.Seq[int](f)：パッケージの総称型への変換（P8-005）。パッケージの総称関数（slices.Max[int]）は検査が「まだ」にする
+        if (k[0].name === 'SelectorExpr' && this.kids(k[0]).every(x => x.name === 'VariableName' || x.name === 'FieldName')) {
+          return this.node('TypeExpr', n.from, n.to, { kind: 'inst', name: this.text(k[0]), qualified: true, args: this.kids(k[1]).map(t => this.type(t)) });
+        }
         if (k[0].name !== 'VariableName') throw this.unsupported('パッケージの総称関数', n, 'generic functions of packages');
         return this.node('Identifier', n.from, n.to, { name: this.text(k[0]), typeArgs: this.kids(k[1]).map(t => this.type(t)) });
       }
