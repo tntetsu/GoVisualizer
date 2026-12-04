@@ -2071,8 +2071,12 @@ class Checker {
       if (!mx) {
         const x0 = xs[0];
         if (!x0) throw this.error(`${name} の引数が足りません`, n, `not enough arguments in call to ${name}`);
+        // nil なら map の型が決まらない。map でない値なら、その型が ~map[K]V を満たさない（本物の文面）
+        const [file, line, tp] = m.at.split(':');
+        const col = `func ${name.split('.')[1]}[`.length + 1;
         throw this.error(`${name} の最初の引数には map を渡します（${x0.mode === 'nil' ? 'nil では型が決まりません' : `${exprString(x0.node)} は map ではありません`}）`, n,
-          `in call to ${name}, cannot infer ${x0.mode === 'nil' ? 'Map' : 'K'}`);
+          x0.mode === 'nil' ? `in call to ${name}, cannot infer ${tp} (declared at $GOROOT/src/maps/${file}:${line}:${col})`
+            : `in call to ${name}, ${tp} (type ${typeString(x0.type)}) does not satisfy ~map[K]V`);
       }
       const u = under(mx.type);
       this.satisfyPkg(u.elem, m.constraint, n);

@@ -154,16 +154,17 @@ export const PACKAGES = {
     Collect: gen('Seq', 'any', (seq, vs) => f([seq], [sliceOf(vs[0])])),
     Sorted: gen('Seq', 'ordered', (seq, vs) => f([seq], [sliceOf(vs[0])])),
   },
-  // maps（ADR-010 の 3。P8-006）：'M' は最初の引数の map の型 M と、キー・値の型 K・V。constraint は V の制約（Equal）
+  // maps（ADR-010 の 3。P8-006）：'M' は最初の引数の map の型 M と、キー・値の型 K・V。constraint は V の制約（Equal）。
+  // at は本物の宣言の場所と、map の型の型パラメータの名前（map でない引数・nil のエラーの文面。P8-008）
   maps: {
-    Keys: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq', [k])])),
-    Values: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq', [v])])),
-    All: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq2', [k, v])])),
-    Insert: gen('M', 'any', (m, k, v, I) => f([m, I('Seq2', [k, v])], [])),
-    Clone: gen('M', 'any', (m) => f([m], [m])),
-    Copy: gen('M', 'any', (m) => f([m, m], [])),
-    DeleteFunc: gen('M', 'any', (m, k, v) => f([m, f([k, v], [T.bool])], [])),
-    Equal: gen('M', 'comparable', (m) => f([m, m], [T.bool])),
+    Keys: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq', [k])]), 'iter.go:25:Map'),
+    Values: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq', [v])]), 'iter.go:38:Map'),
+    All: gen('M', 'any', (m, k, v, I) => f([m], [I('Seq2', [k, v])]), 'iter.go:12:Map'),
+    Insert: gen('M', 'any', (m, k, v, I) => f([m, I('Seq2', [k, v])], []), 'iter.go:50:Map'),
+    Clone: gen('M', 'any', (m) => f([m], [m]), 'maps.go:50:M'),
+    Copy: gen('M', 'any', (m) => f([m, m], []), 'maps.go:62:M1'),
+    DeleteFunc: gen('M', 'any', (m, k, v) => f([m, f([k, v], [T.bool])], []), 'maps.go:69:M'),
+    Equal: gen('M', 'comparable', (m) => f([m, m], [T.bool]), 'maps.go:17:M1'),
     // 引数の iter.Seq2[K, V] から K・V を読む（K は comparable）
     Collect: gen('Seq2', 'key', (seq, vs) => f([seq], [mapOf(vs[0], vs[1])])),
   },
