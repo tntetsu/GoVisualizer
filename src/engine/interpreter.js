@@ -20,7 +20,7 @@ import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
 import {
   T, ERROR_STRING, named, structOf, under, isUntyped, isIface, isPointer, isAggregate, isInteger, isFloat, isString, isArray, isStruct, isSlice,
-  isMap, isChan, typeString, arrayOf, identical, lookupMember, promotedMethod,
+  isMap, isChan, typeString, arrayOf, identical, lookupMember, promotedMethod, chanOf,
 } from './types.js';
 import {
   resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, makeSlice, makeMap, makeChan, mapGet, mapSet, mapDelete,
@@ -29,7 +29,7 @@ import {
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
 import { callPackage, strconvSentinel } from './builtins.js';
-import { OS_FILE } from './packages.js';
+import { OS_FILE, TIME_TIME } from './packages.js';
 import { resetAddrs } from './fmt.js';
 
 /**
@@ -178,7 +178,7 @@ function conv(v, from, to) {
 /** 文に入った所（ゴルーチンを切り替えられる所。ADR-005 の 'tick'）。ブロックは中の文で止まるので入れない */
 const TICK_TYPES = new Set(['ExpressionStatement', 'VariableDeclaration', 'IfStatement', 'ForStatement', 'ForOfStatement', 'SwitchStatement',
   'LabeledStatement', 'BreakStatement', 'ContinueStatement', 'FallthroughStatement', 'ReturnStatement', 'DeferStatement', 'GoStatement', 'EmptyStatement',
-  'SendStatement']);
+  'SendStatement', 'SelectStatement']);
 
 /**
  * ノードを評価して記録する。os.Exit は ExitSignal を投げるが、各ノードの記録は閉じてから投げ直す
@@ -245,6 +245,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     case 'ForStatement': return yield forStmt(node, env, rt, d, callDepth);
     case 'ForOfStatement': return yield rangeStmt(node, env, rt, d, callDepth);
     case 'SwitchStatement': return yield switchStmt(node, env, rt, d, callDepth);
+    case 'SelectStatement': return yield selectStmt(node, env, rt, d, callDepth);
     case 'LabeledStatement':
       if (node.body) node.body.labelName = node.label;
       return yield ev(node.body);
@@ -578,6 +579,12 @@ function* unary(node, env, rt, d, cd) {
     return (yield place(node.argument, env, rt, d, cd)).ptr();
   }
   if (op === '*') return (yield place(node, env, rt, d, cd)).get();
+  const sr = op === '<-' && rt.sched.cur.selRecv;
+  if (sr?.node === node) {
+    // select で選んだ受信の case：チャネルはもう評価して受け取ってある
+    rt.sched.cur.selRecv = null;
+    return node.commaOk ? tuple([sr.r.value, sr.r.ok]) : sr.r.value;
+  }
   const v = yield value(node.argument, env, rt, d, cd);
   if (op === '<-') {
     const r = yield chanRecv(v, rt);
@@ -604,13 +611,23 @@ function* park(rt, reason, queue, item) {
 }
 
 /**
+ * 待ちの列の先頭を取り出す。select で待っている相手なら、ほかの case の列からも外す（本物の selectgo の後片付け。
+ * 1 つの select が起こされるのは 1 回だけ）
+ */
+function dequeue(q) {
+  const w = q.shift();
+  if (w.sel) for (const e of w.sel.entries) if (e !== w) { const i = e.q.indexOf(e); if (i >= 0) e.q.splice(i, 1); }
+  return w;
+}
+
+/**
  * 送信 ch <- v。待っている受け手がいれば値を直接渡し、受け手を次に動く席へ（自分は続ける）。
  * バッファに空きがあれば入れる。どちらもなければ、受け手が来るまで待つ。nil のチャネルにはずっと待つ
  */
 function* chanSend(ch, v, rt, loc) {
   if (ch === null) { yield park(rt, 'chan send (nil chan)'); return; }
   if (ch.closed) throw closedPanic('send', loc);
-  if (ch.recvq.length) { rt.sched.ready(ch.recvq.shift().g, { value: v, ok: true }); return; }
+  if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: v, ok: true }); return; }
   if (ch.buf.length < ch.cap) { ch.buf.push(v); return; }
   // 待っている間に閉じられたら、送り手の側でパニック
   if ((yield park(rt, 'chan send', ch.sendq, { value: v }))?.closed) throw closedPanic('send', loc);
@@ -638,10 +655,9 @@ function chanClose(ch, rt, loc) {
   if (ch.closed) throw closedPanic('close', loc);
   ch.closed = true;
   const zero = zeroValue(chanElem(ch));
-  const woken = [
-    ...ch.recvq.splice(0).map(r => [r.g, { value: copyValue(zero), ok: false }]),
-    ...ch.sendq.splice(0).map(s => [s.g, { closed: true }]),
-  ];
+  const woken = [];
+  while (ch.recvq.length) { const r = dequeue(ch.recvq); woken.push([r.g, { idx: r.idx, value: copyValue(zero), ok: false }]); }
+  while (ch.sendq.length) { const w = dequeue(ch.sendq); woken.push([w.g, { idx: w.idx, closed: true }]); }
   for (let i = woken.length - 1; i >= 0; i--) rt.sched.ready(woken[i][0], woken[i][1]);
 }
 
@@ -653,15 +669,112 @@ function chanClose(ch, rt, loc) {
 function* chanRecv(ch, rt) {
   if (ch === null) { yield park(rt, 'chan receive (nil chan)'); return undefined; }
   if (ch.sendq.length) {
-    const s = ch.sendq.shift();
+    const s = dequeue(ch.sendq);
     let value = s.value;
     if (ch.cap > 0) { value = ch.buf.shift(); ch.buf.push(s.value); }
-    rt.sched.ready(s.g);
+    rt.sched.ready(s.g, { idx: s.idx });
     return { value, ok: true };
   }
   if (ch.buf.length) return { value: ch.buf.shift(), ok: true };
   if (ch.closed) return { value: zeroValue(chanElem(ch)), ok: false };
   return yield park(rt, 'chan receive', ch.recvq, {});
+}
+
+// ── time（ADR-009 の 2。仮の時計） ───────────────────────────────────────────────
+
+/**
+ * time.Sleep(d)：仮の時計で d ナノ秒後に起きるタイマーを置いて待つ（d が 0 以下なら待たない。本物と同じ）。
+ * time.After(d)：d ナノ秒後に、そのときの時刻（time.Time）を 1 つ送るチャネル（受け手が待っていれば直接渡す）
+ */
+function* timeCall(p, rt) {
+  const d = Number(p.args[0]);
+  if (p.name === 'time.Sleep') {
+    if (d <= 0) return undefined;
+    const g = rt.sched.cur;
+    rt.sched.addTimer(d, () => rt.sched.ready(g));
+    yield park(rt, 'sleep');
+    return undefined;
+  }
+  const ch = makeChan(chanOf(TIME_TIME, 'recv'), 1);
+  rt.sched.addTimer(Math.max(d, 0), () => {
+    const t = makeStruct(TIME_TIME);
+    t.fields.ext = rt.sched.now;
+    if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: t, ok: true }); }
+    else ch.buf.push(t);
+  });
+  return ch;
+}
+
+// ── select（ADR-009 の 2） ────────────────────────────────────────────────────
+
+/** select の乱数（準備のできた case が 2 つ以上のとき。本物は毎回違う乱数。エンジンは決まった種で、同じプログラムはいつも同じトレース） */
+function selectRand(rt, n) {
+  let x = rt.selectSeed ?? 0x9e3779b9;
+  x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0;
+  rt.selectSeed = x;
+  return x % n;
+}
+
+/** case の操作がいま進めるか（nil のチャネルは進めない。閉じたチャネルは、送信（パニック）も受信も進める） */
+function caseReady(c) {
+  const ch = c.ch;
+  if (ch === null || c.default) return false;
+  if (c.send) return ch.closed || ch.recvq.length > 0 || ch.buf.length < ch.cap;
+  return ch.sendq.length > 0 || ch.buf.length > 0 || ch.closed;
+}
+
+/**
+ * select 文。チャネルと送る値を書いた順に評価し、進める case から選ぶ（2 つ以上なら決まった種の乱数で）。
+ * どれも進めなければ default、default もなければ全部の case の列に並んで待つ（最初に来た相手の case を行う）
+ */
+function* selectStmt(node, env, rt, d, cd) {
+  const cases = [];
+  for (const c of node.cases) {
+    if (c.default) { cases.push({ default: true }); continue; }
+    if (c.send) {
+      const ch = yield value(c.send.channel, env, rt, d, cd);
+      const v = conv(yield value(c.send.value, env, rt, d, cd), c.send.value.gtype, c.send.elemType);
+      cases.push({ send: true, ch, v });
+    } else cases.push({ ch: yield value(c.recvExpr.argument, env, rt, d, cd) });
+  }
+  const ready = cases.map((c, i) => (caseReady(c) ? i : -1)).filter(i => i >= 0);
+  let idx, recv;
+  if (ready.length) {
+    idx = ready.length > 1 ? ready[selectRand(rt, ready.length)] : ready[0];
+    const c = cases[idx];
+    if (c.send) yield chanSend(c.ch, c.v, rt, node.cases[idx].send.loc);
+    else recv = yield chanRecv(c.ch, rt);
+  } else if ((idx = cases.findIndex(c => c.default)) < 0) {
+    const g = rt.sched.cur;
+    if (!cases.length) { yield park(rt, 'select (no cases)'); return undefined; }
+    const sel = { entries: [] };
+    cases.forEach((c, i) => {
+      if (c.ch === null) return;
+      const q = c.send ? c.ch.sendq : c.ch.recvq;
+      const e = { g, sel, idx: i, q, ...(c.send ? { value: c.v } : {}) };
+      q.push(e);
+      sel.entries.push(e);
+    });
+    g.wait = 'select';
+    const r = yield BLOCK;
+    idx = r.idx;
+    if (cases[idx].send) { if (r.closed) throw closedPanic('send', node.cases[idx].send.loc); }
+    else recv = { value: r.value, ok: r.ok };
+  }
+  const c = node.cases[idx];
+  const cenv = new GoScope(env, 'block');
+  rt.recorder.record({ type: 'CaseMatch', loc: c.head.loc, end: c.head.end }, cenv, d, cd, () => undefined);
+  // 受信の case の文（v := <-ch・v, ok = <-ch）：<-ch は、選んだときに受け取った値を返す（unary の selRecv）
+  if (c.comm) {
+    rt.sched.cur.selRecv = { node: c.recvExpr, r: recv };
+    yield evaluate(c.comm, cenv, rt, d, cd);
+  }
+  for (const s of c.consequent) {
+    const r = yield evaluate(s, cenv, rt, d, cd);
+    if (r instanceof BreakSignal && (!r.label || r.label === node.labelName)) return undefined;
+    if (isSignal(r)) return r;
+  }
+  return undefined;
 }
 
 // ── sync（ADR-009 の 2） ──────────────────────────────────────────────────────
@@ -1185,6 +1298,7 @@ function* invoke(p, env, rt, d, cd) {
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
       if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length;
       if (p.name.startsWith('sync.')) return yield syncCall(p, rt);
+      if (p.name === 'time.Sleep' || p.name === 'time.After') return yield timeCall(p, rt);
       return callPackage(p.name, p.args, pkgCtx(p.node, rt, d, cd));
     case 'errorMethod': return p.recv.msg;
     case 'user': return yield callFunction(p.fn, p.args, rt, d, cd, p.node?.loc, { recv: p.recv, closureEnv: p.closureEnv, callNode: p.node });

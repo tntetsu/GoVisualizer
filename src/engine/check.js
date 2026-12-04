@@ -720,6 +720,8 @@ class Checker {
       case 'SwitchStatement':
         return !s.hasBreak && s.cases.some(c => c.default)
           && s.cases.every(c => (c.consequent.length && (this.terminates(c.consequent[c.consequent.length - 1]) || c.consequent[c.consequent.length - 1].type === 'FallthroughStatement')));
+      case 'SelectStatement':
+        return !s.hasBreak && s.cases.every(c => c.consequent.length && this.terminates(c.consequent[c.consequent.length - 1]));
       case 'LabeledStatement': return this.terminates(s.body);
     }
     return false;
@@ -769,6 +771,7 @@ class Checker {
       }
       case 'ForOfStatement': return this.rangeStmt(s, env);
       case 'SwitchStatement': return this.switchStmt(s, env);
+      case 'SelectStatement': return this.selectStmt(s, env);
       case 'ReturnStatement': return this.returnStmt(s, env);
       case 'BreakStatement': case 'ContinueStatement': {
         const brk = s.type === 'BreakStatement';
@@ -989,6 +992,31 @@ class Checker {
         if (l.mode !== 'blank') this.assignTypes(types[i], l.type, v, 'range');
       });
     }
+  }
+
+  /** select 文：case ごとに送信・受信（v := <-ch・v, ok = <-ch）を調べ、中の文を調べる。break は select を抜ける */
+  selectStmt(s, env) {
+    if (s.cases.filter(c => c.default).length > 1) {
+      const [d1, d2] = s.cases.filter(c => c.default);
+      this.report(this.error('default が 2 つあります', d2, `multiple defaults (first at ./main.go:${d1.loc.line}:${d1.loc.column})`));
+    }
+    this.loop(s, () => {
+      for (const c of s.cases) {
+        const e = new Env(env);
+        this.guard(() => {
+          if (c.send) return this.stmt(c.send, e);
+          if (c.default) return undefined;
+          const r = c.recvExpr;
+          if (r?.type !== 'UnaryExpression' || r.operator !== '<-') {
+            throw this.error('select の case には、送信（ch <- v）か受信（<-ch・v := <-ch）を書きます', c.comm ?? r ?? c, 'select case must be send or receive (possibly with assignment)');
+          }
+          if (c.comm) return this.stmt(c.comm, e);
+          this.single(this.expr(r, e), r);
+          return undefined;
+        }, c, e);
+        this.stmts(c.consequent, e);
+      }
+    }, env, false);
   }
 
   switchStmt(s, env) {
@@ -1596,7 +1624,7 @@ class Checker {
         if (m.pkgVar) { n.pkgVar = n.pkgMember; return { mode: 'value', type: m.type }; }   // os.Stdin
         if (m.const) {
           if (m.kind === 'float') return { mode: 'const', type: U.float, val: Rat.parse(m.value) };
-          return { mode: 'const', type: U.int, val: m.value };
+          return { mode: 'const', type: m.type ?? U.int, val: m.value };   // 型の付いた定数（time.Millisecond は time.Duration）
         }
         if (m.generic) {
           if (!opts.callee) throw this.error(`総称関数 ${e.name}.${name} は、型引数が決まらないので値としては使えません（呼び出して使います）`, n, `cannot use generic function ${e.name}.${name} without instantiation`);

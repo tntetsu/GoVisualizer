@@ -22,7 +22,9 @@ const runFail = (src) => { try { runGo(src); } catch (e) { return e; } assert.fa
 test('まだ対応しない形は「まだ対応していません」と説明する（本物はコンパイルできる）', () => {
   assert.match(fail(main('\tx := 1\n\tp := new(x)\n\t_ = p')).message, /new\(式\).*まだ対応していません/);   // Go 1.26 から
   assert.match(fail(main('\tvar r strings.Replacer\n\t_ = r', '', 'import "strings"')).message, /型 strings\.Replacer はまだ対応していません/);
-  assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /パッケージ "time" はまだ対応していません/);
+  // time は仮の時計の分だけ（P7-005）。time.Now はまだ。context は対応しない（ADR-009 の 2）
+  assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /パッケージ time に Now はありません/);
+  assert.match(fail(main('\tc := context.Background()\n\t_ = c', '', 'import "context"')).message, /パッケージ "context" はまだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
   // パッケージの型のメソッドは、呼ぶ形だけ（bufio.Scanner の Scan など）
@@ -410,3 +412,35 @@ test('スケジューラー：Gosched は全体の列へ。後から自分の列
   assert.deepEqual(order, ['X', 'Z', 'Y', 'main']);
 });
 
+
+test('select：準備のできた case が 2 つ以上なら、決まった種の乱数で選ぶ（同じプログラムはいつも同じ出力。両方とも選ばれる）', () => {
+  const src = 'package main\n\nimport "fmt"\n\nfunc main() {\n\ta := make(chan int, 1)\n\tb := make(chan int, 1)\n\ts := ""\n\tfor i := 0; i < 16; i++ {\n'
+    + '\t\ta <- 1\n\t\tb <- 2\n\t\tselect {\n\t\tcase <-a:\n\t\t\ts += "a"\n\t\t\t<-b\n\t\tcase <-b:\n\t\t\ts += "b"\n\t\t\t<-a\n\t\t}\n\t}\n\tfmt.Println(s)\n}\n';
+  const out = () => Buffer.from(runGo(src).stdout).toString();
+  const first = out();
+  assert.equal(out(), first);
+  assert.match(first, /a/);
+  assert.match(first, /b/);
+  assert.equal(first.trim().length, 16);
+});
+
+test('仮の時計：全員が止まったら、いちばん早いタイマーまで進める。同じ時刻のタイマーは作った順に鳴らし、後に起きたものが次に動く席へ', () => {
+  const order = [];
+  const s = new Scheduler({});
+  const sleep = (g, d) => { s.addTimer(d, () => s.ready(g)); g.state = 'waiting'; };
+  function* w(n, d) { sleep(s.cur, d); yield BLOCK; order.push(`${n}@${s.now}`); }
+  function* main() {
+    s.spawn(w('late', 30), { name: 'late', kind: 'goroutine' });
+    s.spawn(w('x', 10), { name: 'x', kind: 'goroutine' });
+    s.spawn(w('y', 10), { name: 'y', kind: 'goroutine' });
+    sleep(s.cur, 50);
+    yield BLOCK;
+    order.push(`main@${s.now}`);
+  }
+  s.run(main(), { name: 'main', kind: 'main' }, () => new Error('deadlock'));
+  // 最後に作った y が先に動いて先に眠る（タイマーも先）。y・x の順に鳴らすと、後に起きた x が次に動く席に入って先に動く
+  assert.deepEqual(order, ['x@10', 'y@10', 'late@30', 'main@50']);
+  // タイマーもなければデッドロック
+  function* stuck() { yield BLOCK; }
+  assert.throws(() => new Scheduler({}).run(stuck(), { name: 'main', kind: 'main' }, () => new Error('deadlock')), /deadlock/);
+});

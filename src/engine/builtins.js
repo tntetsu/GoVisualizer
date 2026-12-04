@@ -952,6 +952,9 @@ export function callPackage(name, args, ctx) {
     case 'strings.Reader.Len': case 'strings.Reader.Size': case 'strings.Reader.Read': case 'strings.Reader.ReadByte': case 'strings.Reader.ReadRune':
       return stringsReaderMethod(name.slice('strings.Reader.'.length), args, ctx);
     case 'os.File.Read': return fileRead(args[1], ctx);
+    case 'time.Duration.String': case 'time.Duration.Seconds': case 'time.Duration.Minutes': case 'time.Duration.Hours':
+    case 'time.Duration.Milliseconds': case 'time.Duration.Microseconds': case 'time.Duration.Nanoseconds':
+      return durationMethod(name.slice('time.Duration.'.length), BigInt(args[0]));
     case 'bufio.ScanLines': case 'bufio.ScanWords': case 'bufio.ScanRunes': case 'bufio.ScanBytes': return callSplit(name, args[0], args[1]);
     case 'bufio.Scanner.Scan': return scannerScan(args[0], ctx);
     case 'bufio.Scanner.Text': return scannerOf(args[0]).token ?? '';
@@ -1234,3 +1237,44 @@ function numError(name, s, r, ctx) {
 }
 
 export { runeToString };
+
+// ── time.Duration（ADR-009 の 2） ──────────────────────────────────────────────
+
+/** time.Duration のメソッド（d はナノ秒の bigint）。String は本物の Duration.format と同じ書き方（1h2m3.5s・1.5ms・7µs） */
+function durationMethod(name, d) {
+  const per = { Seconds: 1000000000n, Minutes: 60000000000n, Hours: 3600000000000n };
+  if (per[name]) return Number(d / per[name]) + Number(d % per[name]) / Number(per[name]);
+  if (name === 'Milliseconds') return norm(d / 1000000n);
+  if (name === 'Microseconds') return norm(d / 1000n);
+  if (name === 'Nanoseconds') return norm(d);
+  const neg = d < 0n;
+  let u = neg ? -d : d;
+  // 小数の部分（末尾の 0 は書かない）
+  const frac = (v, prec) => {
+    let digits = '';
+    for (let i = 0; i < prec; i++) {
+      const dg = v % 10n;
+      if (digits || dg !== 0n) digits = String(dg) + digits;
+      v /= 10n;
+    }
+    return [digits ? `.${digits}` : '', v];
+  };
+  let out;
+  if (u < 1000000000n) {
+    if (u === 0n) return '0s';
+    const [prec, unit] = u < 1000n ? [0, 'ns'] : u < 1000000n ? [3, 'µs'] : [6, 'ms'];
+    const [f, rest] = frac(u, prec);
+    out = `${rest}${f}${unit}`;
+  } else {
+    const [f, rest] = frac(u, 9);
+    u = rest;
+    out = `${u % 60n}${f}s`;
+    u /= 60n;
+    if (u > 0n) {
+      out = `${u % 60n}m${out}`;
+      u /= 60n;
+      if (u > 0n) out = `${u}h${out}`;
+    }
+  }
+  return encodeString((neg ? '-' : '') + out);
+}

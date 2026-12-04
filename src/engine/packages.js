@@ -4,7 +4,7 @@
  * Phase 0 の範囲：fmt・strings・strconv・math・errors・os・io（EOF）・sort・unicode・bufio の一部。
  * 型は、ふつうの関数の型（funcOf）で書く。fmt の Println などは ...any を受け取る。
  */
-import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named, structOf, pointerTo } from './types.js';
+import { T, ANY, ERROR, sliceOf, funcOf, ifaceOf, named, structOf, pointerTo, chanOf } from './types.js';
 
 const f = (params, results, variadic = false) => funcOf(params, results, variadic);
 const anys = sliceOf(ANY);
@@ -103,6 +103,18 @@ export const SYNC_WAITGROUP = named('sync.WaitGroup', structOf([{ name: 'state',
 nativeMethods(SYNC_WAITGROUP, [['Add', f([T.int], [])], ['Done', f([], [])], ['Wait', f([], [])], ['Go', f([f([], [])], [])]], true);
 export const SYNC_MUTEX = named('sync.Mutex', structOf([{ name: 'state', type: T.int32 }, { name: 'sema', type: T.uint32 }]));
 nativeMethods(SYNC_MUTEX, [['Lock', f([], [])], ['Unlock', f([], [])]], true);
+
+/**
+ * time（ADR-009 の 2。仮の時計）：time.Duration（int64 のナノ秒。String などのメソッドは評価器の中で動く）、
+ * time.Time（time.After が送る値。中身は仮の時計の時刻だけ。time.Now などはまだ）
+ */
+export const TIME_DURATION = named('time.Duration', T.int64);
+nativeMethods(TIME_DURATION, [
+  ['String', f([], [T.string])], ['Seconds', f([], [T.float64])], ['Minutes', f([], [T.float64])], ['Hours', f([], [T.float64])],
+  ['Milliseconds', f([], [T.int64])], ['Microseconds', f([], [T.int64])], ['Nanoseconds', f([], [T.int64])],
+], false);
+export const TIME_TIME = named('time.Time', structOf([{ name: 'wall', type: T.uint64 }, { name: 'ext', type: T.int64 }]));
+const dur = (value) => ({ const: true, kind: 'int', type: TIME_DURATION, value });
 
 /** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
 /** cmp.Ordered：大小を比べられる型の集まり（型パラメータの制約にだけ書ける。ADR-007） */
@@ -232,6 +244,18 @@ export const PACKAGES = {
   runtime: {
     Gosched: { type: f([], []) },
     NumGoroutine: { type: f([], [T.int]) },
+  },
+  time: {
+    Duration: { isType: true, type: TIME_DURATION },
+    Time: { isType: true, type: TIME_TIME },
+    Sleep: { type: f([TIME_DURATION], []) },
+    After: { type: f([TIME_DURATION], [chanOf(TIME_TIME, 'recv')]) },
+    Nanosecond: dur(1n),
+    Microsecond: dur(1000n),
+    Millisecond: dur(1000000n),
+    Second: dur(1000000000n),
+    Minute: dur(60000000000n),
+    Hour: dur(3600000000000n),
   },
   os: {
     Exit: { type: f([T.int], []) },

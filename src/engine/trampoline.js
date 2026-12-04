@@ -61,6 +61,8 @@ export function drive(gen) {
  * - runtime.Gosched() は全体の列の後ろへ
  * - 動いているゴルーチンは、待つ・Gosched・終わるまで動き続ける。次は、次に動く席 → 自分の列 → 全体の列の順に選ぶ
  *   （数が 61 の倍数のときは全体の列を先に見る。本物の schedule() の公平さ）
+ * - 仮の時計（time.Sleep・time.After）：本当には待たない。どのゴルーチンも動けなくなったら、時計をいちばん早いタイマーの時刻まで進め、
+ *   その時刻のタイマーを作った順に鳴らす（眠っていたゴルーチンは起きる時刻の順に動く）。タイマーもなければデッドロック
  * main のゴルーチン（番号 1）が終わると、ほかのゴルーチンが残っていてもプログラムは終わる（本物と同じ。残ったものはリーク）。
  *
  * 記録（recorder）には、切り替えるたびに switchFlow() で知らせる（ADR-008。流れの欄）
@@ -76,6 +78,25 @@ export class Scheduler {
     // 本物の runtime.main が main.main を呼ぶまでに数える回数（ランタイムのゴルーチン）。本物でも実行ごとに 1 ずれることがある
     this.schedTicks = 6;
     this.cur = null;
+    /** 仮の時計（ナノ秒）と、まだ鳴っていないタイマー（{ when, seq, fire }） */
+    this.now = 0;
+    this.timers = [];
+    this.timerSeq = 0;
+  }
+
+  /** 仮の時計で d ナノ秒後に fire() を呼ぶタイマー */
+  addTimer(d, fire) {
+    this.timers.push({ when: this.now + d, seq: this.timerSeq++, fire });
+  }
+
+  /** 時計をいちばん早いタイマーまで進めて鳴らす。タイマーがなければ false */
+  #advance() {
+    if (!this.timers.length) return false;
+    this.timers.sort((a, b) => a.when - b.when || a.seq - b.seq);
+    const when = this.timers[0].when;
+    if (when > this.now) this.now = when;
+    while (this.timers.length && this.timers[0].when <= this.now) this.timers.shift().fire();
+    return true;
   }
 
   /** ゴルーチンを作る（まだ動かさない） */
@@ -145,7 +166,8 @@ export class Scheduler {
       } else {
         g.state = 'waiting';
       }
-      const next = this.#pick();
+      let next = this.#pick();
+      while (!next && this.#advance()) next = this.#pick();
       if (!next) throw onDeadlock(this);
       next.state = 'running';
       this.cur = next;

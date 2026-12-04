@@ -42,7 +42,7 @@ function positionMapper(src) {
 const STATEMENT_TYPES = new Set([
   'VariableDeclaration', 'ConstDeclaration', 'TypeDeclaration', 'ExpressionStatement', 'BlockStatement', 'IfStatement',
   'ForStatement', 'ForOfStatement', 'SwitchStatement', 'BreakStatement', 'ContinueStatement', 'ReturnStatement',
-  'EmptyStatement', 'FunctionDeclaration', 'SwitchCase', 'DeferStatement', 'GoStatement', 'FallthroughStatement', 'LabeledStatement',
+  'EmptyStatement', 'FunctionDeclaration', 'SwitchCase', 'SelectStatement', 'SelectCase', 'DeferStatement', 'GoStatement', 'FallthroughStatement', 'LabeledStatement',
 ]);
 
 /** 平らにして組み直す式（演算子と後置） */
@@ -430,7 +430,7 @@ class Converter {
       }
       // 呼び出しでないもの（go f）は、本物と同じく型の検査のエラー（check.js）
       case 'GoStatement': return [this.node('GoStatement', n.from, n.to, { call: this.expr(this.kids(n)[0]) })];
-      case 'SelectStatement': throw this.unsupported('select 文', n, 'select statements');
+      case 'SelectStatement': return [this.selectStmt(n)];
       case 'SendStatement': return [this.sendStmt(n)];
       case 'TypeSwitchStatement': return [this.typeSwitchStmt(n)];
     }
@@ -462,6 +462,43 @@ class Converter {
     }
     if (n.name === 'SendStatement') return this.sendStmt(n);
     return this.node('ExpressionStatement', n.from, n.to, { expression: this.expr(n) });
+  }
+
+  /**
+   * select 文：cases は SelectCase（default・send（SendStatement）・受信）。受信の case は recvExpr（<-ch の UnaryExpression）と、
+   * 受け取った値を置く文 comm（v := <-ch は VariableDeclaration、v = <-ch は代入の ExpressionStatement。<-ch だけなら null）
+   */
+  selectStmt(n) {
+    const block = this.kids(n).find(k => k.name === 'SelectBlock');
+    const cases = [];
+    let cur = null;
+    for (const c of this.kids(block)) {
+      if (c.name === 'Case') {
+        const isDefault = this.all(c)[0].name === 'default';
+        const op = isDefault ? null : this.kids(c)[0];
+        let send = null, comm = null, recvExpr = null;
+        if (op?.name === 'SendStatement') send = this.sendStmt(op);
+        else if (op) {
+          const all = this.all(op);
+          if (all.some(k => k.name === ':=')) {
+            const names = this.kids(op).filter(k => k.name === 'DefName').map(k => this.ident(k));
+            const opIdx = all.findIndex(k => k.name === ':=');
+            const values = all.slice(opIdx + 1).filter(k => /^[A-Z]/.test(k.name)).map(k => this.expr(k));
+            comm = this.varNode(op, ':=', names, null, values);
+            recvExpr = values[0];
+          } else if (all.some(k => k.name === '=')) {
+            const e = this.simpleStmtExpr(op);
+            comm = this.node('ExpressionStatement', op.from, op.to, { expression: e });
+            recvExpr = e.right ?? e.values[0];
+          } else recvExpr = this.expr(this.kids(op)[0]);
+        }
+        cur = this.node('SelectCase', c.from, c.to, { default: isDefault, send, comm, recvExpr, consequent: [], head: { loc: this.pm.loc(c.from), end: this.pm.end(c.to) } });
+        cases.push(cur);
+      } else if (cur) {
+        cur.consequent.push(...this.stmt(c));
+      }
+    }
+    return this.node('SelectStatement', n.from, n.to, { cases });
   }
 
   /** ch <- v（送信。型の検査は check.js。評価はまだ。P7-002） */

@@ -99,7 +99,10 @@ test('まだ対応していない構文は、そう説明する（ゴルーチ�
   assert.equal(parse('package main\n\nfunc main() {\n\tif ch <- 1; true {\n\t}\n}\n').body[0].body.body[0].init.type, 'SendStatement');   // if の初期化の文
   assert.deepEqual(['chan int', 'chan<- int', '<-chan int', 'chan<- chan int'].map(t => { const te = parse(`package main\n\nvar c ${t}\n`).body[0].declarations?.[0]?.typeExpr ?? parse(`package main\n\nvar c ${t}\n`).body[0].typeExpr; return [te.kind, te.dir, te.elem.kind]; }),
     [['chan', 'both', 'name'], ['chan', 'send', 'name'], ['chan', 'recv', 'name'], ['chan', 'send', 'chan']]);
-  assert.match(msg('select {\n\t}'), /select 文.*まだ対応していません/);
+  // select は読む（P7-005）。case の受信は recvExpr（<-ch）と、値を置く文 comm
+  const sel = parse('package main\n\nfunc main() {\n\tselect {\n\tcase v, ok := <-ch:\n\tcase x = <-ch:\n\tcase <-ch:\n\tcase ch <- 1:\n\tdefault:\n\t}\n}\n').body[0].body.body[0];
+  assert.deepEqual(sel.cases.map(c => [c.comm?.type ?? null, c.recvExpr?.operator ?? null, c.send?.type ?? null, c.default]),
+    [['VariableDeclaration', '<-', null, false], ['ExpressionStatement', '<-', null, false], [null, '<-', null, false], [null, null, 'SendStatement', false], [null, null, null, true]]);
   // 総称関数・総称型は読む（ADR-007。P5-001・P5-004）。パッケージの総称型（list.List[int] のような書き方）はまだ
   assert.deepEqual(parse('package main\n\nfunc Map[K, V any](x K) K { return x }\n\nfunc main() {}\n').body[0].typeParams.map(t => [t.name, t.constraint.name]), [['K', 'any'], ['V', 'any']]);
   assert.deepEqual(parse('package main\n\ntype S[T any] struct{}\n\nfunc main() {}\n').body[0].typeParams.map(t => t.name), ['T']);
