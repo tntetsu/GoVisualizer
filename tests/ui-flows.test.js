@@ -90,3 +90,27 @@ test('流れ（画面）：メモリのビューでチャネルは箱（バッ�
   assert.equal(await bufBox.locator('[data-cell-key]').count(), 3);   // バッファの 3 マス
   assert.deepEqual(page.errors, []);
 });
+
+test('流れ（画面）：ヒートマップの線は同じ流れの中だけをつなぎ、流れごとの色。動いていない流れの線は薄い（ADR-008 の 4）', async () => {
+  const page = await site.open({ code, human: 40, tab: 'heatmap' });
+  await page.waitForTimeout(300);
+  const flows = await page.locator('svg line.hm-vline[data-flow]').evaluateAll(ls => ls.map(l => [l.dataset.flow, l.classList.contains('hm-vline--other')]));
+  assert.ok(new Set(flows.map(f => f[0])).size >= 2, '2 つ以上の流れの線');
+  // 薄いのは、いま動いている流れ以外の線だけ
+  const current = (await page.locator('.hm-dot--current').getAttribute('data-flow'));
+  assert.ok(flows.every(([f, other]) => other === (f !== current)), JSON.stringify({ current, flows: flows.slice(0, 6) }));
+  assert.deepEqual(page.errors, []);
+});
+
+test('流れ（画面）：実行トレースはコードの列を流れのレーンに分け、流れが変わる所に見出しの行。競合の候補の列は左で ⚠（ADR-008 の 4）', async () => {
+  const race = readFileSync(new URL('./cases/125_race_counter.go', import.meta.url), 'utf8');
+  const page = await site.open({ code: race, end: true, tab: 'exectrace', lang: 'en' });
+  assert.deepEqual(await page.locator('th.et-col-lane').allTextContents(), ['goroutine 1', 'goroutine 2', 'goroutine 3']);
+  const switches = await page.locator('tr.et-flow-switch').allTextContents();
+  assert.deepEqual(switches.map(s => s.trim()), ['→ goroutine 1 · main', '→ goroutine 3 · main.func1', '→ goroutine 2 · main.func1', '→ goroutine 1 · main']);
+  assert.equal((await page.locator('th.et-col-var').first().textContent()).trim(), '⚠ count');
+  // count++ は、そのゴルーチンのレーンに出る（goroutine 3 のレーンは 3 列目）
+  const row = page.locator('tr.et-row', { hasText: 'count++' }).first();
+  assert.equal((await row.locator('td.et-col-lane').nth(2).textContent()).trim(), 'count++');
+  assert.deepEqual(page.errors, []);
+});

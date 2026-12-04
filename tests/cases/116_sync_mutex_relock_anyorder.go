@@ -8,6 +8,7 @@ import (
 
 // Unlock で起こされたゴルーチンは、動く前にロックを取られていると、もう一度待つ（列の先頭で）。
 // 本物の Mutex は、起こした相手に直接は渡さない（ふつうの形。1 ms 以上待つと渡す形に変わるが、この例は待たない）
+// 同期で決まらない順を含む（本物でもマシンが込むと got の行の位置が変わり、CI で落ちた）ので _anyorder（HAR-015）
 func main() {
 	var mu sync.Mutex
 	var wg sync.WaitGroup

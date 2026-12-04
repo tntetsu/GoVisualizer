@@ -36,8 +36,16 @@ const goEnv = () => ({ ...process.env, GOTOOLCHAIN: 'local', GOFLAGS: '-mod=mod'
  * @returns {{ compileError: string|null, errors: {line: number, column: number, message: string}[], stdout: Buffer, stderr: string, exitCode: number }}
  *   errors：コンパイルエラーの行（./main.go:行:桁: 文面。続きの行（\thave …）は文面に含めない）
  */
+/** 出力が揺れるかを調べるために、ゴルーチンを使うプログラムを同時に動かす数 */
+const UNSTABLE_RUNS = 16;
+
+/** go 文があるか（文字列・コメントの中も数えるが、多めに調べるだけなので害はない） */
+export const usesGoroutines = (source) => /(^|[\s;{])go\s+[\w(.]/m.test(source);
+
 export function runGoReal(source, stdin = '') {
-  const key = createHash('sha256').update(`v1\0${goVersionString()}\0`).update(source).update('\0').update(stdin).digest('hex').slice(0, 24);
+  // ゴルーチンを使うプログラムは、本物を何回か動かして出力が揺れるかも調べる（HAR-015）。結果の形が変わるので、キャッシュの版を分ける
+  const goroutines = usesGoroutines(source);
+  const key = createHash('sha256').update(`${goroutines ? 'v3' : 'v1'}\0${goVersionString()}\0`).update(source).update('\0').update(stdin).digest('hex').slice(0, 24);
   mkdirSync(CACHE, { recursive: true });
   const cacheFile = join(CACHE, `go-${key}.json`);
   if (existsSync(cacheFile)) {
@@ -55,8 +63,21 @@ export function runGoReal(source, stdin = '') {
     } else {
       // ゴルーチンの順を本物の GOMAXPROCS=1 の順にそろえて、出力の順まで比べる（ADR-009 の 5）。
       // ゴルーチンを使わないプログラムの結果は変わらないので、前に残した結果（キャッシュ）もそのまま使える
-      const r = spawnSync(join(dir, 'prog'), [], { input: stdin, timeout: 20_000, cwd: dir, env: { ...process.env, GOMAXPROCS: '1' } });
+      const run = () => spawnSync(join(dir, 'prog'), [], { input: stdin, timeout: 20_000, cwd: dir, env: { ...process.env, GOMAXPROCS: '1' } });
+      const r = run();
       result = { compileError: null, errors: [], stdout: r.stdout, stderr: r.stderr.toString().replaceAll(dir, '.'), exitCode: r.status ?? -1 };
+      // 同期で決まらない順に頼る出力は、本物でも実行ごとに変わる（HAR-014）。そういう例に _anyorder を付け忘れたら、
+      // CI でたまに落ちる前に手元で見つける（HAR-015。P7-004 の 116 は 8 回に 3 回ほど順が変わった）
+      // 1 つずつ動かすと速いマシンではほとんど揺れない（20 回に 1 回）ので、同時に動かしてマシンを込ませる（16 個で毎回揺れた）
+      if (goroutines) {
+        writeFileSync(join(dir, 'in.txt'), stdin);
+        spawnSync('sh', ['-c', `for i in $(seq 1 ${UNSTABLE_RUNS}); do ./prog < in.txt > out.$i 2>/dev/null & done; wait`],
+          { cwd: dir, timeout: 60_000, env: { ...process.env, GOMAXPROCS: '1' } });
+        for (let i = 1; i <= UNSTABLE_RUNS; i++) {
+          const f = join(dir, `out.${i}`);
+          if (existsSync(f) && !readFileSync(f).equals(r.stdout)) { result.unstable = true; break; }
+        }
+      }
     }
     writeFileSync(cacheFile, JSON.stringify({ ...result, stdout: result.stdout.toString('base64') }));
     return result;

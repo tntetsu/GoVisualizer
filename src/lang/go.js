@@ -201,7 +201,7 @@ export const createGoProfile = (samples, { groups, defaultSample } = {}) => ({
   // switch の当てはまった case（CaseMatch）・range の各回（LoopBinding）・defer の呼び出し（DeferredCall）でも行を作る
   traceRowTypes: {
     enter: ['ExpressionStatement', 'IfStatement', 'SwitchStatement', 'SelectStatement', 'BreakStatement', 'ContinueStatement'],
-    exit:  ['VariableDeclaration', 'AssignmentExpression', 'UpdateExpression', 'ReturnStatement', 'CallExpression', 'CaseMatch', 'LoopBinding', 'DeferredCall'],
+    exit:  ['VariableDeclaration', 'AssignmentExpression', 'UpdateExpression', 'ReturnStatement', 'CallExpression', 'CaseMatch', 'LoopBinding', 'DeferredCall', 'GoStatement'],
   },
   // 変数の宣言の型（コールスタック・メモリのビューで int x と表示する）。エンジンがフレームに持たせた表を引く
   varType: (name, frame, callStack) => (frame ? frame.varTypes?.[name] : callStack?.[0]?.globalTypes?.[name]) ?? null,
