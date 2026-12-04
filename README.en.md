@@ -14,7 +14,7 @@ A web application for programming education that visualizes, step by step, how a
 
 Just open it in a browser (no Go installation needed). All code runs inside your browser and is never sent to a server.
 
-It comes with 31 sample programs (counterparts of the 21 JSVisualizer samples, plus Go-specific ones). See the [development plan](docs/development-plan.md) (in Japanese) for the project status.
+It comes with 34 sample programs (counterparts of the 21 JSVisualizer samples, plus Go-specific ones). See the [development plan](docs/development-plan.md) (in Japanese) for the project status.
 
 ---
 
@@ -44,11 +44,11 @@ Stepping (four granularities — expression, human, statement, function — forw
 
 ## Supported Go
 
-Basic types (all integer types, `float64`, `string`, `rune`, `byte`, `bool`), `:=`, `var`, `const` (`iota`), `if`, `for` (including range `for`), `switch` (including type switches), arrays and slices (`append`, `copy`, `s[i:j]`), `map`s, structs and methods (value and pointer receivers, embedding), pointers, interfaces (including embedding), function values and closures, multiple return values and `error`, `defer` / `panic` / `recover`, `init`, generics (functions and types with type parameters; constraints `any`, `comparable`, `cmp.Ordered` and unions; the Call Stack shows names like `Max[int]`; ADR-007).
+Basic types (all integer types, `float64`, `string`, `rune`, `byte`, `bool`), `:=`, `var`, `const` (`iota`), `if`, `for` (including range `for`), `switch` (including type switches), arrays and slices (`append`, `copy`, `s[i:j]`), `map`s, structs and methods (value and pointer receivers, embedding), pointers, interfaces (including embedding), function values and closures, multiple return values and `error`, `defer` / `panic` / `recover`, `init`, generics (functions and types with type parameters; constraints `any`, `comparable`, `cmp.Ordered` and unions; the Call Stack shows names like `Max[int]`; ADR-007), goroutines and channels (`go`, buffered and unbuffered `chan`, send and receive, `close`, `range`, `select`; goroutines run one at a time in the same order as real Go with `GOMAXPROCS=1`, a deadlock is reported when all are waiting, and possible data races are recorded; ADR-009).
 
-Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …), `strings` (including `Builder`), `strconv`, `sort`, `errors` (`Is`, `As`, `Unwrap`, `Join`), `bufio` (`Scanner`, `Reader`), `os` and `io` (standard input, `io.EOF`), `math`, `unicode`, `cmp`, `slices` (`Sort`, `SortFunc`, `Contains`, `Index`, `Max`, `Min`, `Reverse`, `Equal`, `BinarySearch`).
+Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …), `strings` (including `Builder`), `strconv`, `sort`, `errors` (`Is`, `As`, `Unwrap`, `Join`), `bufio` (`Scanner`, `Reader`), `os` and `io` (standard input, `io.EOF`), `math`, `unicode`, `cmp`, `slices` (`Sort`, `SortFunc`, `Contains`, `Index`, `Max`, `Min`, `Reverse`, `Equal`, `BinarySearch`), `sync` (`WaitGroup`, `Mutex`), `time` (`Sleep`, `After`; a simulated clock), `runtime` (`Gosched`, `NumGoroutine`).
 
-Not yet supported: goroutines and channels (planned for Phase 7, run in a fixed order), using a generic function as a value (`f := Max[int]`), range-over-func iterators (Phase 8).
+Not yet supported: clock time such as `time.Now`, `sync.RWMutex`, `sync.Once`, `context`, using a generic function as a value (`f := Max[int]`), range-over-func iterators (Phase 8).
 
 ## Running locally
 
