@@ -33,7 +33,7 @@ const EXTRA = {
  * - list：&Node{…} で作ったノードを Next でつないだところ（メモリ・オブジェクトのビュー）
  * - slices：s = append(s, 40) のあと、s と arr が同じ配列を共有しているところ（メモリのビュー。ADR-006）
  */
-const SCENES = { pointers: ['37_pointers', 4], list: ['19_linked_list', 34], slices: ['30_slices', 6] };
+const SCENES = { pointers: ['37_pointers', 4], list: ['19_linked_list', 34], slices: ['30_slices', 6], goroutinesWait: ['42_channels', 12], goroutines: ['42_channels', 30] };
 
 /**
  * @param {import('playwright').Browser} browser
@@ -119,6 +119,15 @@ async function captureLang(browser, lang) {
   await runSample(...SCENES.list);
   await shotView('memory', 'view-memory-heap.png');
   await shotView('objgraph', 'view-objgraph.png');
+
+  // ── ゴルーチンとチャネル（main と producer の流れ。ADR-008・ADR-009） ──
+  // 生産者が送信で待っている所（流れのカードに waiting: chan send）
+  await runSample(...SCENES.goroutinesWait);
+  await shotView('state', 'view-callstack-flows.png');
+  // 終わりの近く（閉じたチャネルと、バッファのあるチャネルの 3 マス）
+  await runSample(...SCENES.goroutines);
+  await shotView('memory', 'view-memory-chan.png');
+  await shotView('lifetime', 'view-lifetime-flows.png');
 
   // ── エラー表示（panic：スライスの範囲の外）：エディタに入力するとカッコが自動で補われるので、誤りのあるコードを読み込む ──
   await page.goto(`${home}?code=samples/manual-error.json`, { waitUntil: 'networkidle' });

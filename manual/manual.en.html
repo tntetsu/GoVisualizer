@@ -452,6 +452,21 @@
       <p>You can follow these steps in the sample “Slices” (the <code>cap</code> of <code>t</code> grows 1, 2, 4, 4, 8). Underlying arrays made by <code>make([]int, 2, 5)</code>, <code>[]int{…}</code> and <code>append</code> are drawn in HEAP as boxes titled like <code>[8]int（元の配列）</code> (“underlying array”; this title is in Japanese for now). A <code>nil</code> slice (<code>var z []int</code>) has no array, so it is shown as <code>nil</code>. A slice inside a box (a row of <code>[][]int</code>, a struct field, a <code>map</code> value) is shown as a cell with <code>len 2 cap 2</code> and an arrow (bands are drawn only for slice variables).</p>
       <p><strong>The numbers of HEAP boxes</strong> (<code>#1</code> and so on) count the arrays and structs drawn at that point <strong>in the order they were made</strong>, starting from 0 (a smaller number was made earlier). Arrays and structs drawn inside STACK (<code>arr</code> in the sample “Slices”) are counted too, so HEAP may start at <code>#1</code>. The numbers are counted again at each step, so when a box that no variable points to disappears, the numbers of later boxes move up.</p>
 
+      <h4>Reading goroutines and channels</h4>
+      <div class="view-grid">
+        <figure><img src="manual/en/view-callstack-flows.png" alt="Call Stack view: the running goroutine's heading with the Follow this flow switch at the top, the main frame below it, and cards of the other goroutines further below" loading="lazy" /><figcaption>Call Stack (sample “Channels”: the running goroutine and cards of the others)</figcaption></figure>
+        <figure><img src="manual/en/view-memory-chan.png" alt="Memory view: an arrow from a channel variable to a channel box in HEAP, with the cells of its buffer" loading="lazy" /><figcaption>Memory (a channel is a box: its buffer cells and the goroutines waiting on it)</figcaption></figure>
+        <figure><img src="manual/en/view-lifetime-flows.png" alt="Lifetime view: lanes for goroutine 1 and goroutine 2, with bars drawn faint while a goroutine is not running" loading="lazy" /><figcaption>Lifetime (a lane per goroutine; faint while it is not running)</figcaption></figure>
+      </div>
+      <p>With goroutines (the <code>go</code> statement) there is more than one flow of execution. The views show which goroutine is running as follows.</p>
+      <ul>
+        <li><strong>Call Stack</strong>: the running goroutine (<code>goroutine 1</code> is <code>main</code>) with its heading and frames at the top, and cards of the other goroutines below (runnable, waiting (<code>chan receive</code> and so on) or done, the line where it stopped, and its calls). Goroutines still left at the end of the program are marked “leaked”</li>
+        <li><strong>Follow this flow</strong>: turn on the switch next to the heading, and every step button stops only at events of that goroutine (events of other goroutines are skipped)</li>
+        <li><strong>Memory</strong>: a channel is a box that a variable points to, with its buffer cells (empty cells are blank), whether it is <code>closed</code>, and the goroutines waiting to receive or send (<code>recv</code>, <code>send</code>)</li>
+        <li><strong>Heatmap, Exec Trace and Lifetime</strong>: lines and lanes are drawn per goroutine, and those of goroutines that are not running are faint. Exec Trace has a heading row where the running goroutine changes</li>
+        <li><strong>Data race candidates</strong>: when two goroutines read and write the same variable without synchronization (a channel, <code>Mutex</code> or <code>WaitGroup</code>), the variable is marked ⚠ and the Call Stack at that point shows the lines that conflict. It is unsafe even if the result looks right (the same idea as <code>go run -race</code>)</li>
+      </ul>
+
       <h3>Views of behavior</h3>
       <table>
         <thead><tr><th>Tab</th><th>Shows</th><th>Contents</th></tr></thead>
