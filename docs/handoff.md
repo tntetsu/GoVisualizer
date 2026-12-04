@@ -55,8 +55,9 @@
    各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-04 の節。ループの残した「人が直す」2 つ（progress.md の説明・ADR-004 の 35 行）と CLAUDE.md を直した。開発計画書に Phase 7 の状態と「9. 共通化（XR-030）」の行。
    **コミット・push はまだ**（ループのコミット 11 個とこの片付け）。capture-spike は 34 本 × 全タブ（816 枚）でブラウザのエラー 0 件
 5. **Phase 7 は済み**（12-04、田中さん「push して、画面の作業の残りを進めて」）：報告書 [phase7-report.md](phase7-report.md)。画面はコールスタック・メモリ・ヒートマップ・実行トレース・ライフタイム。
-   push 済み：画面 481067e・タグ multilang-2026.12.04.3、GoVisualizer 5825033（CI 成功）。**コミット済み・push はまだ**：画面 0bbe168（ライフタイムのレーン。タグはまだ）、GoVisualizer e4f3dba と、
-   この片付け（マニュアルのゴルーチンの場面・画像 3 枚 × 2 言語・capture-manual-screenshots.mjs の場面・報告書・計画書・CLAUDE.md）。CI のタグの更新（multilang-2026.12.04.4）と push は田中さんの許可
+   push 済み：画面 481067e・タグ multilang-2026.12.04.3、GoVisualizer 5825033（CI 成功）。その後の分：画面 0bbe168（ライフタイムのレーン）、GoVisualizer e4f3dba・
+   a49e73f（マニュアルのゴルーチンの場面・画像 3 枚 × 2 言語・撮影の場面・報告書・計画書・CLAUDE.md）・8872e34（撮り直しで変わった英語版の画像 2 枚）。
+   田中さん「push」で、画面 0bbe168・タグ multilang-2026.12.04.4 と GoVisualizer を push した（CI の参照を更新）。次は Phase 8（イテレーター）の ADR
    - 残った課題：チャネルの送信→受信の矢印（エンジンが組を記録していない）、競合のない共有変数の印
 6. その後：Phase 8（イテレーター）→ 共通化（XR-030。田中さん 12-04「Go の完成の後、Rust の前」）→ RsVisualizer
 
