@@ -21,6 +21,15 @@ export const BLOCK = 'block';
 export const GOSCHED = 'gosched';
 
 /**
+ * 手渡し（ADR-010 の 2。iter.Pull のコルーチン）：今の流れを止めて、流れ to を動かす（スケジューラーの列を通さない。本物の coroswitch）。
+ * how は 'next'（呼んだ側 → ジェネレーター。ジェネレーターのフレームを呼んだ側のスタックの上につなげる）か
+ * 'yield'（ジェネレーター → 呼んだ側。止まった・終わった）
+ */
+export class Handoff {
+  constructor(to, how) { this.to = to; this.how = how; }
+}
+
+/**
  * ジェネレーター gen を最後まで動かして、戻り値を返す。子のジェネレーターが投げた例外は、親のジェネレーターの中へ投げ直す
  * （親の try・catch・finally が普通の関数の呼び出しと同じに働く）。
  * 組み込みの側から利用者の関数を呼び戻す所（fmt が String() を呼ぶ）も、これで入れ子に回す（ADR-005 の決定の 4）
@@ -48,6 +57,8 @@ export function drive(gen) {
       continue;
     }
     val = undefined;
+    // 入れ子の駆動役（組み込みの側から利用者の関数を呼び戻す所）の中では、流れを切り替えられない
+    if (r.value instanceof Handoff) throw new Error('組み込みの関数の中から呼ばれた関数では、iter.Pull の next・stop はまだ使えません');
     // 止まる所（'tick' など）：入れ子の駆動役（組み込みの側から利用者の関数を呼び戻す所）では切り替えない（ADR-005 の決定の 4）
     if (typeof r.value === 'string') continue;
     stack.push(r.value);
@@ -106,6 +117,15 @@ export class Scheduler {
     return g;
   }
 
+  /** iter.Pull のコルーチン（種類 generator）を作る。列には入れず、手渡し（Handoff）でだけ動く */
+  coro(gen, info) {
+    const g = this.#make(gen, { ...info, kind: 'generator' });
+    g.state = 'waiting';
+    g.wait = 'coroutine';
+    this.recorder.addFlow?.(g);
+    return g;
+  }
+
   /** go 文：新しいゴルーチンを次に動く席に入れる */
   spawn(gen, info) {
     const g = this.#make(gen, info);
@@ -156,22 +176,35 @@ export class Scheduler {
     for (;;) {
       const g = this.cur;
       const out = this.#step(g);
+      // 手渡しの相手（how は記録に渡す。'next'・'yield'）。なければ列から選ぶ
+      let next = null, how;
       if (out.done) {
         g.state = 'done';
         this.recorder.updateFlow?.(g);
         if (g === main) return out.value;
+        // コルーチンが終わったら、最後に next() を呼んだ流れへ戻る
+        if (g.kind === 'generator') { next = g.coroCaller; how = 'yield'; }
       } else if (out.op === GOSCHED) {
         g.state = 'runnable';
         this.global.push(g);
+      } else if (out.op instanceof Handoff) {
+        g.state = 'waiting';
+        g.wait = 'coroutine';
+        next = out.op.to;
+        how = out.op.how;
+        if (how === 'next') next.coroCaller = g;
       } else {
         g.state = 'waiting';
       }
-      let next = this.#pick();
-      while (!next && this.#advance()) next = this.#pick();
-      if (!next) throw onDeadlock(this);
+      if (!next) {
+        next = this.#pick();
+        while (!next && this.#advance()) next = this.#pick();
+        if (!next) throw onDeadlock(this);
+      }
       next.state = 'running';
+      next.wait = null;
       this.cur = next;
-      this.recorder.switchFlow?.(next, g);
+      this.recorder.switchFlow?.(next, g, how);
     }
   }
 
@@ -196,7 +229,7 @@ export class Scheduler {
         g.val = r.value;
         continue;
       }
-      if (r.value === BLOCK || r.value === GOSCHED) return { op: r.value };
+      if (r.value === BLOCK || r.value === GOSCHED || r.value instanceof Handoff) return { op: r.value };
       if (typeof r.value === 'string') continue;
       stack.push(r.value);
     }

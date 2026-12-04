@@ -14,7 +14,7 @@
  * 記録は共通コアの Recorder の enter()・exit() で、子を評価する間を yield ではさむ
  */
 import { Scope, createCloner, ReturnSignal, BreakSignal, ContinueSignal } from 'js-interpreter/core';
-import { drive, TICK, GOSCHED, BLOCK, Scheduler } from './trampoline.js';
+import { drive, TICK, GOSCHED, BLOCK, Scheduler, Handoff } from './trampoline.js';
 import { registerEnglish } from './messages-en.js';
 import { TrackingRecorder, TrackedMap, noteHeapWrite } from './write-tracking.js';
 import { GoPanic, ExitSignal, GoCompileError } from './errors.js';
@@ -1275,6 +1275,8 @@ function funcCall(f, args, node) {
   if (f === null) throw nilPanic(node.loc, 'nil の関数を呼ぼうとしました');
   if (f.errorMsg !== undefined) return { kind: 'errorMethod', recv: { msg: f.errorMsg }, args };
   if (f.pkgFunc) return { kind: 'pkg', name: f.pkgFunc, args, node };
+  // 組み込みのジェネレーター関数を持つ関数の値（iter.Pull の next・stop、コルーチンに渡す yield）
+  if (f.native) return { kind: 'native', f, args, node };
   if (f.methodExpr) {
     const [first, ...rest] = args;
     if (f.methodExpr.iface) return ifaceCall(first, f.methodExpr.method, rest, node);
@@ -1337,7 +1339,9 @@ function goName(p, call) {
 function* invoke(p, env, rt, d, cd) {
   switch (p.kind) {
     case 'builtin': return yield builtin(p, env, rt, d, cd);
+    case 'native': return yield p.f.native(p.args, rt, d, cd);
     case 'pkg':
+      if (p.name === 'iter.Pull' || p.name === 'iter.Pull2') return iterPull(p, rt);
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
       if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length;
       if (p.name.startsWith('sync.')) return yield syncCall(p, rt);
@@ -1347,6 +1351,72 @@ function* invoke(p, env, rt, d, cd) {
     case 'user': return yield callFunction(p.fn, p.args, rt, d, cd, p.node?.loc, { recv: p.recv, closureEnv: p.closureEnv, callNode: p.node });
   }
   return undefined;
+}
+
+/**
+ * iter.Pull・iter.Pull2（ADR-010 の 2）：seq をコルーチン（種類 generator の流れ）で動かす next と stop を返す。本物の iter.go と同じ動き：
+ * - 最初の next()（か stop()）でコルーチンを作って動かし始める。next() はコルーチンに手渡し、seq が yield(v) で止まると v, true を返す
+ * - seq が終わったら（コルーチンも終わり）、next() はゼロ値と false。stop() は止まっている yield に false を返して最後まで走らせる
+ * - seq の中の panic は、コルーチンの中で受け止めて、next()・stop() を呼んだ側で同じ値で投げ直す
+ * 手渡しは同期なので、データ競合の検出には release・acquire で知らせる
+ */
+function iterPull(p, rt) {
+  const [seq] = p.args;
+  const node = p.node;
+  const loc = node?.loc;
+  const two = p.name === 'iter.Pull2';
+  const vts = under(under(node.callee.gtype).results[0]).results.slice(0, -1);
+  const zeros = () => vts.map(t => zeroValue(t));
+  const st = { done: false, yieldNext: false, vals: zeros(), ok: false, panic: null, g: null };
+  const fn = (name, params, native) => ({ __type__: 'JSFunction', name, params, native });
+  function* handoff(how) {
+    rt.race?.release(rt.sched.cur, st);
+    yield new Handoff(how === 'next' ? st.g : st.g.coroCaller, how);
+    rt.race?.acquire(rt.sched.cur, st);
+  }
+  const yieldFn = fn('iter.Pull[...].func1.1', two ? ['k', 'v'] : ['v'], function* (args) {
+    if (st.done) return false;
+    if (!st.yieldNext) throw new GoPanic('other', 'iter.Pull の yield を、next を呼ぶ前にもう一度呼びました', loc, 'panic: iter.Pull: yield called again before next');
+    st.yieldNext = false;
+    st.vals = args;
+    st.ok = true;
+    yield* handoff('yield');
+    return !st.done;
+  });
+  function* body(cd) {
+    rt.race?.acquire(rt.sched.cur, st);
+    if (!st.done) {
+      try {
+        yield invoke(funcCall(seq, [yieldFn], node), null, rt, 1, cd);
+        st.vals = zeros();
+        st.ok = false;
+      } catch (e) {
+        if (!(e instanceof GoPanic) || e.fatal) throw e;
+        st.panic = e;
+      }
+    }
+    st.done = true;
+    rt.race?.release(rt.sched.cur, st);
+  }
+  // 手渡して、戻ってきたら seq の panic を投げ直す。コルーチンは最初の手渡しで作る（深さは最初に呼んだ所に合わせる）
+  function* resume(cd) {
+    st.g ??= rt.sched.coro(body(cd), { name: `iter.Pull: ${seq?.name ?? 'func'}`, createdAt: loc });
+    yield* handoff('next');
+    if (st.panic) throw st.panic;
+  }
+  const next = fn(`iter.Pull${two ? '2' : ''}[...].func2`, [], function* (_args, _rt, _d, cd) {
+    if (st.done) return tuple([...zeros(), false]);
+    st.yieldNext = true;
+    yield* resume(cd);
+    return tuple([...st.vals, st.ok]);
+  });
+  const stop = fn(`iter.Pull${two ? '2' : ''}[...].func3`, [], function* (_args, _rt, _d, cd) {
+    if (st.done) return undefined;
+    st.done = true;
+    yield* resume(cd);
+    return undefined;
+  });
+  return tuple([next, stop]);
 }
 
 /**

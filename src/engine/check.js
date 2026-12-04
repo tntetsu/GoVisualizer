@@ -2014,6 +2014,20 @@ class Checker {
       }
       if (t) this.satisfyPkg(t, m.constraint, n);
       ft = m.sig(t ?? ANY);
+    } else if (m.generic === 'Seq' || m.generic === 'Seq2') {
+      // 引数は func(yield func(V) bool)（Seq2 は func(yield func(K, V) bool)）。V（K, V）をそこから読む
+      const want = m.generic === 'Seq' ? 1 : 2;
+      const x0 = xs[0];
+      if (!x0) throw this.error(`${name} の引数が足りません`, n, `not enough arguments in call to ${name}\n\thave ()\n\twant (iter.${m.generic}[${want === 1 ? 'V' : 'K, V'}])`);
+      const u = x0.type && isFunc(x0.type) ? under(x0.type) : null;
+      const y = u && u.params.length === 1 && !u.variadic && u.results.length === 0 ? under(u.params[0]) : null;
+      const yp = y?.kind === 'func' ? y.params : null;
+      if (!yp || yp.length !== want || y.results.length !== 1 || !identical(y.results[0], T.bool)) {
+        const tp = want === 1 ? 'V' : 'K and V';
+        throw this.error(`${name} には func(yield func(${want === 1 ? 'V' : 'K, V'}) bool) の形の関数を渡します（${exprString(x0.node)} は ${typeString(x0.type)}）`, x0.node,
+          `in call to ${name}, type ${typeString(x0.type)} of ${exprString(x0.node)} does not match iter.${m.generic}[${want === 1 ? 'V' : 'K, V'}] (cannot infer ${tp})`);
+      }
+      ft = m.sig(x0.type, yp);
     } else {
       // S は最初の（nil でない）スライスの引数の型、E はその要素の型
       const sx = xs.find(x => x.mode !== 'nil' && x.type && isSlice(x.type));

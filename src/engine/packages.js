@@ -146,6 +146,11 @@ export const PACKAGES = {
     Equal: gen('S', 'comparable', (s) => f([s, s], [T.bool]), 'slices.go:20'),
     BinarySearch: gen('S', 'ordered', (s, e) => f([s, e], [T.int, T.bool]), 'sort.go:126'),
   },
+  // iter.Pull・Pull2（ADR-010 の 2）：Seq は引数 seq の型と yield の引数の型（V。Pull2 は K, V）から呼び出しの型を作る（検査の pkgGenericCall）
+  iter: {
+    Pull: gen('Seq', 'any', (seq, vs) => f([seq], [f([], [...vs, T.bool]), f([], [])])),
+    Pull2: gen('Seq2', 'any', (seq, vs) => f([seq], [f([], [...vs, T.bool]), f([], [])])),
+  },
   fmt: {
     Println: { type: f([anys], [T.int, ERROR], true) },
     Print: { type: f([anys], [T.int, ERROR], true) },

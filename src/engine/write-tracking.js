@@ -78,16 +78,36 @@ export class TrackingRecorder extends Recorder {
   /** 流れの状態が変わった（待ちが解けた・終わった） */
   updateFlow() { this.#flowList = null; }
 
-  /** 動く流れを next に切り替える（prev は今まで動いていた流れ） */
-  switchFlow(next, prev) {
+  /**
+   * 動く流れを next に切り替える（prev は今まで動いていた流れ）。
+   * how（ADR-010 の 2。iter.Pull のコルーチン）：
+   * - 'next'：next はジェネレーター。そのフレームを、prev（next() を呼んだ流れ）のスタックの上につなげる（本物のデバッガーと同じ見え方）。
+   *   ジェネレーターの一番下のフレームの「呼び出した地点」は、毎回 next() を呼んだ地点（prev の今の環境）にする
+   * - 'yield'：prev はつながっていたジェネレーター。つなげた所（base）から上を、ジェネレーター自身のスタックとして切り離す
+   */
+  switchFlow(next, prev, how) {
     if (prev) {
       const e = this.#flows.get(prev.id);
-      e.saved = { callStack: this.callStack, frameEnvStack: this.frameEnvStack, callSiteEnvs: this.callSiteEnvs, curEnv: this.curEnv };
-      e.frozen = this.callStack.map(f => ({ ...f }));
+      const base = how === 'yield' ? (e.base ?? 0) : 0;
+      e.saved = base
+        ? { callStack: this.callStack.slice(base), frameEnvStack: this.frameEnvStack.slice(base), callSiteEnvs: this.callSiteEnvs.slice(base), curEnv: this.curEnv }
+        : { callStack: this.callStack, frameEnvStack: this.frameEnvStack, callSiteEnvs: this.callSiteEnvs, curEnv: this.curEnv };
+      e.frozen = e.saved.callStack.map(f => ({ ...f }));
       e.loc = this.trace[this.trace.length - 1]?.loc ?? e.loc;
+      if (how === 'yield') { e.base = null; e.joinedTo = null; }
     }
     const n = this.#flows.get(next.id);
-    if (n.saved) {
+    if (how === 'next') {
+      const own = n.saved ?? { callStack: [], frameEnvStack: [], callSiteEnvs: [], curEnv: null };
+      const site = this.curEnv;
+      n.base = this.callStack.length;
+      n.joinedTo = prev.id;
+      this.callStack = this.callStack.concat(own.callStack);
+      this.frameEnvStack = this.frameEnvStack.concat(own.frameEnvStack);
+      this.callSiteEnvs = this.callSiteEnvs.concat(own.callSiteEnvs.length ? [site, ...own.callSiteEnvs.slice(1)] : []);
+      this.curEnv = own.curEnv ?? site;
+      n.saved = null;
+    } else if (n.saved) {
       ({ callStack: this.callStack, frameEnvStack: this.frameEnvStack, callSiteEnvs: this.callSiteEnvs, curEnv: this.curEnv } = n.saved);
       n.saved = null;
     }
@@ -106,10 +126,12 @@ export class TrackingRecorder extends Recorder {
     const races = this.#races;
     this.#races = null;
     if (!this.#flowList) {
-      this.#flowList = Object.freeze([...this.#flows.values()].map(({ g, frozen, loc }) => Object.freeze({
+      this.#flowList = Object.freeze([...this.#flows.values()].map(({ g, frozen, loc, base, joinedTo }) => Object.freeze({
         id: g.id, name: g.name, kind: g.kind, state: g.state, wait: g.wait ?? null, createdAt: g.createdAt ?? null,
         // 動いている流れのコールスタックは、イベントの callStack
         loc: g === this.#curFlow ? null : loc, callStack: g === this.#curFlow ? null : frozen,
+        // next() でつながっているジェネレーター：イベントの callStack の base から上が自分のフレーム、下は joinedTo の流れ（ADR-010 の 2）
+        ...(joinedTo ? { joinedTo, base } : {}),
       })));
     }
     return races ? { flow: this.#curFlow.id, flows: this.#flowList, races } : { flow: this.#curFlow.id, flows: this.#flowList };
