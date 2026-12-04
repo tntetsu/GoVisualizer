@@ -113,3 +113,12 @@ test('比べ方：複数の行にまたがる range の見出し・変数の宣�
   assert.deepEqual(heads, ['10-12:ys', '14-16:_,c', '6-9:xs'].sort());
 });
 
+
+// range で回す関数の本体は、本物では関数 main.main-range1 になる（ADR-010）。Delve の停止の名前をエンジンのフレームの名前に
+// 対応させるため、本体の行（for の行）を関数の表に入れる。総称関数の中の range は、写し（Filter[int]）の検査で初めて関数を回すと
+// 分かるので、写しもたどり、型引数を外した名前（Filter.func1-range1）にする（P8-007）
+test('比べ方：range で回す関数の本体（総称関数の中も）は、for の行を宣言の行とする関数になる（P8-007）', () => {
+  const src = 'package main\n\nimport "iter"\n\nfunc Filter[V any](seq iter.Seq[V]) iter.Seq[V] {\n\treturn func(yield func(V) bool) {\n\t\tfor v := range seq {\n\t\t\tif !yield(v) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\nfunc one(yield func(int) bool) { yield(1) }\n\nfunc main() {\n\tfor x := range Filter[int](one) {\n\t\tfor y := range one {\n\t\t\t_ = x + y\n\t\t}\n\t}\n}\n';
+  const fl = sourceInfo(src).funcLines;
+  assert.deepEqual(['Filter.func1-range1', 'main-range1', 'main-range1-range1'].map(n => fl.get(n)?.line), [7, 18, 19]);
+});

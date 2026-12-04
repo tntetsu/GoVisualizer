@@ -175,10 +175,14 @@ export function sourceInfo(source) {
     if (!n || typeof n !== 'object' || seen.has(n) || n instanceof GoType) return;
     seen.add(n);
     if (Array.isArray(n)) { n.forEach(walk); return; }
-    if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.displayName) {
-      funcLines.set(n.displayName, { line: n.loc.line, captures: n.captures ?? new Set(), oneLine: n.body.body.length > 0 && n.body.body[0].loc.line === n.loc.line });
+    if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.displayName && !funcLines.has(withoutTypeArgs(n.displayName))) {
+      funcLines.set(withoutTypeArgs(n.displayName), { line: n.loc.line, captures: n.captures ?? new Set(), oneLine: n.body.body.length > 0 && n.body.body[0].loc.line === n.loc.line });
     }
     if (n.type === 'GoStatement') goroutines = true;
+    // range で回す関数の本体（本物の main.main-range1。ADR-010）：本物は本体を関数にし、for の行で入る。変数は囲む関数のもの
+    // 総称関数の本体の中の range は、型引数が決まる写し（instances。Filter[int].func1-range1）で初めて関数を回すと分かるので、写しもたどる
+    if (n.type === 'ForOfStatement' && n.bodyName) funcLines.set(withoutTypeArgs(n.bodyName), { line: n.loc.line, captures: new Set(), oneLine: false });
+    if (n.type === 'FunctionDeclaration') walk(n.instances);
     if (n.type === 'ForOfStatement' && n.define && n.body.loc.line > n.loc.line) {
       rangeHeads.push({ from: n.loc.line, to: n.body.loc.line, names: new Set([n.key, n.value].filter(Boolean).map(v => v.name)) });
     }
@@ -245,6 +249,7 @@ async function trace(call, funcLines, rangeHeads, goroutines, maxLine) {
   const pending = new Map();    // フレーム → 読めなかった変数の名前 → 列の中の保留の場所（上のコメント）
   const lastOf = new Map();     // ゴルーチン → 前の main.go の停止
   const outsideOf = new Set();  // 前の main.go の停止から、main.go の外を通ってきたゴルーチン
+  const rangeBodyOf = new Set(); // そのうち、標準パッケージの range で回す関数の本体を通ってきたゴルーチン（midLine）
   let mainG = null;
   const done = (error) => ({ changes: joinFlows([...lists.entries()].sort((a, b) => (a[0] === mainG ? -1 : b[0] === mainG ? 1 : a[0] - b[0])).map(([, l]) => l.filter(c => c !== null))), error });
   await call('CreateBreakpoint', { Breakpoint: { FunctionName: 'main.main' } });
@@ -270,6 +275,7 @@ async function trace(call, funcLines, rangeHeads, goroutines, maxLine) {
     if (!th.file.endsWith('/main.go') || !fn.startsWith('main.')) {
       if (fn === 'runtime.main') break;   // main.main から出た
       outsideOf.add(g);
+      if (/-range\d+$/.test(fn)) rangeBodyOf.add(g);
       if (fn.startsWith('runtime.goexit')) {
         // ゴルーチンの関数から出た：ほかのゴルーチンが次に止まるまで進める
         if (g === mainG) break;
@@ -302,7 +308,11 @@ async function trace(call, funcLines, rangeHeads, goroutines, maxLine) {
     const info = funcLines.get(name);
     const entering = !last || stack.length > last.depth || (outside && th.line === info.line);
     // 標準パッケージの関数から、main.go を通らずに同じフレームの同じ行へ戻った（下のコメントの P2-030）
-    const midLine = outside && !entering && last?.key === key && last.line === th.line;
+    // ただし、標準パッケージの range で回す関数の本体（slices.AppendSeq[…]-range1。slices.Collect に渡した yield）を通ってきたときは
+    // 記録する：Delve はそこから戻った行の途中から、次の step でイテレーターの次の繰り返しを行を止めずに進めて、また yield の中に入る。
+    // 同じ行の途中の停止が続き、その間に変わった変数（evens.func1 の i）を落として食い違った（P8-007）
+    const midLine = outside && !entering && last?.key === key && last.line === th.line && !rangeBodyOf.has(g);
+    rangeBodyOf.delete(g);
     outsideOf.delete(g);
     if (entering) {
       prev.delete(key);
@@ -317,7 +327,7 @@ async function trace(call, funcLines, rangeHeads, goroutines, maxLine) {
       const args = (await call('ListFunctionArgs', { Scope: { GoroutineID: -1, Frame: 0 }, Cfg: CFG })).result?.Args ?? [];
       const locals = (await call('ListLocalVars', { Scope: { GoroutineID: -1, Frame: 0 }, Cfg: CFG })).result?.Variables ?? [];
       const fstart = info.line;
-      const closure = /\.func\d+(\.\d+)*$/.test(fn);
+      const closure = /(\.func\d+(\.\d+)*|-range\d+)$/.test(fn);
       const vars = {};
       const unreadable = new Set();
       // range の見出しの途中の行：その range の変数はまだ代入されていない（上のコメント）
