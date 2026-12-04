@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-04。Phase 2〜6 は済み。Phase 5 まで GitHub Pages に公開した。ADR-009（ゴルーチンとチャネル）を採用。次は Phase 7 の土台）
+## 0. 最新（2026-12-04。Phase 2〜6 は済み、Phase 5 まで公開。Phase 7 のエンジンは済み（ループ 9 回目）。次は Phase 7 の画面）
 
 ### 今の状態
 
@@ -50,25 +50,12 @@
 2. **Phase 6 は済み**（12-04、田中さん「Phase 6 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-008](adr/ADR-008-execution-flows.md)、報告書 [phase6-report.md](phase6-report.md)、台帳 XR-026〜029。4f26572・agentic-coding-notes 9ce5d1d まで push 済み
 3. **ADR-009（Phase 7）を採用した**（12-04、田中さん「push して、Phase 7 の ADR を進めて」、4 つの論点を案のとおりに）：[ADR-009](adr/ADR-009-goroutines-channels.md)。本物を `GOMAXPROCS=1` で動かすと順が毎回同じ（runnext・直接渡し）なのを確かめ、
    その規則をまねて出力の順まで比べる。範囲は入門書（go・チャネル・select・WaitGroup・Mutex・仮の時計の time）、競合の候補に印（-race と比べる）、「この流れだけ進む」は試作して決める。**コミット・push はまだ**
-4. **Phase 7 の土台を作っている**（12-04、田中さん「push して、Phase 7 の土台作りを進めて」。f40f055 まで push 済み）
-   - エンジンの土台はコミット済み（b80df30。push はまだ）：Scheduler（本物の GOMAXPROCS=1。main after 56 まで同じ）・go 文・Gosched・流れの記録 flow・flows・デッドロックの文面。チャネルはループに回した（ADR-009 の 6 の追記）
-   - 画面（JSVisualizer の作業ブランチ。コミット済み、タグ・push はまだ）：30f353c コールスタックの流れ、f8d82bf「この流れだけ進む」の試作（選んだ流れのイベントだけに止まり、
-     その流れが先にもう動かなければふつうに進む）。check-siblings --all がすべて同じ（印あり）
-   - GoVisualizer：src/lang/go.js の flowLabel、tests/ui-flows.test.js（画面のテスト 3 件）、README の表。3 つの確認は通った（コミットした。push はまだ）
-   - タグと push は済み（12-04、田中さん「全部進める」）：JSVisualizer の作業ブランチ f8d82bf・タグ multilang-2026.12.04。CI の VISUALIZER_REF・CLAUDE.md を更新。
-     「この流れだけ進む」は残す（田中さん。ADR-009 の 4 に書いた）
-   - 進捗ファイルに P7-001〜008 を足した（チャネルの型 → 送受信 → close・range → sync → select・仮の時計 → Delve と流れごとに → 競合の候補 → サンプル・マニュアル）。GoVisualizer は cf9f206 まで push 済み（HAR-014 の直しを含む。CI run 47217363909 は成功）。
-5. **9 回目の起動**（12-04 07:31〜08:22、田中さん「8 項目・5 時間で起動」）：0063 P7-001・0064 P7-002 は済み。0065 P7-003 で人に返した（私の項目の誤り：ループの変えられない mutation-check.mjs の変更を求めた）。
-   ループの案のとおり壊し方を足し（見つけるのは単体のテスト）、108 を _anyorder にして、ループの作業と合わせて 3 つの確認を流している。7323777 でコミットし push 済み。
-   **起動し直し**（12-04、田中さん「push して、残りの 5 項目・4 時間で」）：`node scripts/loop.mjs --items 5 --hours 4`（P7-004〜008）。終わったら結果・inbox・費用を報告し、push の許可を取る。各回の中身（P7-001〜003）は [handoff-history.md](handoff-history.md) の 12-04 の節と各回のコミット
-   - P7-004 は済み（cfc0488。sync.WaitGroup・Mutex）。残したこと：Mutex の飢餓モード・`f := wg.Done` のメソッドの値・Delve の比較で本物のフィールドの入れ子（noCopy・atomic.Uint64）にそろえる
-   - P7-005 は済み（ループの回。3 つの確認は通り、コミットした。push はまだ）：`select`（parse.js の SelectCase：送信 send・受信 recvExpr と値を置く文 comm。interpreter.js の selectStmt：
-     進める case が 2 つ以上なら決まった種の乱数 selectRand、どれもなければ全部の列に並ぶ。dequeue が select のほかの列の分を外す）、仮の時計（trampoline.js の addTimer・#advance。全員が止まったら進める）、
-     packages.js の time。例は tests/cases/117〜124。残したこと：`time.Tick`・time.Time の表示・Go 1.23 からの time.After の cap が 0（今は 1）・Mutex の飢餓モード
-   - P7-006 は済み（ループの回。npm test・coverage:check・わざと壊す確認は通り、コミットした。push はまだ）：Delve でゴルーチンを追えた。dlv-states.js・state-changes.js が流れごとに列を分け（joinFlows：main の後に g2| から）、本物は GOMAXPROCS=1・`-tags=faketime`（止めている間に時計が進まず sysmon が席を取り上げない）。
-     go 文の例ではチャネルの数・sync の状態を伏せる（maskShared）。95〜124 の `_nostate` を外した（30 の map だけ残る）。progress.md 92 行の「_nostate を付ける（P7-006 まで）」と ADR-004 の 34 行は人が直す
-   - P7-007 は済み（ループの回。3 つの確認は通り、コミットした。push はまだ）：src/engine/race.js（ベクトル時計。go 文・チャネル・close・Mutex・WaitGroup。変数・フィールド・要素・`*p` の場所ごとに最初の 1 組）をイベントの `races`（{ name, write, line, loc, flow, prev }）に記録。tests/tools/race-report.js が本物の -race を読み、tests/race.test.js が 125〜134 の `_race_`・`_norace_` を「行の組の集まり」で比べる。**-race は本物のスケジューラーが順をばらつかせる**（randomizeScheduler）ので、比べる例はどの順でも同じ報告のものだけ（105 は本物の -race でだけ送り手が動き食い違う）。残したこと：append の要素の写し・map・select の送信のチャネルの読み込み・バッファのあるチャネルは多めに同期（見落としはあり得る）・画面の印（人とのセッション）
-   - P7-008 は済み（ループの回。npm test・coverage:check・test:dom は通り、コミットした。push はまだ）：サンプル 41_goroutines（go・WaitGroup・Mutex）・42_channels（生産者と消費者・バッファ・close と range）・43_select（quit・default・time.After の時間切れ）を足し（34 本。本物の GOMAXPROCS=1 と同じ出力・Delve の状態も一致）、マニュアル（使える範囲に「ゴルーチンとチャネル」の行・sync・time・runtime、本物と違うところに順と仮の時計、困ったときをデッドロックに）・README を直した。**Phase 7 の項目はすべて済み**。残したこと：マニュアルの撮影にゴルーチンの場面はまだない（人とのセッション）・Phase 7 の報告書
+4. **Phase 7 のエンジンは済み**（12-04）：土台（スケジューラー・go 文・流れの記録・コールスタックの流れ・「この流れだけ進む」）は人とのセッション（b80df30〜8ef99a9。画面のタグ multilang-2026.12.04）。
+   P7-001〜008 はループの 9 回目の起動（0063〜0070。0065 は私の項目の誤りで人に返った：ループの変えられない mutation-check.mjs を求めた）。CI は 8ef99a9 で HAR-014（同期のない順は本物でも変わる → `_anyorder`）。
+   各回の中身と残したことは [handoff-history.md](handoff-history.md) の 12-04 の節。ループの残した「人が直す」2 つ（progress.md の説明・ADR-004 の 35 行）と CLAUDE.md を直した。開発計画書に Phase 7 の状態と「9. 共通化（XR-030）」の行。
+   **コミット・push はまだ**（ループのコミット 11 個とこの片付け）。capture-spike は 34 本 × 全タブ（816 枚）でブラウザのエラー 0 件
+5. 次：Phase 7 の画面（人とのセッション）：ヒートマップの流れごとの線・実行トレースのレーンと共有変数の列・共有変数と競合の印（イベントの `races`）・メモリのチャネルの箱・リーク・タイムライン。マニュアルの撮影にゴルーチンの場面。Phase 7 の報告書
+6. その後：Phase 8（イテレーター）→ 共通化（XR-030。田中さん 12-04「Go の完成の後、Rust の前」）→ RsVisualizer
 
 ### 利用者とのやり取りで決まっていること
 

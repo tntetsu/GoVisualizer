@@ -89,7 +89,7 @@ ADR-007 の範囲。どれも本物の `go run`（出力・`%T`）と比べる�
 ## Phase 7：ゴルーチンとチャネル（2026-12-04。ADR-009。土台（スケジューラー・go 文・流れの記録・コールスタックの流れ）は人とのセッションで作った）
 
 ADR-009 の範囲。順は本物の `GOMAXPROCS=1`（trampoline.js の `Scheduler`。待ったゴルーチンは `BLOCK` を yield し、起こすのは `sched.ready(g, 値)`）。
-本物との比較は `tests/oracle.test.js`（本物は `GOMAXPROCS=1` で動く）。ゴルーチンを使う例は名前に `_nostate` を付ける（P7-006 まで）。
+本物との比較は `tests/oracle.test.js`（本物は `GOMAXPROCS=1` で動く）。Delve との比較は P7-006 でゴルーチンごとに分けたので、ゴルーチンの例にも `_nostate` は要らない（12-04 に人のセッションが直した）。
 出力の順が同期（チャネル・`WaitGroup`）で決まらない例（スケジューラーまかせの順）は、本物でもマシンの速さで順が変わるので、名前に `_anyorder` を付ける（行を並べ替えて比べる。HAR-014）。
 
 - [x] P7-001 チャネルの型と値：`chan T`・`chan<- T`・`<-chan T`（parse・check・types の型の書き方と代入の規則・`%v`・`%T`）、`make(chan T)`・`make(chan T, n)`、`len`・`cap`、`nil` のチャネル、ゼロ値。送受信はまだ「まだ対応していません」でよい — `tests/compile-errors/` の例（向きの誤り・`invalid operation: cannot send to receive-only channel` など）が本物と同じ最初のエラー（試した回数: 0）
