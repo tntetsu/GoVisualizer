@@ -5,11 +5,16 @@
  * 時点は CppVisualizer の tests/tools/state-changes.js と同じ：フレームの最初のイベント、同じフレームで行が変わった
  * 最初の enter のイベント、フレームを抜ける直前のイベント、呼んだ先から戻った最初のイベント。
  * 変化は「そのフレームで最後に記録した値」と比べる（ブロックを抜けて見えなくなった変数の値も覚えておく。Delve と同じ）。
+ * ゴルーチンがあれば、流れ（イベントの flow）ごとに列を分け、dlv-states.js の joinFlows で 1 つの列にする（P7-006）。
+ * 「次のイベント」「前のイベント」は、同じ流れのイベントで見る（間にほかの流れのイベントが挟まる）。
  */
+
+/** イベントの流れの番号（流れが 1 つの間は flow がない。最初の流れが main） */
+const flowOf = (ev) => ev.flow ?? 1;
 import {
   isGoArray, isGoStruct, isGoSlice, isGoMap, isGoPtr, isGoIface, isGoFunc, decodeString, sliceElems,
 } from '../../src/engine/values.js';
-import { floatRepr, withoutTypeArgs } from './dlv-states.js';
+import { floatRepr, withoutTypeArgs, joinFlows, maskShared } from './dlv-states.js';
 
 /** dlv-states.js の dlvRepr と同じ書き方 */
 export function srepr(v, depth = 0) {
@@ -46,6 +51,7 @@ function callsAgainOnLine(trace, i) {
   const ev = trace[i], depth = ev.callDepth, line = ev.loc.line, id = ev.callStack.at(-1)?.callId;
   for (let k = i + 1; k < trace.length; k++) {
     const t = trace[k];
+    if (flowOf(t) !== flowOf(ev)) continue;
     if (t.callDepth < depth) return false;
     if (t.callDepth > depth) return t.callStack[depth]?.loc?.line === line;
     if (t.callStack.at(-1)?.callId !== id) return false;
@@ -64,17 +70,25 @@ function callsAgainOnLine(trace, i) {
 function caseBindings(trace, i) {
   if (trace[i].nodeType !== 'CaseMatch') return new Set();
   let j = i - 1;
-  while (j >= 0 && trace[j].nodeType === 'CaseMatch') j--;
+  while (j >= 0 && (trace[j].nodeType === 'CaseMatch' || flowOf(trace[j]) !== flowOf(trace[i]))) j--;
   const before = j >= 0 && trace[j].callStack.at(-1)?.callId === trace[i].callStack.at(-1)?.callId ? (trace[j].frameEnvs.at(-1) ?? {}) : {};
   return new Set(Object.keys(trace[i].frameEnvs.at(-1) ?? {}).filter(k => !(k in before)));
 }
 
-/** GoDebugger のトレースから、変数の状態の変化の列を作る */
-export function stateChanges(trace) {
-  const changes = [];
+/** GoDebugger のトレースから、変数の状態の変化の列を作る（goroutines：go 文を使うプログラムか。joinFlows） */
+export function stateChanges(trace, goroutines = trace.some(ev => ev.flow !== undefined)) {
+  const lists = new Map();     // 流れ → 変化の列（作られた順。main が最初）
   const prev = new Map();      // callId → 最後に記録した値
   const lastLine = new Map();  // callId → 直前のイベントの行
   const returnedTo = new Set();
+  // 同じ流れの次・前のイベント
+  const nextSame = new Array(trace.length).fill(null), prevSame = new Array(trace.length).fill(null);
+  const lastOfFlow = new Map();
+  for (let i = 0; i < trace.length; i++) {
+    const f = flowOf(trace[i]);
+    if (lastOfFlow.has(f)) { const p = lastOfFlow.get(f); nextSame[p] = trace[i]; prevSame[i] = trace[p]; }
+    lastOfFlow.set(f, i);
+  }
   let started = false;
   for (let i = 0; i < trace.length; i++) {
     const ev = trace[i];
@@ -87,12 +101,12 @@ export function stateChanges(trace) {
     // 1 行で書いた関数：本物の止まり方が呼び方で変わるので比べない（dlv-states.js）
     if (frame.oneLine) continue;
     const key = frame.callId;
-    const next = trace[i + 1];
+    const next = nextSame[i], before = prevSame[i];
     const first = !prev.has(key);
     const leaving = !next || next.callDepth < ev.callDepth;
     const newLine = ev.phase === 'enter' && lastLine.get(key) !== ev.loc.line;
     if (ev.phase === 'enter') lastLine.set(key, ev.loc.line);
-    if (i > 0 && trace[i - 1].callDepth > ev.callDepth && !callsAgainOnLine(trace, i)) returnedTo.add(key);
+    if (before && before.callDepth > ev.callDepth && !callsAgainOnLine(trace, i)) returnedTo.add(key);
     const returned = returnedTo.has(key);
     if (returned) returnedTo.delete(key);
     if (!(first || leaving || newLine || returned)) continue;
@@ -100,13 +114,16 @@ export function stateChanges(trace) {
     const old = prev.get(key) ?? {};
     const cur = { ...old };
     const later = caseBindings(trace, i);
+    const f = flowOf(ev);
+    if (!lists.has(1)) lists.set(1, []);
+    if (!lists.has(f)) lists.set(f, []);
     for (const k of Object.keys(vars).sort()) {
       if (k === '_' || later.has(k)) continue;
-      const s = srepr(vars[k]);
-      if (old[k] !== s) changes.push(`${withoutTypeArgs(frame.name)}:${k}=${s}`);
+      const s = maskShared(srepr(vars[k]), goroutines);
+      if (old[k] !== s) lists.get(f).push(`${withoutTypeArgs(frame.name)}:${k}=${s}`);
       cur[k] = s;
     }
     prev.set(key, cur);
   }
-  return changes;
+  return joinFlows([...lists.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l));
 }

@@ -65,8 +65,9 @@
    - P7-004 は済み（cfc0488。sync.WaitGroup・Mutex）。残したこと：Mutex の飢餓モード・`f := wg.Done` のメソッドの値・Delve の比較で本物のフィールドの入れ子（noCopy・atomic.Uint64）にそろえる
    - P7-005 は済み（ループの回。3 つの確認は通り、コミットした。push はまだ）：`select`（parse.js の SelectCase：送信 send・受信 recvExpr と値を置く文 comm。interpreter.js の selectStmt：
      進める case が 2 つ以上なら決まった種の乱数 selectRand、どれもなければ全部の列に並ぶ。dequeue が select のほかの列の分を外す）、仮の時計（trampoline.js の addTimer・#advance。全員が止まったら進める）、
-     packages.js の time（Duration と String などのメソッド・Sleep・After・型の付いた定数）。例は tests/cases/117〜124・compile-errors/248〜252（すべて本物と同じ）。
-     残したこと：`time.Tick`（止まらないタイマーで、全員が止まったときの判定に要注意）・time.Time の表示（本物は日時）・Go 1.23 からの time.After のチャネルの cap が 0（今は 1）・Mutex の飢餓モード
+     packages.js の time。例は tests/cases/117〜124。残したこと：`time.Tick`・time.Time の表示・Go 1.23 からの time.After の cap が 0（今は 1）・Mutex の飢餓モード
+   - P7-006 は済み（ループの回。npm test・coverage:check・わざと壊す確認は通り、コミットした。push はまだ）：Delve でゴルーチンを追えた。dlv-states.js・state-changes.js が流れごとに列を分け（joinFlows：main の後に g2| から）、本物は GOMAXPROCS=1・`-tags=faketime`（止めている間に時計が進まず sysmon が席を取り上げない）。
+     go 文の例ではチャネルの数・sync の状態を伏せる（maskShared）。95〜124 の `_nostate` を外した（30 の map だけ残る）。progress.md 92 行の「_nostate を付ける（P7-006 まで）」と ADR-004 の 34 行は人が直す
 
 ### 利用者とのやり取りで決まっていること
 

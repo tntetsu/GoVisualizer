@@ -14,7 +14,7 @@ let site;
 before(async () => { site = await openSite({ port: 8167 }); });
 after(async () => { await site?.close(); });
 
-const code = readFileSync(new URL('./cases/95_goroutines_gosched_anyorder_nostate.go', import.meta.url), 'utf8');
+const code = readFileSync(new URL('./cases/95_goroutines_gosched_anyorder.go', import.meta.url), 'utf8');
 /** 動いている流れの見出しの「goroutine N」 */
 const running = async (page) => ((await page.locator('.scv-flow-running').textContent()) ?? '').trim().split('·')[0].trim();
 

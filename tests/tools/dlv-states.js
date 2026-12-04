@@ -32,6 +32,14 @@
  *   `n, err := b.WriteRune('あ')` では、本物は b の変化を先に、n・err を次の停止で記録し、エンジンは名前の順（b・err・n）に
  *   1 つの停止で記録して食い違った。main.go を通らずに同じフレームの同じ行へ戻った停止は記録せず、変化は次の停止に回す（P2-030）
  *
+ * - ゴルーチン（P7-006・ADR-009 の 5）：列をゴルーチンごとに分け（キーは Delve のゴルーチンの番号）、joinFlows で 1 つにする。
+ *   ほかのゴルーチンがブレークポイントで止まると、途中の step を取り消して（CancelNext）そのゴルーチンを進める。取り消した
+ *   ゴルーチンは、次の行のブレークポイントで止まる。ゴルーチンの関数から出たら（runtime.goexit）continue で進める。
+ *   本物は GOMAXPROCS=1・`-tags=faketime`（Go Playground の仮の時計）で動かす。ふつうの時計では、Delve で止めている間も
+ *   時計が進み、sysmon が 10ms 動いたゴルーチンから席を取り上げて、順が本物の実行と変わった（99 の例で、受け取る順が
+ *   10・20・30 になったりならなかったりした。GODEBUG=asyncpreemptoff=1 だけでは止まらない）。仮の時計なら時計は眠りの
+ *   ときだけ進むので、取り上げが起きず、time.Sleep・time.After もエンジンの仮の時計（ADR-009）と同じ順になる（120 の例）
+ *
  * 結果は tests/.cache/ に、このファイル・Go の版・ソース・入力のハッシュで残す。
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -75,6 +83,12 @@ export function dlvRepr(v, depth = 0) {
   if (k === K.Array) return `[${(v.children ?? []).map(c => dlvRepr(c, depth + 1)).join(', ')}]`;
   // ランタイムの添字の範囲の外のエラー：添字と長さだけを比べる（signed・code は本物の作り方による）
   if (k === K.Struct && v.type === 'runtime.boundsError') return `{x=${v.children?.[0]?.value}, y=${v.children?.[1]?.value}, …}`;
+  // sync の型：本物の入れ子（Mutex の中の mu、WaitGroup の noCopy・atomic.Uint64）を外して、エンジンの形（state・sema）にそろえる（P7-006）
+  if (k === K.Struct && v.type === 'sync.Mutex') return dlvRepr(v.children?.find(c => c.name === 'mu') ?? { kind: 0 }, depth);
+  if (k === K.Struct && v.type === 'sync.WaitGroup') {
+    const f = (name) => v.children?.find(c => c.name === name);
+    return `{state=${f('state')?.children?.find(c => c.name === 'v')?.value}, sema=${f('sema')?.value}}`;
+  }
   if (k === K.Struct) return `{${(v.children ?? []).map(c => `${c.name}=${dlvRepr(c, depth + 1)}`).join(', ')}}`;
   if (k === K.Map) {
     if (!v.base) return 'nil';
@@ -115,7 +129,7 @@ export const withoutTypeArgs = (name) => { let s = name; for (let t = ''; t !== 
 
 /** Delve を JSON-RPC で動かす */
 async function withDelve(dir, fn) {
-  const p = spawn('dlv', ['exec', './prog', '--headless', '--api-version=2', '--listen=127.0.0.1:0', '-r', 'stdin:in.txt', '-r', 'stdout:out.txt'], { cwd: dir });
+  const p = spawn('dlv', ['exec', './prog', '--headless', '--api-version=2', '--listen=127.0.0.1:0', '-r', 'stdin:in.txt', '-r', 'stdout:out.txt'], { cwd: dir, env: { ...process.env, GOMAXPROCS: '1', GODEBUG: 'asyncpreemptoff=1' } });
   try {
     let buf = '';
     const port = await new Promise((res, rej) => {
@@ -154,6 +168,7 @@ export function sourceInfo(source) {
   const ast = check(parse(source));
   nameFunctions(ast);
   const funcLines = new Map();
+  let goroutines = false;   // go 文があるか（joinFlows）
   const rangeHeads = [];   // 複数の行にまたがる range の見出しと変数の宣言（上のコメント）
   const seen = new WeakSet();
   const walk = (n) => {
@@ -163,6 +178,7 @@ export function sourceInfo(source) {
     if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.displayName) {
       funcLines.set(n.displayName, { line: n.loc.line, captures: n.captures ?? new Set(), oneLine: n.body.body.length > 0 && n.body.body[0].loc.line === n.loc.line });
     }
+    if (n.type === 'GoStatement') goroutines = true;
     if (n.type === 'ForOfStatement' && n.define && n.body.loc.line > n.loc.line) {
       rangeHeads.push({ from: n.loc.line, to: n.body.loc.line, names: new Set([n.key, n.value].filter(Boolean).map(v => v.name)) });
     }
@@ -174,7 +190,7 @@ export function sourceInfo(source) {
     for (const k of Object.keys(n)) if (!['loc', 'end', 'range', 'ref', 'gtype', 'sig', 'method', 'litType', 'recvType', 'resultVars'].includes(k)) walk(n[k]);
   };
   walk(ast.body);
-  return { funcLines, rangeHeads };
+  return { funcLines, rangeHeads, goroutines };
 }
 
 /** @returns {Promise<{ changes: string[], error: string|null }>} */
@@ -187,10 +203,10 @@ export async function dlvChanges(source, stdin = '') {
   try {
     writeFileSync(join(dir, 'main.go'), source);
     writeFileSync(join(dir, 'in.txt'), stdin);
-    const b = spawnSync('go', ['build', '-gcflags=all=-N -l', '-o', 'prog', 'main.go'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GOTOOLCHAIN: 'local' } });
+    const b = spawnSync('go', ['build', '-tags=faketime', '-gcflags=all=-N -l', '-o', 'prog', 'main.go'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GOTOOLCHAIN: 'local' } });
     if (b.status !== 0) return { changes: [], error: `go build: ${b.stderr}` };
-    const { funcLines, rangeHeads } = sourceInfo(source);
-    const r = await withDelve(dir, (call) => trace(call, funcLines, rangeHeads, source.split('\n').length));
+    const { funcLines, rangeHeads, goroutines } = sourceInfo(source);
+    const r = await withDelve(dir, (call) => trace(call, funcLines, rangeHeads, goroutines, source.split('\n').length));
     writeFileSync(cacheFile, JSON.stringify(r));
     return r;
   } catch (e) {
@@ -200,51 +216,94 @@ export async function dlvChanges(source, stdin = '') {
   }
 }
 
+/**
+ * 流れ（ゴルーチン）ごとの列を 1 つの列にする（P7-006。state-changes.js も同じ）：main の列をそのまま、続けて、ほかの流れの列を
+ * 作られた順に、流れの番号（変化を記録した流れだけを数えて 2 から）を前に付けて並べる。ゴルーチンの間の実行の順は比べない
+ * （本物は Delve で止めている間も時計が進み、sysmon が席を取り上げるので、順が本物の実行と変わる）
+ */
+export function joinFlows(lists) {
+  const [main = [], ...others] = lists;
+  return [...main, ...others.filter(l => l.length).flatMap((l, i) => l.map(c => `g${i + 2}|${c}`))];
+}
+
+/**
+ * go 文を使うプログラムでは、チャネルに入っている数を比べない（容量だけを比べる。state-changes.js も記録の前に同じ形にする）：
+ * ゴルーチンの間で共有する状態で、Delve で止めている間に時計が進むと、sysmon が席を取り上げて順が変わる（100 の例で、
+ * Delve の下ではバッファが埋まる前に main が受け取った）。非同期の取り上げは GODEBUG=asyncpreemptoff=1 で切る（99 の例で、
+ * 受け取る順まで変わった）が、関数を呼ぶ所での取り上げは残る
+ *
+ * sync.Mutex・sync.WaitGroup の状態（ロックの印・待っている数・カウンター）も同じで、ほかのゴルーチンがどこまで進んだかで変わる（109・110・116 の例）
+ */
+export const maskShared = (s, goroutines) => (goroutines ? s.replace(/chan \d+\//g, 'chan ?/').replace(/\{state=\d+, sema=\d+\}/g, '{state=?, sema=?}') : s);
+
 const CFG = { FollowPointers: true, MaxVariableRecurse: 3, MaxStringLen: 1000, MaxArrayValues: 200, MaxStructFields: -1 };
 
-async function trace(call, funcLines, rangeHeads, maxLine) {
-  const changes = [];
-  const prev = new Map();   // フレーム（深さと関数の名前）→ 最後に記録した値
-  const pending = new Map();   // フレーム → 読めなかった変数の名前 → 列の中の保留の場所（上のコメント）
-  const done = (error) => ({ changes: changes.filter(c => c !== null), error });
+async function trace(call, funcLines, rangeHeads, goroutines, maxLine) {
+  // ゴルーチンごとに列を分ける（P7-006。上のコメント）。キーは Delve のゴルーチンの番号
+  const lists = new Map();      // ゴルーチン → 変化の列
+  const prev = new Map();       // フレーム（ゴルーチン・深さ・関数の名前）→ 最後に記録した値
+  const pending = new Map();    // フレーム → 読めなかった変数の名前 → 列の中の保留の場所（上のコメント）
+  const lastOf = new Map();     // ゴルーチン → 前の main.go の停止
+  const outsideOf = new Set();  // 前の main.go の停止から、main.go の外を通ってきたゴルーチン
+  let mainG = null;
+  const done = (error) => ({ changes: joinFlows([...lists.entries()].sort((a, b) => (a[0] === mainG ? -1 : b[0] === mainG ? 1 : a[0] - b[0])).map(([, l]) => l.filter(c => c !== null))), error });
   await call('CreateBreakpoint', { Breakpoint: { FunctionName: 'main.main' } });
   let st = (await call('Command', { name: 'continue' })).result?.State;
   const file = st?.currentThread?.file;
+  mainG = st?.currentThread?.goroutineID ?? null;
+  lists.set(mainG, []);
   for (let line = 1; line <= maxLine; line++) await call('CreateBreakpoint', { Breakpoint: { File: file, Line: line, Name: `L${line}` } });
   let stops = 0;
-  let last = null;
   const panicking = new Set();   // パニックが起きたフレーム（その後は比べない。state-changes.js も同じ）
-  let outside = false;           // 前の main.go の停止から、main.go の外を通ってきたか
+  // 次へ進める。ほかのゴルーチンがブレークポイントで止まって、前の step が途中なら、それを取り消してから（Delve は
+  // 途中の step があると次の step を受け付けない。取り消したゴルーチンは、次の行のブレークポイントで止まる）
+  const advance = async (name) => {
+    if (st.NextInProgress) await call('CancelNext', {});
+    return call('Command', { name });
+  };
   while (st && !st.exited && stops++ < MAX_STOPS) {
     const th = st.currentThread;
     if (!th) break;
+    const g = th.goroutineID;
     const fn = th.function?.name ?? '';
     if (th.breakpoint?.name === 'unrecovered-panic' || th.breakpoint?.name === 'runtime-fatal-throw') break;
     if (!th.file.endsWith('/main.go') || !fn.startsWith('main.')) {
-      if (fn === 'runtime.main' || fn.startsWith('runtime.goexit')) break;   // main.main から出た
-      outside = true;
+      if (fn === 'runtime.main') break;   // main.main から出た
+      outsideOf.add(g);
+      if (fn.startsWith('runtime.goexit')) {
+        // ゴルーチンの関数から出た：ほかのゴルーチンが次に止まるまで進める
+        if (g === mainG) break;
+        const r = await advance('continue');
+        if (r.error) break;
+        st = r.result.State;
+        continue;
+      }
       if (fn === 'runtime.gopanic') {
         // panic(v) を呼んだフレーム：その後（recover の後の閉じかっこ）の値は、コンパイラの都合で古いことがあるので比べない
         const stack = (await call('Stacktrace', { Id: -1, Depth: 100, Full: false })).result?.Locations ?? [];
         const j = stack.findIndex(l => l.function?.name?.startsWith('main.'));
-        if (j >= 0) panicking.add(`${stack.length - j}:${frameName(stack[j].function.name)}`);
+        if (j >= 0) panicking.add(`${g}:${stack.length - j}:${frameName(stack[j].function.name)}`);
       }
-      const r = await call('Command', { name: 'stepOut' });
+      const r = await advance('stepOut');
       if (r.error) break;
       st = r.result.State;
       continue;
     }
     const name = frameName(fn);
     if (!funcLines.has(name)) return done(`関数 ${name} の宣言の行が分からない（名前の付け方が本物と違う）`);
+    if (!lists.has(g)) lists.set(g, []);
+    const changes = lists.get(g);
     const stack = (await call('Stacktrace', { Id: -1, Depth: 100, Full: false })).result?.Locations ?? [];
-    const key = `${stack.length}:${name}`;
+    const key = `${g}:${stack.length}:${name}`;
+    const last = lastOf.get(g);
+    const outside = outsideOf.has(g);
     // 関数に入った：前の停止よりスタックが深いか、main.go の外（fmt の中など）から関数の行に来た（fmt が String() を続けて
     // 呼ぶときは、呼び出し元の main.go で止まらない）
     const info = funcLines.get(name);
     const entering = !last || stack.length > last.depth || (outside && th.line === info.line);
     // 標準パッケージの関数から、main.go を通らずに同じフレームの同じ行へ戻った（下のコメントの P2-030）
     const midLine = outside && !entering && last?.key === key && last.line === th.line;
-    outside = false;
+    outsideOf.delete(g);
     if (entering) {
       prev.delete(key);
       pending.delete(key);
@@ -264,12 +323,12 @@ async function trace(call, funcLines, rangeHeads, maxLine) {
       // range の見出しの途中の行：その range の変数はまだ代入されていない（上のコメント）
       const heads = rangeHeads.filter(h => th.line > h.from && th.line <= h.to);
       for (const v of [...args, ...locals]) {
-        if (v.name.startsWith('~') || v.name === '_' || v.name.startsWith('&')) continue;
+        if (v.name.startsWith('~') || v.name === '_' || v.name.startsWith('&') || v.name.startsWith('.')) continue;   // .autotmp_N はコンパイラの一時変数（104 の例）
         if (closure && ((v.DeclLine && v.DeclLine < fstart) || info.captures.has(v.name))) continue;   // 取り込んだ変数（検査が記録した名前）
         if (v.flags & 4) continue;   // VariableShadowed（内側の同じ名前の変数に隠れた外側の変数）
         if (heads.some(h => v.DeclLine === h.from && h.names.has(v.name))) continue;
         if (v.unreadable) unreadable.add(v.name);   // 関数の最初の文の行の、関数の値の引数（上のコメント）
-        vars[v.name] = dlvRepr(v);
+        vars[v.name] = maskShared(dlvRepr(v), goroutines);
       }
       const old = prev.get(key) ?? {};
       const cur = { ...old };
@@ -291,9 +350,9 @@ async function trace(call, funcLines, rangeHeads, maxLine) {
       }
       prev.set(key, cur);
     }
-    last = { key, line: th.line, depth: stack.length };
+    lastOf.set(g, { key, line: th.line, depth: stack.length });
     if (process.env.DLV_DEBUG) console.error('stop', name, th.line, key);
-    const r = await call('Command', { name: 'step' });
+    const r = await advance('step');
     if (r.error) return done(`dlv: ${r.error}`);
     st = r.result.State;
   }

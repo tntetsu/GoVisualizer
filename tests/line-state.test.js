@@ -6,6 +6,8 @@
  * トレースのうち同じ時点に当たるイベントで同じように記録する。
  * 出力の比較（oracle.test.js）では見えない、途中の変数の値の誤りを見つけるためのテスト。
  *
+ * ゴルーチンを使うプログラムは、流れ（ゴルーチン）ごとに列を分けて比べる（P7-006。dlv-states.js の joinFlows）。
+ *
  * 比べないもの：パニック・os.Exit で終わるプログラム（Delve の止まり方が違う）、入力を読むプログラム（.stdin があるもの）、
  * map の繰り返しの順序に頼るプログラム（名前に _nostate を付ける）
  */
@@ -17,7 +19,7 @@ import { cpus } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { runGo } from '../src/engine/go-debugger.js';
 import { stateChanges } from './tools/state-changes.js';
-import { dlvChanges, sourceInfo } from './tools/dlv-states.js';
+import { dlvChanges, sourceInfo, joinFlows, maskShared } from './tools/dlv-states.js';
 import { runGoReal, hasGo } from './tools/go-oracle.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -64,19 +66,36 @@ function usesGoroutines(node, seen = new Set()) {
   return Object.values(node).some(v => usesGoroutines(v, seen));
 }
 
-// Delve の比べ方は、まだゴルーチンごとに分けていない（ADR-009 の 5。P7 の項目で分ける）。それまでは比較から外す
-test('ゴルーチンを使う例は、名前に _nostate を付けて状態の比較から外す（流れごとに比べるまで）', () => {
+// ゴルーチンを使う例も、流れごとに分けて比べる（P7-006。前は _nostate で外していた）。外したままにならないように、比べる例に入っていることを確かめる
+test('ゴルーチンを使う例も状態の比較に入る（流れごとに比べる）', { skip: !hasGo() && 'go がない' }, () => {
   assert.equal(usesGoroutines(runGo('package main\nfunc f() {}\nfunc main() {\n\tgo f()\n}\n').ast), true);
-  const bad = files.filter(f => usesGoroutines(runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 }).ast));
-  assert.deepEqual(bad, [], 'go 文を使っている。名前に _nostate を付ける');
+  const withGo = files.filter(f => usesGoroutines(runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 }).ast));
+  assert.ok(withGo.includes('tests/cases/99_channel_producer_consumer.go'), '生産者と消費者の例が比べる例に入っていない');
+  assert.ok(withGo.length >= 10, `go 文を使う例が ${withGo.length} 本しか比べられていない`);
+});
+
+test('比べ方：流れごとの列は、main の列に続けて、ほかの流れの列を作られた順に g2| から付けて並べる', () => {
+  const src = 'package main\n\nfunc worker(id int, ch chan int) {\n\tx := id * 10\n\tch <- x\n}\n\nfunc main() {\n\tch := make(chan int, 1)\n\tgo worker(1, ch)\n\tgo worker(2, ch)\n\ta := <-ch\n\tb := <-ch\n\t_ = a + b\n}\n';
+  const { trace } = runGo(src);
+  assert.deepEqual(stateChanges(trace, true), [
+    'main:ch=chan ?/1', 'main:a=20', 'main:b=10',   // 後から作った worker(2) が先に動く（本物の runnext）
+    'g2|worker:ch=chan ?/1', 'g2|worker:id=1', 'g2|worker:x=10',
+    'g3|worker:ch=chan ?/1', 'g3|worker:id=2', 'g3|worker:x=20',
+  ]);
+  // 変化を記録しなかった流れは数えない（両側で同じ番号になるように）
+  assert.deepEqual(joinFlows([['main:a=1'], [], ['f:x=2']]), ['main:a=1', 'g2|f:x=2']);
+  // go 文を使うプログラムでは、ゴルーチンの間で共有するチャネル・sync の状態を伏せる
+  assert.equal(maskShared('main:c=chan 2/3 m={state=1, sema=0}', true), 'main:c=chan ?/3 m={state=?, sema=?}');
+  assert.equal(maskShared('main:c=chan 2/3', false), 'main:c=chan 2/3');
+  assert.equal(sourceInfo(src).goroutines, true);
 });
 
 for (const f of files) {
   test(`変数の状態の変化：${f}`, { skip: !hasDlv && 'dlv がない' }, () => {
     const expected = results.get(f);
     assert.equal(expected.error, null);
-    const { trace } = runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 });
-    const mine = stateChanges(trace);
+    const { trace, ast } = runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 });
+    const mine = stateChanges(trace, usesGoroutines(ast));
     // 列は数千行になる。食い違ったとき assert.deepEqual に丸ごと渡すと、差分の計算に何十分もかかる（わざと壊す確認で
     // 40 分以上止まった）。最初に食い違った所の前後だけを比べる
     let i = 0;
