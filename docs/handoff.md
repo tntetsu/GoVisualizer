@@ -58,13 +58,10 @@
    - コールスタックの競合の候補の印（⚠ と説明）・リークの印、メモリのビューのチャネルの箱（heapCells。バッファのマスと待っているゴルーチン）。
      チャネルの書き方に closed・recv・send を書き添えた（実行トレースの「変わった」に理由が読める）。check-siblings --all・3 つの確認は通った
    - push 済み（田中さん「push して、画面の作業の残りを進めて」）：画面 9feb4f0・タグ multilang-2026.12.04.2、GoVisualizer 70c37e1（CI の参照を更新）
-   - 次の分（コミットはまだ）：ヒートマップの流れごとの線（同じ流れの中だけをつなぐ・色・動いていない流れは薄く）、実行トレースのレーン（見出しの行・同じ流れの前の行と比べる・競合の候補の列を左に ⚠）、
-     go.js の traceRowTypes に GoStatement、ui-flows.test.js（8 件）。
-   - 70c37e1 の CI が 116（ループの例。同期で決まらない順）で落ちた → [HAR-015](harness/HAR-015-anyorder-missed-by-loop.md)：go-oracle.js が本物を同時に 16 個動かして揺れを調べ、_anyorder がなければ落とす。116 を _anyorder に。
-     前のセッションが途中で終わったので、check-siblings --all と 3 つの確認を流し直している（コミットはまだ。HAR-015 の文書も含む）。
-     確認は通った（check-siblings --all 同じ・coverage・mutation 84 通り・test:dom はゴルーチンの 3 本だけ意図した違い）。画面 481067e と GoVisualizer をコミットした。
-     タグ multilang-2026.12.04.3・push は田中さんの許可を待つ
-   - 残り：タイムライン（ライフタイム）・マニュアルのゴルーチンの場面・Phase 7 の報告書
+   - push 済み（田中さん「push して、画面の作業の残りを進めて」）：ヒートマップ・実行トレース・HAR-015（画面 481067e・タグ multilang-2026.12.04.3、GoVisualizer 5825033）
+   - 次の分（コミットはまだ）：ライフタイムの流れごとのレーン（動いていない流れの帯は薄く名前だけ。lifetime/index.js の buildFlowSegments）、ui-flows.test.js（9 件）。
+     check-siblings --all と 3 つの確認を流している。チャネルの送信→受信の矢印は、エンジンが組を記録していないので描いていない（報告書の残った課題に）
+   - 残り：マニュアルのゴルーチンの場面・Phase 7 の報告書
 6. その後：Phase 8（イテレーター）→ 共通化（XR-030。田中さん 12-04「Go の完成の後、Rust の前」）→ RsVisualizer
 
 ### 利用者とのやり取りで決まっていること

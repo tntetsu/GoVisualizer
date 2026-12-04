@@ -114,3 +114,12 @@ test('流れ（画面）：実行トレースはコードの列を流れのレ�
   assert.equal((await row.locator('td.et-col-lane').nth(2).textContent()).trim(), 'count++');
   assert.deepEqual(page.errors, []);
 });
+
+test('流れ（画面）：ライフタイムは流れごとのレーン。動いていない流れの帯は薄く、関数の名前だけ（ADR-008 の 4）', async () => {
+  const page = await site.open({ sample: '42_channels', human: 30, tab: 'lifetime' });
+  const labels = await page.locator('.lf-depth-label').allTextContents();
+  assert.ok(labels.includes('goroutine 1') && labels.includes('goroutine 2'), labels.join(' | '));
+  assert.ok(await page.locator('rect.lf-bar--inactive').count() >= 1);
+  assert.ok(await page.locator('rect.lf-bar:not(.lf-bar--inactive)').count() >= 2);
+  assert.deepEqual(page.errors, []);
+});
