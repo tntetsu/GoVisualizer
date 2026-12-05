@@ -65,7 +65,8 @@
    - 確認：移す前と後の Go のトレースが 194 本（流れのあるもの 43 本）で同一性の形まで同じ、共通コア 316 件（流れ 7 件。わざと壊した 9 通りをすべて見つける）、Go の npm test 796 件・coverage・test:dom（39 本・2769 件が同じ）・わざと壊す確認（mutation）83 通り
    - 途中で直したこと：Cpp の HAR-034・035（こちらの HAR-009・010 を戻したもの）の印を上げた。わざと壊す確認の壊し方が印の番号を固定で持っていたのと、メモリの画面テストが帯を引く前に測る揺れを直した（[HAR-016](harness/HAR-016-mutation-pins-cpp-har-number.md)）
    - push 済み（12-05、田中さん「push してください」。タグが先）：共通コア＋タグ、Go 1b599b7（CI 成功）、台帳 f6a31d8
-   - 残り：Python は PyVisualizer のセッションで `PyRecorder extends FlowRecorder` に（台帳 XR-026）。それで XR-026 を閉じる
+   - 残り：なし（12-05 に PyVisualizer が移し、台帳 XR-026 は済み）
+8. **JS の Lezer 化（XR-029）：段階 S は済み**（12-06、田中さん「XR-029 を進めてください」）。作業は JSInterpreter の `feature/js-lezer`（worktree `../JSInterpreter-lezer`、d20fdf6・push はまだ）で、続きはそこの `docs/handoff.md`。台帳 70a74a4
 
 ### 利用者とのやり取りで決まっていること
 
