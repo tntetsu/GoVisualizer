@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-05。Phase 2〜8 は済み、Phase 5 まで公開。共通化（XR-030）は済み。XR-020・XR-027 は済み。XR-026 は共通コア・Go まで（push 前））
+## 0. 最新（2026-12-05。Phase 2〜8 は済み、Phase 5 まで公開。共通化（XR-030）は済み。XR-020・XR-027 は済み。XR-026 は共通コア・Go まで、push 済み）
 
 ### 今の状態
 
@@ -59,12 +59,13 @@
    - 残り：Python・Java・C/C++ はそれぞれのセッションで移す（手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030 に書いた）。その後に RsVisualizer
 5. **スライスの見せ方の残り（XR-020）：済み、push 済み**（12-04。[ADR-006](adr/ADR-006-slices-in-memory-view.md) の追記：長い配列を 10 個ずつ折り返す・一番内側でないフレームの帯を薄く。画面タグ multilang-2026.12.04.7）
 6. **流れの見せ方の残り（XR-027）：済み、push 済み**（12-05。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記「4 の残り」。画面タグ multilang-2026.12.05、台帳 f76a0d7）
-7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push はまだ**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）
+7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）
    - Python も流れを記録するようになり（XR-028）写しが 2 つになったので、共通コアの `FlowRecorder`（JSInterpreter の ADR-020。`TrackingRecorder` の派生）にした。Go の `GoRecorder` は `comm`・`races` だけ
-   - 共通コア 939d706・タグ multilang-core-2026.12.05（手元だけ）。Go：CI・CLAUDE.md の参照を新しいタグに。台帳 XR-026（進み具合）・XR-029（JS の使い方）
+   - 共通コア 939d706・タグ multilang-core-2026.12.05。Go：CI・CLAUDE.md の参照を新しいタグに。台帳 XR-026（進み具合）・XR-029（JS の使い方）
    - 確認：移す前と後の Go のトレースが 194 本（流れのあるもの 43 本）で同一性の形まで同じ、共通コア 316 件（流れ 7 件。わざと壊した 9 通りをすべて見つける）、Go の npm test 796 件・coverage・test:dom（39 本・2769 件が同じ）・わざと壊す確認（mutation）83 通り
    - 途中で直したこと：Cpp の HAR-034・035（こちらの HAR-009・010 を戻したもの）の印を上げた。わざと壊す確認の壊し方が印の番号を固定で持っていたのと、メモリの画面テストが帯を引く前に測る揺れを直した（[HAR-016](harness/HAR-016-mutation-pins-cpp-har-number.md)）
-   - 残り：push（共通コアのタグが先→共通コア→Go→台帳）。Python は PyVisualizer のセッションで `PyRecorder extends FlowRecorder` に（台帳 XR-026）。それで XR-026 を閉じる
+   - push 済み（12-05、田中さん「push してください」。タグが先）：共通コア＋タグ、Go 1b599b7（CI 成功）、台帳 f6a31d8
+   - 残り：Python は PyVisualizer のセッションで `PyRecorder extends FlowRecorder` に（台帳 XR-026）。それで XR-026 を閉じる
 
 ### 利用者とのやり取りで決まっていること
 
