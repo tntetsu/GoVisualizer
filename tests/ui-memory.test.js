@@ -104,6 +104,8 @@ test('ADR-006 の追記 1（画面）：長い配列は 10 個ずつの行に折
   assert.equal(await box.locator('.mv-heap-overflow').count(), 0);
   const id = await page.locator('.mv-heap-content .mv-heap-obj').getAttribute('data-heap-id');
   assert.equal(await ptr(page, 's').getAttribute('data-ref-cell'), `${id}|20`);
+  // 帯は箱を並べた後の段で引く。カバレッジの計測で遅いときは、まだ引いていないことがある（引き終わるのを待ってから測る）
+  await bands(page, 's').first().waitFor({ state: 'attached' });
   const r = await page.evaluate(() => {
     const cells = document.querySelector('.mv-heap-content .mv-heap-cells');
     const cell = (k) => [...cells.children].find(c => c.dataset.cellKey === String(k)).getBoundingClientRect();

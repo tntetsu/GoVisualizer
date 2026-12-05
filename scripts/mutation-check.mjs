@@ -151,8 +151,9 @@ const MUTATIONS = [
   { name: '文書：引継ぎに古い「0.」の節を残す', file: 'docs/handoff.md', from: '\n## 0. 最新', to: "\n## 0'. 前のセッション\n\n## 0. 最新", test: 'tests/docs.test.js' },
   { name: '文書：agentic-coding-notes のファイルを、このリポジトリのファイルとして探す', file: 'tests/docs.test.js',
     from: '|agentic-coding-notes|画面（', to: '|画面（', test: 'tests/docs.test.js' },
-  { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR より古い', file: 'docs/harness/README.md',
-    from: '<!-- 反映済み: Cpp-HAR-033 -->', to: '<!-- 反映済み: Cpp-HAR-032 -->', test: 'tests/docs.test.js' },
+  // 印の番号は CppVisualizer に HAR が増えるたびに上がるので、番号を固定で持たない（HAR-016）。番号の後ろに 9 を足して食い違わせる
+  { name: '文書：ハーネスの写しの印が、CppVisualizer の最新の HAR と食い違う', file: 'docs/harness/README.md',
+    from: ' -->\n# ハーネス（エージェントが動く環境）の記録', to: '9 -->\n# ハーネス（エージェントが動く環境）の記録', test: 'tests/docs.test.js' },
   // ── エンジン（Phase 0。ADR-001〜004） ──
   // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
   { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',

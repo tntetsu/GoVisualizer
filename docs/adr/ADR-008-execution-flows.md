@@ -106,3 +106,13 @@
 - 確かめ方：`tests/ui-flows.test.js` の 3 件（呼び出しツリーの点線の枝・リークの実行中・ジェネレーターが 1 つの呼び出し／コルーチンの箱と矢印・動いている間は描かない／ライフタイムの矢印 3 本・まだのものは薄い）、`tests/engine.test.js` の 2 件（`vars`・`coroId`／`comm` の 5 つの通り道）、画面の単体テスト 3 件（流れごとの呼び出しツリー）。どれも前のコードでは落ちることを確かめた。
   `check-siblings --all` で、ほかの言語の画面はすべて同じ
 - 残ったこと：共有変数の印は、データ競合の候補になった変数だけ（[phase7-report.md](../phase7-report.md) の 5 節。束縛の同一性をトレースに持たないため。エンジンの課題）
+
+## 追記（2026-12-05）：流れの記録を共通コアへ移した（台帳 XR-026）
+
+PyVisualizer もジェネレーター関数を流れとして記録し（台帳 XR-028、Py ADR-018）、このリポジトリの `GoRecorder` の流れの部分を写した。写しが 2 つになったので、共通コアの `FlowRecorder` にした（JSInterpreter の ADR-020。田中さん「XR-026 を進めてください」）。
+
+- 共通コア（`src/core/flows.js`、`TrackingRecorder` の派生クラス）：`addFlow`・`updateFlow`・`switchFlow(next, prev, how)`（how なし／`'next'`／`'yield'`）・各イベントの `flow`・`flows`（`joinedTo`・`base`・`vars` を含む）。中身はこのリポジトリのものを形を変えずに移した
+- このリポジトリ（`src/engine/flows.js` の `GoRecorder`）に残したもの：チャネルの受け渡し `comm` と、データ競合の候補 `races`（`eventExtras()` を上書きし、`flows` があるときだけ足す）。スケジューラーも残す（JSInterpreter の ADR-019 の決定 3）
+- 切り替わりの理由（「決定」の `go`・`block` などの語彙）は、トレースの欄にしていない（Go でも書いていない。画面は `flows` の状態の変化から読む）。ADR-020 にそう書いた
+- 確かめ方：移す前と後のトレースが、194 本（サンプル 39・テストの例 155。流れのあるもの 43 本）で同一性の形まで同じ。共通コアのテストに 7 件（わざと壊した 9 通りをすべて見つける）。`test:dom` は 39 本・2769 件が同じ
+- PyVisualizer は、PyVisualizer のセッションで `PyRecorder extends FlowRecorder` にする（台帳 XR-026）

@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-033 -->
+<!-- 反映済み: Cpp-HAR-035 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -6,6 +6,8 @@ GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・
 **ハーネスの正は CppVisualizer**（[sources-of-truth.md](../sources-of-truth.md) の 1 節）。ここにあるものの多くはその写しで、段階 S（2026-12-01）に写した（対応は [development-plan.md](../development-plan.md) の 5 節）。写したファイルの中の `Cpp-HAR-NNN` は CppVisualizer の `docs/harness/` の記録を指す。先頭の `<!-- 反映済み: Cpp-HAR-NNN -->` は、CppVisualizer のどの HAR まで読んで、こちらに要るかを決めたか（`tests/docs.test.js` が、CppVisualizer が手元にあるときに向こうの最新と比べる）。
 
 Cpp-HAR-001〜030 のうち、画面の道具に付いたもの（Cpp-HAR-004 の画面の比較・012〜015・017・023〜025）は、道具を写す Phase 0・1 で一緒に写す（Phase 0 で、ビルド・撮影・画面の回帰の道具と、Cpp-HAR-017・023・024・025 のテストを写した。兄弟の画面の比較（Cpp-HAR-004・013）は Phase 1）。gcc・gdb に付いたもの（Cpp-HAR-002・018）は、Go の比較（`go build`・Delve）を作る Phase 0 で考えた：本物の結果はキャッシュの鍵に Go の版と道具の中身を入れ（`tests/tools/go-oracle.js`・`dlv-states.js`）、Delve は Node から JSON-RPC で動かして、ほかの言語の道具に頼らない（ADR-004）。
+
+Cpp-HAR-034・035（2026-12-05）は、こちらの HAR-009・010 を正の CppVisualizer に戻したもの（台帳 XR-022・XR-023）。こちらにはもうあるので、写すものはない。
 
 ## ルールと、それを強制している仕組み
 
@@ -56,6 +58,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [013](HAR-013-delve-reads-multiline-declaration.md) | Delve が複数の行にまたがる変数の宣言（`students := []Student{…}`）の途中の行で止まり、まだ代入していない変数のごみを読んで、CI の比較が落ちた（手元はキャッシュで隠れていた） | P2-029 の range の見出しと同じく、宣言の途中の行ではその変数を読まない。わざと壊す確認で見張る | 済み |
 | [014](HAR-014-goroutine-order-varies-on-slow-machines.md) | 同期のないゴルーチンの出力の順が、本物の GOMAXPROCS=1 でもマシンの速さで変わり（sysmon が席を取り上げる）、CI で本物との比較が落ちた | 名前に `_anyorder` の例は行を並べ替えて比べる。スケジューラーの規則は単体のテストで確かめる | 済み |
 | [015](HAR-015-anyorder-missed-by-loop.md) | 同期で決まらない順に頼る例に、ループが `_anyorder` を付け忘れ、CI で落ちた（HAR-014 は指示だけで防いでいた） | `go` 文のある例は本物を同時に 16 個動かして揺れを調べ、揺れたのに `_anyorder` がなければテストが落とす | 済み |
+| [016](HAR-016-mutation-pins-cpp-har-number.md) | わざと壊す確認の壊し方が、ハーネスの写しの印の番号（`Cpp-HAR-033`）を固定で持ち、CppVisualizer に HAR が増えて印を上げると古くなった。メモリのビューの画面のテストが、カバレッジの計測で遅いときに帯を引く前に測った | 壊し方を番号に頼らない形にした。画面のテストは帯が引かれるのを待つ | 済み |
 
 ## エージェントが使う道具
 

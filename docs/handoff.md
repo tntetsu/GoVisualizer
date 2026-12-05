@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-05。Phase 2〜8 は済み、Phase 5 まで公開。共通化（XR-030）は共通コア・画面・Go まで。XR-020・XR-027 は済み）
+## 0. 最新（2026-12-05。Phase 2〜8 は済み、Phase 5 まで公開。共通化（XR-030）は済み。XR-020・XR-027 は済み。XR-026 は共通コア・Go まで（push 前））
 
 ### 今の状態
 
@@ -58,11 +58,13 @@
      push 済み（12-04、田中さん「push してください」。タグが先）：共通コア eba4244＋タグ、画面 159af26＋タグ、Go 67f891e（CI は新しいタグを参照するので、タグの push が先）、台帳 87aac8d
    - 残り：Python・Java・C/C++ はそれぞれのセッションで移す（手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030 に書いた）。その後に RsVisualizer
 5. **スライスの見せ方の残り（XR-020）：済み、push 済み**（12-04。[ADR-006](adr/ADR-006-slices-in-memory-view.md) の追記：長い配列を 10 個ずつ折り返す・一番内側でないフレームの帯を薄く。画面タグ multilang-2026.12.04.7）
-6. **流れの見せ方の残り（XR-027）：済み、push 済み**（12-05、田中さん「XR-027 を進めてください」。コルーチンの箱・送受の矢印は推奨の案。[ADR-008](adr/ADR-008-execution-flows.md) の追記）
-   - 呼び出しツリー：流れごとに深さを見る（前はゴルーチンの呼び出しが出なかった）。`go f()`・ジェネレーターは作った呼び出しから点線の枝、リークは実行中のまま
-   - メモリ：yield で止まっているコルーチンの箱（エンジンが止まった時に `flows[].vars` を写す・`next`・`stop` の `coroId`）。ライフタイム：チャネルの送信から受信への矢印（エンジンの `comm`。流れが違うときだけ）
-   - 画面 ce9ad7a・25ea96d・タグ multilang-2026.12.05（CI・CLAUDE.md も）、台帳 f76a0d7（XR-027 を閉じた）。push 済み（12-05、田中さん「push してください」。タグが先）。確認：ui-flows 3 件・engine 2 件・画面の単体 3 件（どれも前のコードで落ちる）、
-     Go の npm test 796 件・わざと壊す確認（mutation）83 通り・画面 237 件・`check-siblings --all` すべて同じ。test:dom は 5 本が変わり、ライフタイムの矢印とコルーチンの箱だけ（意図どおり）
+6. **流れの見せ方の残り（XR-027）：済み、push 済み**（12-05。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記「4 の残り」。画面タグ multilang-2026.12.05、台帳 f76a0d7）
+7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push はまだ**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）
+   - Python も流れを記録するようになり（XR-028）写しが 2 つになったので、共通コアの `FlowRecorder`（JSInterpreter の ADR-020。`TrackingRecorder` の派生）にした。Go の `GoRecorder` は `comm`・`races` だけ
+   - 共通コア 939d706・タグ multilang-core-2026.12.05（手元だけ）。Go：CI・CLAUDE.md の参照を新しいタグに。台帳 XR-026（進み具合）・XR-029（JS の使い方）
+   - 確認：移す前と後の Go のトレースが 194 本（流れのあるもの 43 本）で同一性の形まで同じ、共通コア 316 件（流れ 7 件。わざと壊した 9 通りをすべて見つける）、Go の npm test 796 件・coverage・test:dom（39 本・2769 件が同じ）・わざと壊す確認（mutation）83 通り
+   - 途中で直したこと：Cpp の HAR-034・035（こちらの HAR-009・010 を戻したもの）の印を上げた。わざと壊す確認の壊し方が印の番号を固定で持っていたのと、メモリの画面テストが帯を引く前に測る揺れを直した（[HAR-016](harness/HAR-016-mutation-pins-cpp-har-number.md)）
+   - 残り：push（共通コアのタグが先→共通コア→Go→台帳）。Python は PyVisualizer のセッションで `PyRecorder extends FlowRecorder` に（台帳 XR-026）。それで XR-026 を閉じる
 
 ### 利用者とのやり取りで決まっていること
 
