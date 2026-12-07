@@ -21,10 +21,10 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { stampDir } from './harness-stamp.mjs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { overlayFiles } from './lib/worktree-overlay.mjs';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
@@ -230,7 +230,15 @@ const MUTATIONS = [
     // このリポジトリだけ：ループも、済んだ回のコミットに関わる通りの印を見る（commit-gate を通らない作り方でも、済みとみなさない）
     ['ループが、済んだ回のコミットに関わる通りの印を見ない', 'scripts/loop.mjs', "['mutation', " + "mutationOk(files)]", "['mutation', true]", 'tests/loop.test.js'],
     ['ループで全部の通りを流すのを止めない', '.claude/hooks/loop-guard.py', 'if "--all" in ' + 'args and', 'if False and', 'tests/loop.test.js'],
+    // 一時的な作業ツリーの片付け（HAR-019。Cpp-HAR-037、台帳 XR-035）
+    ['前の回が残した作業ツリーを片付けない', 'scripts/mutation-check.mjs', 'return m && !(m[1] && ' + 'alive(Number(m[1])));', 'return false;', 'tests/harness.test.js'],
+    ['テストを止めるとき、node --test の親だけを止める', 'scripts/mutation-check.mjs', "try { process.kill(-p.pid, " + "'SIGKILL'); }", "try { process.kill(p.pid, 'SIGKILL'); }", 'tests/harness.test.js'],
   ].map(([name, file, from, to, test]) => ({ name: `わざと壊す確認：${name}`, file, from, to, test })),
+  // 画面が JS のエンジンから読み込む名前を集める（HAR-018。Cpp-HAR-038 の追記）。壊す場所の文字列は ' + ' で分ける（上と同じわけ）
+  { name: 'ビルド：JS のエンジンの代わりで、as の別名を名前と読む', file: 'scripts/build.mjs',
+    from: "const name = part.trim()" + ".split(/\\s+as\\s+/)[0];", to: 'const name = part.trim().split(/\\s+/).pop();', test: 'tests/harness.test.js' },
+  { name: 'ビルド：JS のエンジンの代わりで、入れ子のディレクトリを見ない', file: 'scripts/build.mjs',
+    from: 'if (e.isDirectory()) ' + 'walk(join(d, e.name));', to: 'if (e.isDirectory()) continue;', test: 'tests/harness.test.js' },
 ];
 
 // 表はテストからも読む（壊す場所がソースにあるかを、全体を流す前に確かめる。tests/harness.test.js。Cpp-HAR-031）
@@ -283,6 +291,34 @@ export function writeMutationStamp(passed, { full = false, drop = [], list = MUT
   return stamp;
 }
 
+// ── 一時的な作業ツリーの片付け（HAR-019。Cpp-HAR-037 を写した、台帳 XR-035） ──
+
+/**
+ * 前の回が残した一時的な作業ツリー・ディレクトリ。名前に作ったプロセスの番号を入れ、その番号のプロセスがもういない
+ * （または番号のない古い名前の）ものを返す。SIGKILL で止められると exit の片付けが動かず残る
+ * @param {string[]} dirs 候補（/tmp の gov-mutation-* と、git worktree list の作業ツリー）
+ * @param {(pid: number) => boolean} alive
+ */
+export function staleMutationDirs(dirs, alive) {
+  return [...new Set(dirs)].filter(dir => {
+    const m = basename(dir).match(/^gov-mutation-(?:(\d+)-)?/);
+    return m && !(m[1] && alive(Number(m[1])));
+  });
+}
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/** テストを自分のプロセスグループで動かす（止めるときに、node --test の子のテストのプロセスまで止めるため） */
+export function spawnGroup(cmd, args, opts) {
+  return spawn(cmd, args, { ...opts, detached: true });
+}
+/**
+ * プロセスグループごと止める。node --test の親だけを止めると、子のテストのプロセスが動き続け、
+ * 消した後の作業ツリーに本物の結果（tests/.cache/）を書いてディレクトリを作り直していた（CppVisualizer で /tmp に 4 つ残っていた）
+ */
+export function killGroup(p) {
+  try { process.kill(-p.pid, 'SIGKILL'); } catch { try { p.kill('SIGKILL'); } catch { /* もう終わった */ } }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main();
 
 async function main() {
@@ -313,15 +349,22 @@ async function main() {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' });
   const overlay = overlayFiles(ROOT);
   const dirs = [];
+  // 前の回が SIGKILL で止められて残した作業ツリー・ディレクトリを片付ける（HAR-019。Cpp-HAR-037）
+  const listed = [...git('worktree', 'list', '--porcelain').matchAll(/^worktree (.+)$/gm)].map(m => m[1]);
+  const inTmp = readdirSync(tmpdir()).filter(n => n.startsWith('gov-mutation-')).map(n => join(tmpdir(), n));
+  for (const dir of staleMutationDirs([...listed, ...inTmp], isAlive)) {
+    try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); }
+  }
+  git('worktree', 'prune');
   process.on('exit', () => {
-    for (const p of running) p.kill('SIGKILL');
+    for (const p of running) killGroup(p);
     for (const dir of dirs) { try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); } }
   });
   // 止められたときも片付ける（止めた後に一時的な作業ツリーが 4 つ残った。HAR-009）
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
   const running = new Set();
   for (let w = 0; w < jobs; w++) {
-    const dir = mkdtempSync(join(tmpdir(), 'gov-mutation-'));
+    const dir = mkdtempSync(join(tmpdir(), `gov-mutation-${process.pid}-`));
     git('worktree', 'add', '--detach', dir, 'HEAD');
     dirs.push(dir);
     for (const f of overlay.copy) {
@@ -339,9 +382,9 @@ async function main() {
    */
   function passes(dir, test) {
     return new Promise((res) => {
-      const p = spawn('node', ['--test', test], { cwd: dir, stdio: 'ignore' });
+      const p = spawnGroup('node', ['--test', test], { cwd: dir, stdio: 'ignore' });
       running.add(p);
-      const timer = setTimeout(() => p.kill('SIGKILL'), 600_000);
+      const timer = setTimeout(() => killGroup(p), 600_000);
       p.on('close', (code, signal) => { clearTimeout(timer); running.delete(p); res(signal === 'SIGKILL' ? 'timeout' : code === 0); });
     });
   }

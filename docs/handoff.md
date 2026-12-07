@@ -59,16 +59,15 @@
    - 残り：Python・Java・C/C++ はそれぞれのセッションで移す（手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030 に書いた）。その後に RsVisualizer
 5. **スライスの見せ方の残り（XR-020）：済み、push 済み**（12-04。[ADR-006](adr/ADR-006-slices-in-memory-view.md) の追記：長い配列を 10 個ずつ折り返す・一番内側でないフレームの帯を薄く。画面タグ multilang-2026.12.04.7）
 6. **流れの見せ方の残り（XR-027）：済み、push 済み**（12-05。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記「4 の残り」。画面タグ multilang-2026.12.05、台帳 f76a0d7）
-7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）
-   - Python も流れを記録するようになり（XR-028）写しが 2 つになったので、共通コアの `FlowRecorder`（JSInterpreter の ADR-020。`TrackingRecorder` の派生）にした。Go の `GoRecorder` は `comm`・`races` だけ
-   - 共通コア 939d706・タグ multilang-core-2026.12.05。Go：CI・CLAUDE.md の参照を新しいタグに。台帳 XR-026（進み具合）・XR-029（JS の使い方）
-   - 確認：移す前と後の Go のトレースが 194 本（流れのあるもの 43 本）で同一性の形まで同じ、共通コア 316 件（流れ 7 件。わざと壊した 9 通りをすべて見つける）、Go の npm test 796 件・coverage・test:dom（39 本・2769 件が同じ）・わざと壊す確認（mutation）83 通り
-   - 途中で直したこと：Cpp の HAR-034・035（こちらの HAR-009・010 を戻したもの）の印を上げた。わざと壊す確認の壊し方が印の番号を固定で持っていたのと、メモリの画面テストが帯を引く前に測る揺れを直した（[HAR-016](harness/HAR-016-mutation-pins-cpp-har-number.md)）
-   - push 済み（12-05、田中さん「push してください」。タグが先）：共通コア＋タグ、Go 1b599b7（CI 成功）、台帳 f6a31d8
-   - 残り：なし（12-05 に PyVisualizer が移し、台帳 XR-026 は済み）
+7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）。細目は [handoff-history.md](handoff-history.md) の 12-05 の節。残り：なし（PyVisualizer も移し、台帳 XR-026 は済み）
 8. **JS の Lezer 化（XR-029）：段階 S は済み**（12-06、田中さん「XR-029 を進めてください」）。作業は JSInterpreter の `feature/js-lezer`（worktree `../JSInterpreter-lezer`、a7e29f9 まで push 済み・CI 成功。段階 S の決定は田中さんが了承）で、続きはそこの `docs/handoff.md`。台帳 70a74a4
 9. **わざと壊す確認（mutation）を変わった通りだけに（XR-034。Cpp-HAR-036 の写し）：済み、5c0efab・f09181a は push 済み**（12-07、田中さん「push してください」、田中さんの依頼。[HAR-017](harness/HAR-017-mutation-changed-only.md)）。`coverage:check` 通過、`mutation:check -- --all` で 91 通りすべて検出（700 秒）。
    残り：なし。台帳 XR-034 には書かない（Cpp のセッションがまとめる）
+10. **XR-036・XR-035 の写し（Cpp-HAR-038 の追記・Cpp-HAR-037）：実装と記録は済み、コミットしていない**（12-07、田中さんの依頼）。
+   [HAR-018](harness/HAR-018-sibling-change-breaks-base-build.md)（`build.mjs` の `engineStub`・`capture-dom.mjs` の比べる相手のビルドし直し）、[HAR-019](harness/HAR-019-mutation-leftover-dirs.md)（`spawnGroup`・`killGroup`・`gov-mutation-<pid>-`・`staleMutationDirs`）。
+   テスト 3 つ・わざと壊す確認に 4 通り（95 通り）、README の印は Cpp-HAR-038。`node scripts/build.mjs` は通る（前は a88ca48 から落ちていた）。`tests/harness.test.js`・`tests/docs.test.js` は通る。作業の前の /tmp・`git worktree list` に残りはなかった。
+   重い確認は済み（田中さんの合図で同時に流した）：`coverage:check` 通過（行 99.4%）、`test:dom` は「比べる相手の scripts/build.mjs ではビルドできないので…」と出て 39 本・2769 件が同じ、`mutation:check`（引数なし）36 通りすべて検出。流した後も /tmp・`git worktree list` に残りなし。**利用者の確認待ち**：コミット、その後 push。
+   台帳 XR-035・XR-036 には書かない（Cpp のセッションがまとめる）。報告には「HAR の番号・コミット・流した通りの数・test:dom の結果・/tmp の残り」を書く
 
 ### 利用者とのやり取りで決まっていること
 
