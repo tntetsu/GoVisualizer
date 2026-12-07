@@ -91,14 +91,16 @@ test('流れ（画面）：メモリのビューでチャネルは箱（バッ�
   assert.deepEqual(page.errors, []);
 });
 
-test('流れ（画面）：ヒートマップの線は同じ流れの中だけをつなぎ、流れごとの色。動いていない流れの線は薄い（ADR-008 の 4）', async () => {
+test('流れ（画面）：ヒートマップの線は同じ流れの中だけをつなぎ、流れごとの色。実行した区間は濃く、まだの区間は薄い（ADR-008 の 4 の追記）', async () => {
   const page = await site.open({ code, human: 40, tab: 'heatmap' });
   await page.waitForTimeout(300);
-  const flows = await page.locator('svg line.hm-vline[data-flow]').evaluateAll(ls => ls.map(l => [l.dataset.flow, l.classList.contains('hm-vline--other')]));
-  assert.ok(new Set(flows.map(f => f[0])).size >= 2, '2 つ以上の流れの線');
-  // 薄いのは、いま動いている流れ以外の線だけ
-  const current = (await page.locator('.hm-dot--current').getAttribute('data-flow'));
-  assert.ok(flows.every(([f, other]) => other === (f !== current)), JSON.stringify({ current, flows: flows.slice(0, 6) }));
+  const lines = await page.locator('svg line.hm-vline[data-flow]').evaluateAll(ls => ls.map(l => [l.dataset.flow, Number(l.dataset.hi), l.classList.contains('hm-vline--past'), [...l.classList].some(c => /^hm-vline--flow\d$/.test(c))]));
+  assert.ok(new Set(lines.map(f => f[0])).size >= 2, '2 つ以上の流れの線');
+  assert.ok(lines.every(l => l[3]), '流れごとの色のクラスがない線がある');
+  // 濃いのは、行き先のドットが今の位置まで（実行した区間）の線だけ。どちらもある時点
+  const current = Number(await page.locator('.hm-dot--current').getAttribute('data-hi'));
+  assert.ok(lines.every(([, hi, past]) => past === (hi <= current)), JSON.stringify({ current, lines: lines.slice(0, 6) }));
+  assert.ok(lines.some(l => l[2]) && lines.some(l => !l[2]), '実行した区間とまだの区間の両方がある時点');
   assert.deepEqual(page.errors, []);
 });
 
@@ -139,26 +141,61 @@ test('流れ（画面）：呼び出しツリーに、go f() とジェネレー�
   assert.deepEqual(pull.errors, []);
 });
 
-test('流れ（画面）：メモリのビューで、yield で止まっているコルーチンは HEAP の箱（関数・止まっている行・変数）。next・stop から矢印（ADR-010 の 2・XR-027）', async () => {
+test('流れ（画面）：メモリのビューで、iter.Pull のコルーチンは自分のスタックの段（止まっている行・今の変数）。next・stop から段の見出しへ矢印。動いている間は main の段が next() で待つ（ADR-010 の 2・XR-027・XR-039）', async () => {
   const src = readFileSync(new URL('../samples/go/48_iter_pull.go', import.meta.url), 'utf8');
   const { runGo } = await import('../src/engine/go-debugger.js');
   const trace = runGo(src).trace;
   // 2 回目の next() から戻った後（Count.func1 は n == 11 で止まっている）
-  const at = trace.findIndex(e => e.flow === 1 && e.flows?.some(f => f.vars?.[0]?.n === 11));
+  const coro = trace.at(-1).flows.find(f => f.name === 'iter.Pull: Count.func1');
+  const at = trace.findIndex(e => e.flow === 1 && e.flowFrames?.[coro.id]?.[0]?.n === 11);
   const page = await site.open({ code: src, expr: at, tab: 'memory', lang: 'ja' });
-  const box = page.locator('.mv-heap-obj--coro');
-  assert.equal(await box.count(), 1);
-  assert.match(await box.locator('.mv-heap-title').textContent(), /^コルーチン Count\.func1（19 行目の yield で止まっている）$/);
-  assert.equal((await box.locator('[data-cell-key="n"] .mv-cell-val').textContent()).trim(), '11');
-  const id = await box.getAttribute('data-heap-id');
-  for (const v of ['next', 'stop']) assert.equal(await page.locator(`.mv-var-row[data-var$="|${v}"]`).getAttribute('data-ref-heap'), id);
+  assert.equal(await page.locator('.mv-heap-obj--coro').count(), 0);    // HEAP の箱は描かない
+  const sec = page.locator(`.mv-flow[data-flow="${coro.id}"]`);
+  assert.equal(await sec.count(), 1);
+  assert.match(await sec.locator('.mv-flow-head').textContent(), /goroutine \d+ · iter\.Pull: Count\.func1.*19 行目の yield で止まっている/);
+  assert.match(await sec.locator('.mv-var-row[data-var$="|n"]').textContent(), /11/);
+  const id = await sec.locator('.mv-flow-head').getAttribute('data-heap-id');
+  for (const v of ['next', 'stop']) assert.equal(await page.locator(`.mv-flow--running .mv-var-row[data-var$="|${v}"]`).getAttribute('data-ref-heap'), id);
   assert.ok(await page.locator('svg.mv-arrows path.mv-arrow').count() >= 2);
   assert.deepEqual(page.errors, []);
-  // 動いている間（Count.func1 がスタックの上につながっている）は箱を描かない
-  const run = trace.findIndex(e => e.flow === 4);
-  const p2 = await site.open({ code: src, expr: run, tab: 'memory' });
-  assert.equal(await p2.locator('.mv-heap-obj--coro').count(), 0);
+  // 動いている間：コルーチンの段が動いている段で、main の段は next() で待っている（main のフレームは main の段に）
+  const run = trace.findIndex(e => e.flow === coro.id);
+  const p2 = await site.open({ code: src, expr: run, tab: 'memory', lang: 'ja' });
+  assert.equal(await p2.locator(`.mv-flow--running`).getAttribute('data-flow'), String(coro.id));
+  assert.match(await p2.locator('.mv-flow[data-flow="1"] .mv-flow-state').textContent(), /next\(\) で待っている/);
+  assert.equal(await p2.locator('.mv-flow[data-flow="1"] .mv-frame-name').first().textContent(), 'main()');
   assert.deepEqual(p2.errors, []);
+});
+
+test('流れ（画面）：メモリのビューの STACK は、ゴルーチンごとの段。止まっているゴルーチンのスタックと今の変数もその場に描き、同じチャネルは同じ箱、ポインタは main の変数へ（XR-039）', async () => {
+  // producer（goroutine 2）がチャネルの送信で待ち、main が動いている時点
+  const page = await site.open({ sample: '42_channels', human: 12, tab: 'memory', lang: 'ja' });
+  assert.equal(await page.locator('.mv-flow').count(), 2);
+  assert.equal(await page.locator('.mv-flow--running').getAttribute('data-flow'), '1');
+  const prod = page.locator('.mv-flow[data-flow="2"]');
+  assert.match(await prod.locator('.mv-flow-state').textContent(), /14 行目で待っている（chan send）/);
+  assert.match(await prod.locator('.mv-var-row[data-var$="|n"]').textContent(), /3/);
+  // producer の out と main の ch は、同じチャネルの箱を指す
+  const out = await prod.locator('.mv-var-row[data-ref-heap]').getAttribute('data-ref-heap');
+  const ch = await page.locator('.mv-flow[data-flow="1"] .mv-var-row[data-ref-heap]').getAttribute('data-ref-heap');
+  assert.ok(out && out === ch, `${out} ${ch}`);
+  assert.equal(await page.locator('.mv-heap-obj').count(), 1);
+  assert.deepEqual(page.errors, []);
+  // 41：main が wg.Wait() で待ち、worker が動いている。worker の wg（ポインタ）は、main の段の wg（同じ値）を指す
+  const src = readFileSync(new URL('../samples/go/41_goroutines.go', import.meta.url), 'utf8');
+  const { runGo } = await import('../src/engine/go-debugger.js');
+  const trace = runGo(src).trace;
+  const at = trace.findIndex(e => e.flow !== 1 && e.flowFrames?.[1] && e.frameEnvs[0]?.wg);
+  const p2 = await site.open({ code: src, expr: at, tab: 'memory', lang: 'ja' });
+  assert.match(await p2.locator('.mv-flow[data-flow="1"] .mv-flow-state').textContent(), /37 行目で待っている（sync\.WaitGroup\.Wait）/);
+  const target = await p2.locator('.mv-flow[data-flow="1"] .mv-var-row[data-var$="|wg"] [data-heap-id]').getAttribute('data-heap-id');
+  assert.equal(await p2.locator('.mv-flow--running .mv-var-row[data-var$="|wg"]').getAttribute('data-ref-heap'), target);
+  assert.deepEqual(p2.errors, []);
+  // 46：終わった時に止まったままの worker の段に「リーク」。動いている main には付けない
+  const p3 = await site.open({ sample: '46_goroutine_leak', end: true, tab: 'memory', lang: 'ja' });
+  assert.equal(await p3.locator('.mv-flow--leak').count(), 2);
+  assert.equal(await p3.locator('.mv-flow--running.mv-flow--leak').count(), 0);
+  assert.deepEqual(p3.errors, []);
 });
 
 test('流れ（画面）：ライフタイムに、チャネルの送信から受信への矢印（流れが違うときだけ）。まだ受け取っていないものは薄い（ADR-008 の 4・XR-027）', async () => {

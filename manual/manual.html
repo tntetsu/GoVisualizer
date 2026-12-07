@@ -457,14 +457,15 @@
       <h4>ゴルーチンとチャネルの見方</h4>
       <div class="view-grid">
         <figure><img src="manual/ja/view-callstack-flows.png" alt="コールスタックビュー。上に動いているゴルーチンの見出しと「この流れだけ進む」の切り替え、その下に main のフレーム、さらに下にほかのゴルーチンのカード" loading="lazy" /><figcaption>コールスタック（サンプル「Channels」。動いているゴルーチンと、ほかのゴルーチンのカード）</figcaption></figure>
-        <figure><img src="manual/ja/view-memory-chan.png" alt="メモリビュー。チャネルの変数から HEAP の側のチャネルの箱へ矢印が引かれ、箱の中にバッファのマスが並んでいる" loading="lazy" /><figcaption>メモリ（チャネルは箱。バッファのマスと、待っているゴルーチン）</figcaption></figure>
+        <figure><img src="manual/ja/view-memory-chan.png" alt="メモリビュー。STACK に goroutine 1（main、実行中）と goroutine 2（producer、14 行目で送信を待っている）の段が並び、main の ch と producer の out から HEAP の同じチャネルの箱へ矢印が引かれている" loading="lazy" /><figcaption>メモリ（ゴルーチンごとのスタックの段。2 つのゴルーチンの変数が同じチャネルの箱を指す）</figcaption></figure>
         <figure><img src="manual/ja/view-lifetime-flows.png" alt="ライフタイムビュー。goroutine 1 と goroutine 2 のレーンに分かれ、動いていない間の帯は薄く描かれている" loading="lazy" /><figcaption>ライフタイム（ゴルーチンごとのレーン。動いていない間は薄い）</figcaption></figure>
       </div>
       <p>ゴルーチン（<code>go</code> 文）を使うと、実行の流れが複数になります。ビューは、どのゴルーチンが動いているかを次のように見せます。</p>
       <ul>
         <li><strong>コールスタック</strong>：上に動いているゴルーチン（<code>goroutine 1</code> が <code>main</code>）の見出しとフレーム、下にほかのゴルーチンのカード（実行できる・待っている（<code>chan receive</code> など）・終わった、止まっている行、呼び出しの列）。プログラムの終わりに残っているゴルーチンには「リーク」の印が付きます</li>
         <li><strong>この流れだけ進む</strong>：見出しの横の切り替えを入れると、どのステップのボタンでも、そのゴルーチンのイベントだけに止まります（ほかのゴルーチンの所は飛ばします）</li>
-        <li><strong>メモリ</strong>：チャネルは変数から矢印で指す箱になり、中にバッファのマス（空いたマスは空欄）、閉じたか（<code>closed</code>）、待っている受け手・送り手（<code>recv</code>・<code>send</code>）が書かれます</li>
+        <li><strong>メモリ</strong>：STACK は、ゴルーチンごとの段に分かれます（上から番号の順。動いているゴルーチンの段は太い枠）。本物の Go と同じく、止まっているゴルーチンのスタックもその場に残り、段の見出しに止まっている所（<code>14 行目で待っている（chan send）</code> など）、中にそのフレームと今の変数が描かれます。ほかのゴルーチンがポインタなどで書き換えた値も、止まっている段に見えます。終わったゴルーチンの段は消えます</li>
+        <li><strong>メモリのチャネル</strong>：チャネルは変数から矢印で指す箱になり、中にバッファのマス（空いたマスは空欄）、閉じたか（<code>closed</code>）、待っている受け手・送り手（<code>recv</code>・<code>send</code>）が書かれます。2 つのゴルーチンが同じチャネルを持っていれば、どちらの変数からも同じ箱を指します</li>
         <li><strong>ヒートマップ・実行トレース・ライフタイム</strong>：ゴルーチンごとに線・レーンを分けます。動いていないゴルーチンの線・帯は薄くなります。実行トレースでは、ゴルーチンが切り替わる所に見出しの行が入ります</li>
         <li><strong>ライフタイムのチャネルの矢印</strong>：あるゴルーチンが送った値を別のゴルーチンが受け取ると、送った時点から受け取った時点へ矢印を引きます（まだ受け取っていない矢印は薄く描きます）。同じゴルーチンの中で送って受け取るもの（<code>main</code> だけで使うバッファのあるチャネル）は描きません</li>
         <li><strong>呼び出しツリー</strong>：<code>go f()</code> で動かした関数は、<code>go</code> 文を実行した呼び出しから<strong>点線の枝</strong>でつながります。<code>main</code> が終わった時に止まったままのゴルーチンの呼び出しは、最後まで実行中（▶）のままです</li>
@@ -480,7 +481,7 @@
       <p><code>iter.Pull</code>（サンプル「iter.Pull (next &amp; stop)」）は、<code>for range</code> の代わりに、<code>next()</code> を呼ぶたびに値を 1 つずつ取り出します。イテレーターは、ゴルーチンとは別の「ジェネレーター」の流れとして動き、<code>yield</code> の所で止まって待ちます。</p>
       <ul>
         <li><strong>コールスタック</strong>：<code>next()</code> を呼んでイテレーターが動いている間は、イテレーターのフレームが、<code>next()</code> を呼んだ側のフレームの<strong>上につながって</strong>描かれます。つなぎ目には「<code>▲ next() — 上はジェネレーター、下は next() を呼んだ流れ</code>」の線が引かれます。<code>yield</code> で止まると、イテレーターの流れはカード（名前は <code>iter.Pull: …</code>。止まっている行）に戻ります</li>
-        <li><strong>メモリ</strong>：イテレーターが <code>yield</code> で止まっている間は、HEAP に「コルーチン」の箱が描かれ、見出しに関数と止まっている行、中にイテレーターの変数（止まった時の値）が書かれます。<code>next</code>・<code>stop</code> の変数から矢印でこの箱を指します。動いている間は、コールスタックの上につながっているので箱は描きません</li>
+        <li><strong>メモリ</strong>：イテレーターは、本物の Go と同じく自分のスタックで動くので、STACK に自分の段（<code>goroutine 4 · iter.Pull: Count.func1</code> など）が描かれます。<code>yield</code> で止まっている間は、段の見出しに止まっている行、中にイテレーターのフレームと変数が書かれます。<code>next</code>・<code>stop</code> の変数から矢印でこの段を指します。動いている間は、この段が動いている段になり、<code>next()</code> を呼んだゴルーチンの段は「<code>next() で待っている</code>」になります</li>
         <li><strong>呼び出しツリー</strong>：イテレーターの関数は、<code>iter.Pull</code> を呼んだ呼び出しから点線の枝でつながり、何度 <code>next()</code> で再開しても 1 つの呼び出しとして描かれます</li>
         <li><strong><code>stop()</code></strong>：止まっている <code>yield</code> が <code>false</code> を返し、イテレーターが後始末をして終わります。<code>stop()</code> の後の <code>next()</code> は、ゼロ値と <code>false</code> を返します。取り出すのをやめたら必ず <code>stop()</code> を呼びます（<code>defer stop()</code> にしておくと忘れません）</li>
       </ul>

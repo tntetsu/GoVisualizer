@@ -14,7 +14,7 @@ import { Rat } from '../src/engine/rat.js';
 import { roundupsize } from '../src/engine/sizes.js';
 import { drive, Scheduler, BLOCK, GOSCHED } from '../src/engine/trampoline.js';
 import { serializeEvent } from './tools/trace-serialize.js';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 const main = (body, pre = '', imports = '') => `package main\n${imports}\n${pre}\nfunc main() {\n${body}\n}\n`;
 const fail = (src) => { try { check(parse(src)); } catch (e) { return e; } return null; };
@@ -191,6 +191,26 @@ test('書き込みの追跡：外側のフレームの変数が内側から変�
   const scan = main('\tvar n int\n\tread(&n)\n\tfmt.Println(n)', 'func read(p *int) {\n\tfmt.Scan(p)\n}\n', 'import "fmt"');
   const c = runGo(scan, { stdin: '5\n', trackWrites: false }), d = runGo(scan, { stdin: '5\n' });
   c.trace.forEach((e, i) => assert.equal(serializeEvent(d.trace[i]), serializeEvent(e), `Scan のイベント ${i}`));
+});
+
+test('書き込みの追跡：流れ（ゴルーチン・iter.Pull）のあるサンプル・テストの例すべてで、追跡あり・なしのトレースが同一性の形まで同じ（止まっている流れのスタックの写し flowFrames も。台帳 XR-039）', () => {
+  const dirs = [new URL('../samples/go/', import.meta.url), new URL('./cases/', import.meta.url)];
+  const tr = (src, stdin, o) => { try { return runGo(src, { stdin, ...o }).trace; } catch (e) { return e.trace ?? null; } };
+  let n = 0;
+  for (const d of dirs) {
+    for (const f of readdirSync(d).filter(f => f.endsWith('.go'))) {
+      const src = readFileSync(new URL(f, d), 'utf8');
+      if (!/\bgo [\w(]|iter\.Pull/.test(src)) continue;
+      const sp = new URL(f.replace(/\.go$/, '.stdin'), d);
+      const stdin = existsSync(sp) ? readFileSync(sp, 'utf8') : '';
+      const a = tr(src, stdin, { trackWrites: false }), b = tr(src, stdin, {});
+      if (!a || !b) continue;
+      n++;
+      assert.equal(b.length, a.length, f);
+      a.forEach((e, i) => assert.equal(serializeEvent(b[i]), serializeEvent(e), `${f} のイベント ${i}（${e.phase} ${e.nodeType} ${e.loc.line} 行）`));
+    }
+  }
+  assert.ok(n >= 30, `比べたのは ${n} 本`);
 });
 
 test('書き込みの追跡：深い再帰でも、外側のフレームを毎回は写さない（記録の時間が深さの 2 乗にならない）', async () => {
@@ -530,14 +550,16 @@ test('iter.Pull：yield を next の前にもう一度呼んだ panic の位置�
   assert.equal(e.cause.loc.line, 21);
 });
 
-test('iter.Pull（ADR-010 の 2・XR-027）：yield で止まっているコルーチンは、flows の vars に止まった時の変数を持つ。動いている間・終わった後は持たない。next・stop は coroId で流れを指す', () => {
+test('iter.Pull（ADR-010 の 2・XR-027・XR-039）：yield で止まっているコルーチンは、flowFrames にフレームの変数を持つ。動いている間・終わった後は持たない。next・stop は coroId で流れを指す', () => {
   const src = 'package main\n\nimport (\n\t"fmt"\n\t"iter"\n)\n\nfunc gen(yield func(int) bool) {\n\tfor n := 1; n <= 2; n++ {\n\t\tsq := n * n\n\t\tif !yield(sq) {\n\t\t\treturn\n\t\t}\n\t}\n}\n\nfunc main() {\n\tnext, stop := iter.Pull(gen)\n\tv, _ := next()\n\tw, _ := next()\n\tstop()\n\tfmt.Println(v, w)\n}\n';
   const { trace } = runGo(src);
   const coroOf = (ev) => ev.flows?.find(f => f.kind === 'generator');
-  const paused = trace.filter(ev => ev.flow === 1 && coroOf(ev)?.vars).map(ev => { const { n, sq, yield: y } = coroOf(ev).vars[0]; return `${n} ${sq} ${y?.name}`; });
+  const framesOf = (ev) => ev.flowFrames?.[coroOf(ev)?.id];
+  const paused = trace.filter(ev => ev.flow === 1 && framesOf(ev)).map(ev => { const { n, sq, yield: y } = framesOf(ev)[0]; return `${n} ${sq} ${y?.name}`; });
   assert.deepEqual([...new Set(paused)], ['1 1 iter.Pull[...].func1.1', '2 4 iter.Pull[...].func1.1']);
-  assert.ok(trace.filter(ev => coroOf(ev) && ev.flow === coroOf(ev).id).every(ev => !coroOf(ev).vars), '動いている間に vars がある');
-  assert.ok(!coroOf(trace.at(-1)).vars, '終わった後に vars がある');
+  assert.ok(trace.every(ev => !coroOf(ev)?.vars), 'flowFrames があるのに vars も作った');
+  assert.ok(trace.filter(ev => coroOf(ev) && ev.flow === coroOf(ev).id).every(ev => !framesOf(ev)), '動いている間に flowFrames に入っている');
+  assert.ok(!framesOf(trace.at(-1)), '終わった後に flowFrames に入っている');
   const next = trace.at(-2).frameEnvs[0].next;
   assert.equal(next.name, 'iter.Pull[...].func2');
   assert.equal(next.coroId, coroOf(trace.at(-1)).id);

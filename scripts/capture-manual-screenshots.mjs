@@ -131,9 +131,10 @@ async function captureLang(browser, lang) {
   // 生産者が送信で待っている所（流れのカードに waiting: chan send）
   await runSample(...SCENES.goroutinesWait);
   await shotView('state', 'view-callstack-flows.png');
-  // 終わりの近く（閉じたチャネルと、バッファのあるチャネルの 3 マス）
-  await runSample(...SCENES.goroutines);
+  // メモリ：ゴルーチンごとのスタックの段（producer の段も残り、main の ch と producer の out が同じチャネルの箱を指す。台帳 XR-039）
   await shotView('memory', 'view-memory-chan.png');
+  // 終わりの近く（送信から受信への矢印）
+  await runSample(...SCENES.goroutines);
   await shotView('lifetime', 'view-lifetime-flows.png');
 
   // ── イテレーター（ADR-010）：range で回す関数の本体のフレーム、iter.Pull のつなぎ目 ──

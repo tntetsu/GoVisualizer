@@ -73,8 +73,9 @@ function goCloneHook(val, clone, seen) {
 }
 export const cloneValue = createCloner(goCloneHook);
 
+// flowStacks：止まっているゴルーチン・コルーチンのフレームの変数も、各イベントで写す（メモリのビューがゴルーチンごとのスタックを描く。台帳 XR-039）
 export function createRecorder(maxSteps = 0, { share = true, trackWrites = true } = {}) {
-  return new GoRecorder(maxSteps, { clone: cloneValue, share, trackWrites });
+  return new GoRecorder(maxSteps, { clone: cloneValue, share, trackWrites, flowStacks: true });
 }
 
 /** プログラム（Program のノード）を最後まで実行する */
@@ -655,7 +656,8 @@ function* chanSend(ch, v, rt, loc) {
   if (ch.closed) throw closedPanic('send', loc);
   rt.race?.release(g, ch);
   if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: v, ok: true, from }); rt.race?.acquire(g, ch, 'r'); return; }
-  if (ch.buf.length < ch.cap) { ch.buf.push(v); ch.bufFrom.push(from); return; }
+  // バッファ・閉じた印もチャネルの写しに入るので、書き換えたら知らせる（止まっているゴルーチンのスタックの写しを使い回さない。台帳 XR-039）
+  if (ch.buf.length < ch.cap) { noteHeapWrite(); ch.buf.push(v); ch.bufFrom.push(from); return; }
   // 待っている間に閉じられたら、送り手の側でパニック
   const r = yield park(rt, 'chan send', ch.sendq, { value: v, from });
   rt.race?.acquire(g, ch, r?.closed ? 's' : 'r');
@@ -684,6 +686,7 @@ function chanClose(ch, rt, loc) {
   if (ch.closed) throw closedPanic('close', loc);
   rt.race?.access(rt.sched.cur, ch, 'chan', true, loc, 'chan');
   rt.race?.release(rt.sched.cur, ch);
+  noteHeapWrite();
   ch.closed = true;
   const zero = zeroValue(chanElem(ch));
   const woken = [];
@@ -711,11 +714,11 @@ function* chanRecvRaw(ch, rt) {
   if (ch.sendq.length) {
     const s = dequeue(ch.sendq);
     let value = s.value, from = s.from;
-    if (ch.cap > 0) { value = ch.buf.shift(); from = ch.bufFrom.shift(); ch.buf.push(s.value); ch.bufFrom.push(s.from); }
+    if (ch.cap > 0) { noteHeapWrite(); value = ch.buf.shift(); from = ch.bufFrom.shift(); ch.buf.push(s.value); ch.bufFrom.push(s.from); }
     rt.sched.ready(s.g, { idx: s.idx });
     return { value, ok: true, from };
   }
-  if (ch.buf.length) return { value: ch.buf.shift(), ok: true, from: ch.bufFrom.shift() };
+  if (ch.buf.length) { noteHeapWrite(); return { value: ch.buf.shift(), ok: true, from: ch.bufFrom.shift() }; }
   if (ch.closed) return { value: zeroValue(chanElem(ch)), ok: false };
   return yield park(rt, 'chan receive', ch.recvq, {});
 }
@@ -740,7 +743,7 @@ function* timeCall(p, rt) {
     const t = makeStruct(TIME_TIME);
     t.fields.ext = rt.sched.now;
     if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: t, ok: true }); }
-    else { ch.buf.push(t); ch.bufFrom.push(null); }
+    else { noteHeapWrite(); ch.buf.push(t); ch.bufFrom.push(null); }
   });
   return ch;
 }

@@ -210,6 +210,8 @@ export const createGoProfile = (samples, { groups, defaultSample } = {}) => ({
   globalScope: { hideEmpty: true },
   // 実行の流れ（ADR-008・ADR-009）：本物の Go の書き方（goroutine 1 が main）
   flowLabel: (f) => `goroutine ${f.id}`,
+  // メモリのビューの STACK を、ゴルーチンごとの段にする（止まっているゴルーチン・コルーチンのスタックもその場に描く。台帳 XR-039）
+  flowStacks: true,
   controlFlow: { switchCases: true },
   valueModel: goValueModel,
   // コード表示の色分け。先頭の 2 つは HTML エスケープの前に順に当てる。文字列を先にして、文字列の中の // をコメントにしない
