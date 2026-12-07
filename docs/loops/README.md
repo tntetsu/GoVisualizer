@@ -24,7 +24,7 @@ GoVisualizer の Phase 2〜4 の「決まった範囲を埋める作業」を、
 1. 項目の題と「済みの条件」を読む。必要なら引継ぎ・ADR・関係するソースを読む
 2. 本物と比べる例（`tests/cases/*.go`。本物の `go run` と出力を比べる。エラーなら `tests/compile-errors/`）を先に書き、本物で動かす
 3. 評価器・静的な検査・言語プロファイルを直す。日本語の説明と英語の本物どおりの文面（`tests/messages-en.test.js`）
-4. 確認を流す：`npm test`・`npm run coverage:check`・（エンジンを変えたら）`npm run test:dom`・（テストを変えたら）`npm run mutation:check`
+4. 確認を流す：`npm test`・`npm run coverage:check`・（エンジンを変えたら）`npm run test:dom`・（テスト・ソースを変えたら）`npm run mutation:check`（変わった通りだけ。`--all` はループでは流さない。HAR-017）
 5. 進捗ファイルの、その項目のチェックボックスだけを `[x]` にし、引継ぎを今の状態にして、自分が変えたファイルを名指しでコミットする
 6. 済まなければ、コミットしないで、なぜ済まないかを引継ぎに書いて終わる。人の判断が要るなら `inbox.md` に書く
 
@@ -52,7 +52,7 @@ node scripts/loop.mjs --dry-run       # 選ぶ項目と、起動の前の確か�
 
 | 条件 | 判定 | 止まり方 |
 |---|---|---|
-| **すべて済み** | 進捗ファイルにまだの項目がない、かつ確認の印（`.harness/` の coverage・test-dom・mutation）が今の中身とそろう | 完了 |
+| **すべて済み** | 進捗ファイルにまだの項目がない、かつ確認の印（`.harness/` の coverage・test-dom と、わざと壊す確認の通りごとの印）が今の中身とそろう | 完了 |
 | 回数の上限 | この起動で `--items` 回 | 上限 |
 | 時間の上限 | この起動で `--hours` を超えた（走っている回は、残りの時間で打ち切る） | 上限 |
 | 1 回の費用の上限 | `claude -p --max-budget-usd`（超えた回は済まなかった回として数える） | その回だけ |

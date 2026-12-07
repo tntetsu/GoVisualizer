@@ -19,7 +19,7 @@ export const PROBE = 'GOVIS_LOOP_PROBE';
 const STAMP_PATHS = {   // その印が確かめる対象（scripts/harness-stamp.mjs の TARGETS のうち、このリポジトリの分）
   coverage: ['src/', 'tests/', 'samples/', 'scripts/coverage-check.mjs', 'package.json'],
   'test-dom': ['src/', 'samples/', 'scripts/build.mjs'],
-  mutation: ['src/', 'tests/', '.claude/hooks/', 'scripts/mutation-check.mjs', 'scripts/loop.mjs'],
+  // わざと壊す確認（mutation）の印は通りごとなので、ここには入れず mutationOk で確かめる（HAR-017。Cpp-HAR-036）
 };
 
 // ── 読み書き（テストから使う） ──────────────────────────────────────────────
@@ -107,6 +107,17 @@ const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 function stampOk(name) {
   try {
     execFileSync('node', [join(ROOT, 'scripts/harness-stamp.mjs'), 'check', name], { cwd: ROOT, stdio: 'ignore' });
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * わざと壊す確認（mutation）の印：files に関わる通りを、前に通ってから流し直したか（HAR-017。Cpp-HAR-036）。
+ * files を渡さなければ全部の通り（すべて済みの確かめ）。--all は流させない（全部は人の手で）が、変わった通りの印はそろえる
+ */
+function mutationOk(files = []) {
+  try {
+    execFileSync('node', [join(ROOT, 'scripts/mutation-check.mjs'), '--status', ...files], { cwd: ROOT, stdio: 'ignore' });
     return true;
   } catch { return false; }
 }
@@ -218,7 +229,7 @@ async function main() {
     const items = parseProgress(read(P.progress));
     const pending = items.filter(i => !i.done);
     if (!pending.length) {
-      const bad = Object.keys(STAMP_PATHS).filter(s => !stampOk(s));
+      const bad = [...Object.keys(STAMP_PATHS).filter(s => !stampOk(s)), ...(mutationOk() ? [] : ['mutation'])];
       if (bad.length) {
         addInbox(null, `すべて済みだが、確認の印（${bad.join('・')}）が今の中身とそろわない`, '確認を流し直すか、どこで印が古くなったかを調べる');
         commitRecord(nextRunNumber(), `# 記録：すべて済み（印がそろわない：${bad.join('・')}）\n`, 'loop: すべて済みだが印がそろわない');
@@ -249,7 +260,7 @@ async function main() {
     const progress1 = read(P.progress);
     const checked = parseProgress(progress1).find(i => i.id === item.id)?.done ?? false;
     const linesOk = onlyCheckboxChanged(progress0, progress1, item.id);
-    const stamps = requiredStamps(files).map(s => [s, stampOk(s)]);
+    const stamps = [...requiredStamps(files).map(s => [s, stampOk(s)]), ...(files.length ? [['mutation', mutationOk(files)]] : [])];
     const stampsOk = stamps.every(([, ok]) => ok);
     const inboxNew = openInbox(read(P.inbox)) > inbox0;
     for (const d of r.denials) seen.set(denialKey(d), (seen.get(denialKey(d)) ?? 0) + 1);

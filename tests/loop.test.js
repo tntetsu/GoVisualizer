@@ -66,7 +66,7 @@ out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, total
 `;
 
 /** 一時的なリポジトリ（進捗・inbox・指示・設定・偽の印の確かめ）を作る */
-function fixture(t, { progress, settings, stampsBad = false, inbox = '' } = {}) {
+function fixture(t, { progress, settings, stampsBad = false, mutationBad = false, inbox = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'govis-loop-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'docs/loops'), { recursive: true });
@@ -78,6 +78,8 @@ function fixture(t, { progress, settings, stampsBad = false, inbox = '' } = {}) 
   writeFileSync(join(dir, 'docs/loops/prompt.md'), '項目：{{ITEM}}\n');
   writeFileSync(join(dir, '.claude/settings.json'), settings ?? JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: 'python3 .claude/hooks/loop-guard.py' }] }] } }));
   writeFileSync(join(dir, 'scripts/harness-stamp.mjs'), `process.exit(${stampsBad ? 1 : 0});\n`);
+  // わざと壊す確認の印は通りごと（--status。HAR-017）。関わる通りがまだのとき 1 で終わる
+  writeFileSync(join(dir, 'scripts/mutation-check.mjs'), `process.exit(${mutationBad ? 1 : 0});\n`);
   writeFileSync(join(dir, 'fake-claude.cjs'), FAKE);
   writeFileSync(join(dir, '.gitignore'), '.loop/\nfake-claude.sh\n');
   const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'ignore' });
@@ -117,10 +119,9 @@ test('進捗ファイルの読み書き：項目・済み・試した回数、�
   assert.equal(onlyCheckboxChanged(t, setAttempts(t, 'P2-001', 1), 'P2-001'), false);   // 試した回数はスクリプトだけが変える
   assert.equal(openInbox('## a（状態: まだ）\n## b（状態: 済み）\n## c（状態: まだ）'), 2);
   assert.equal(openInbox('書き方：\n\n```\n## YYYY-MM-DD 項目 P2-NNN（状態: まだ）\n```\n'), 0);   // 例は数えない（本物の inbox.md で起動しなかった）
-  assert.deepEqual(requiredStamps(['tests/a.test.js']), ['coverage', 'mutation']);
+  assert.deepEqual(requiredStamps(['tests/a.test.js']), ['coverage']);   // わざと壊す確認は通りごとの印で見る（HAR-017）
   assert.deepEqual(requiredStamps(['scripts/build.mjs']), ['test-dom']);
   assert.deepEqual(requiredStamps(['docs/a.md']), []);
-  assert.deepEqual(requiredStamps(['scripts/loop.mjs']), ['mutation']);   // ループの起動スクリプトも壊して確かめる
   assert.equal(denialKey('a  b\nc'), 'a b c');
 });
 
@@ -218,6 +219,9 @@ test('すべて済みでも、確認の印がそろわなければ人に返す',
   const r = loop(fixture(t, { progress: PROGRESS([item('P2-001', true)]), stampsBad: true }), ['probe-ok']);
   assert.equal(r.status, 2);
   assert.match(r.inbox, /確認の印.*そろわない/);
+  const m = loop(fixture(t, { progress: PROGRESS([item('P2-001', true)]), mutationBad: true }), ['probe-ok']);
+  assert.equal(m.status, 2);
+  assert.match(m.inbox, /確認の印（mutation）.*そろわない/);   // わざと壊す確認の、まだ流していない通りがある（HAR-017）
 });
 
 test('回数の上限（--items）と時間の上限（--hours）で止まる', (t) => {
@@ -268,6 +272,10 @@ test('人に返す：済みの印を付けたのに、確認の印が古い・�
   let r = loop(fixture(t, { stampsBad: true }), ['probe-ok', 'done-src']);
   assert.equal(r.status, 2);
   assert.match(r.inbox, /coverage 古い/);
+  // 済んだ回のコミットに関わる、わざと壊す確認の通りを流していない（HAR-017。commit-gate を通らない作り方でも済みとみなさない）
+  r = loop(fixture(t, { mutationBad: true }), ['probe-ok', 'done-src']);
+  assert.equal(r.status, 2);
+  assert.match(r.inbox, /coverage OK・test-dom OK・mutation 古い/);
   r = loop(fixture(t), ['probe-ok', 'done-other-line']);
   assert.equal(r.status, 2);
   assert.match(r.inbox, /進捗のほかの行：変わった/);
@@ -290,6 +298,16 @@ test('ループの hook：push・タグ・gh・入れ子の claude・確かめ�
   }
   for (const c of ['git tag', 'git tag -l "v*"', 'git status', 'git log --oneline -3', 'git add src/a.js && git commit -m x', 'npm test',
     'go run tests/cases/01_integers.go', 'node scripts/run.mjs /tmp/x.go', 'echo x > /tmp/claude-1/a.txt']) {
+    assert.equal(sh(c), null, c);
+  }
+});
+
+test('ループの hook：わざと壊す確認（mutation）の全部の通り（--all）を止め、変わった通りだけ・名前の一部なら通す（HAR-017。Cpp-HAR-036）', () => {
+  for (const c of ['npm run mutation:check -- --all', 'node scripts/mutation-check.mjs --all', 'npm run mutation:check -- --all > /tmp/claude-1/m.log 2>&1']) {
+    assert.equal(sh(c), 'deny', c);
+    assert.equal(sh(c, {}), null, `人とのセッションでは止めない：${c}`);
+  }
+  for (const c of ['npm run mutation:check', 'npm run mutation:check -- ループ', 'node scripts/mutation-check.mjs --status src/engine/check.js', 'git diff --all']) {
     assert.equal(sh(c), null, c);
   }
 });
@@ -350,15 +368,16 @@ test('ループの hook を、設定（.claude/settings.json）が Edit・Write�
   for (const tool of ['Edit', 'Write', 'MultiEdit', 'Bash']) assert.match(entry.matcher, new RegExp(`\\b${tool}\\b`));
 });
 
-test('印が確かめる対象は、印のスクリプト・コミットの hook・ループの起動スクリプトで同じ（どこかだけを直すと、確かめずに済みとみなす）', async () => {
+test('印が確かめる対象は、印のスクリプトとループの起動スクリプトで同じ。わざと壊す確認は、コミットの hook もループも通りごとの印で見る（HAR-017）', async () => {
   const { TARGETS } = await import('../scripts/harness-stamp.mjs');
   const norm = (ps) => ps.map(p => p.replace(/\/$/, '')).sort();
-  for (const name of ['coverage', 'test-dom', 'mutation']) {
+  for (const name of ['coverage', 'test-dom']) {
     const files = TARGETS[name].paths.map(p => (p.includes('.') && !p.startsWith('.') ? p : `${p}/x`));
     assert.ok(requiredStamps(files).includes(name), `${name}：${TARGETS[name].paths.join('・')}`);
     assert.deepEqual(norm(TARGETS[name].paths).length, TARGETS[name].paths.length);
   }
+  assert.equal(TARGETS.mutation, undefined);   // 中身ごとの 1 つのハッシュでは、通りごとに決められない
   const gate = readFileSync(join(ROOT, '.claude/hooks/commit-gate.py'), 'utf8');
-  const m = gate.match(/^MUTATION_PATHS = \(([^)]*)\)/m);
-  assert.deepEqual(norm([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1])), norm(TARGETS.mutation.paths.filter(p => p !== 'src')));
+  assert.doesNotMatch(gate, /^MUTATION_PATHS/m);
+  for (const src of [gate, readFileSync(LOOP, 'utf8')]) assert.match(src, /mutation-check\.mjs['"]\), ['"]--status['"]/);
 });

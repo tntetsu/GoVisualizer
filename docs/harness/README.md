@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-035 -->
+<!-- 反映済み: Cpp-HAR-036 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -25,7 +25,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
 | エンジン・言語プロファイル・サンプルを変えたら、コミットの前に `npm run test:dom` を流す | `commit-gate.py` が印 `test-dom` を求める。`test:dom`（[`scripts/capture-dom.mjs`](../../scripts/capture-dom.mjs)）は Phase 0 で写した。比べる相手に画面のビルドがない最初のコミットでは、全部を新しいサンプルとして印を書く | `tests/harness.test.js` |
-| テスト・hook を変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（ハーネスの壊し方と、Phase 0 で足したエンジン・本物との比べ方の壊し方）が見逃しなしなら印を書き、`commit-gate.py` が照らし合わせる | `tests/harness.test.js` |
+| テスト・hook・ソースを変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（ハーネスの壊し方と、Phase 0 で足したエンジン・本物との比べ方の壊し方。2026-12-07 時点で 91 通り）が、前に通ってから壊し方・壊すファイル・テストのファイルが変わった通りだけを流し、見つけた通りの鍵を印に書く。`commit-gate.py` とループ（`scripts/loop.mjs`）が、コミットのファイルに関わる通りの印を照らし合わせる。全部の通り（`--all`）は高々 1 日 1 回、人の手で流し（ループの hook が止める）、1 日以上たったら SessionStart の hook が知らせる（HAR-017。Cpp-HAR-036） | `tests/harness.test.js`・`tests/loop.test.js` |
 | 文書を変えたら、文書のテストを通す。文書が指すファイルは実在する。ADR の写しに反映済みの印 | テスト。文書を変えたコミットの前に、`commit-gate.py` がその場で流す（Cpp-HAR-021・022） | [`tests/docs.test.js`](../../tests/docs.test.js) |
 | 他のリポジトリに回した課題を、報告書に書くだけで終わらせない | 台帳 `../agentic-coding-notes/cross-repo/`。SessionStart の hook [`.claude/hooks/cross-repo-ledger.py`](../../.claude/hooks/cross-repo-ledger.py)（Cpp-HAR-016） | `tests/docs.test.js`・`tests/harness.test.js` |
 | セッションを終えても、次のセッションで続きができる | Stop の hook [`.claude/hooks/handoff-gate.py`](../../.claude/hooks/handoff-gate.py)（書かせる。Cpp-HAR-020）と SessionStart の hook [`.claude/hooks/handoff-show.py`](../../.claude/hooks/handoff-show.py)（見せる。Cpp-HAR-027） | `tests/harness.test.js` |
@@ -59,6 +59,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [014](HAR-014-goroutine-order-varies-on-slow-machines.md) | 同期のないゴルーチンの出力の順が、本物の GOMAXPROCS=1 でもマシンの速さで変わり（sysmon が席を取り上げる）、CI で本物との比較が落ちた | 名前に `_anyorder` の例は行を並べ替えて比べる。スケジューラーの規則は単体のテストで確かめる | 済み |
 | [015](HAR-015-anyorder-missed-by-loop.md) | 同期で決まらない順に頼る例に、ループが `_anyorder` を付け忘れ、CI で落ちた（HAR-014 は指示だけで防いでいた） | `go` 文のある例は本物を同時に 16 個動かして揺れを調べ、揺れたのに `_anyorder` がなければテストが落とす | 済み |
 | [016](HAR-016-mutation-pins-cpp-har-number.md) | わざと壊す確認の壊し方が、ハーネスの写しの印の番号（`Cpp-HAR-033`）を固定で持ち、CppVisualizer に HAR が増えて印を上げると古くなった。メモリのビューの画面のテストが、カバレッジの計測で遅いときに帯を引く前に測った | 壊し方を番号に頼らない形にした。画面のテストは帯が引かれるのを待つ | 済み |
+| [017](HAR-017-mutation-changed-only.md) | わざと壊す確認（mutation）を、テスト・hook・ループの起動スクリプトを変えるたびに全部の通り（83 通り、7〜8 分）流していたが、テストの穴はほぼすべて壊し方を足したときに見つかっていた（Cpp-HAR-036 の写し。台帳 XR-034） | `mutation-check.mjs`（通りごとの印・変わった通りだけ・`--all`・`--status`）・`commit-gate.py` とループ（関わる通りの印だけ）・`loop-guard.py`（ループで `--all` を止める）・`handoff-show.py`（全部を流してから 1 日たったら知らせる）・テスト・`mutation-check.mjs` に 8 通り | 済み |
 
 ## エージェントが使う道具
 
@@ -67,8 +68,8 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | 全テスト | `npm test` |
 | カバレッジの抜け | `npm run coverage:check`（通ると印を書く） |
 | 環境の点検 | `npm run doctor`（go・dlv・兄弟の worktree のタグ・Chromium・hooks） |
-| わざと壊す確認（mutation） | `npm run mutation:check [名前の一部]`（全部を流して見逃しがなければ印を書く） |
-| 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜mutation｜siblings` |
+| わざと壊す確認（mutation） | `npm run mutation:check`（前に通ってから変わった通りだけ）・`-- --all`（全部。高々 1 日 1 回、人の手で）・`-- 名前の一部`（見つけた通りを印に足す） |
+| 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜siblings`・`node scripts/mutation-check.mjs --status [ファイル…]`（わざと壊す確認は通りごと） |
 | 画面の回帰テスト | `npm run test:dom`（変更の前と後の、全サンプル × 全タブの表示を比べる。通ると印を書く） |
 | 1 つの場面のスクリーンショット | `node scripts/shot.mjs <サンプル｜ファイル.go> [--human N] [--end] [--human-back N] [--tab memory] [-o 出力.png]`（ブラウザのエラーも表示） |
 | 全サンプル × 全タブの撮影 | `node scripts/capture-spike.mjs <出力先>`（ブラウザのエラーの一覧） |

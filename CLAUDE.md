@@ -73,7 +73,7 @@ JSVisualizer と BhvVisualizer は「ソフトウェア基礎論」（2026-09-30
 - テストは Node 標準の `node:test` を使う
 - **Go の意味の正しさは、本物の処理系と比べるテストで確認する**：同じプログラムを `go run` で実行し、(1) 出力と終了のしかた、(2) 変数の状態の変化の列（Delve で取り出す。ADR-004）を比べる。`map` の繰り返しの順序に頼る出力は比べない。ゴルーチンは本物を `GOMAXPROCS=1` で動かし、同期で決まらない順に頼る例は `_anyorder`（行を並べ替えて比べる。HAR-014）
 - **エラーメッセージ**：日本語は初学者向けの説明、英語表示では本物（`go build`・`go run`）と同じ文面。訳し漏れを検出するテストを最初から作る（`tests/messages-en.test.js`）
-- **ルーチン**：`src/` を変えたら、コミットの前に `npm run coverage:check`（**hook が強制する**）。エンジンか言語プロファイルを変えたら `npm run test:dom`（**hook が強制する**）。テスト・hook を変えたら `npm run mutation:check`（わざと壊す確認（mutation）。**hook が強制する**）
+- **ルーチン**：`src/` を変えたら、コミットの前に `npm run coverage:check`（**hook が強制する**）。エンジンか言語プロファイルを変えたら `npm run test:dom`（**hook が強制する**）。テスト・hook・ソースを変えたら `npm run mutation:check`（わざと壊す確認（mutation）。変わった通りだけ。関わる通りの印を **hook が強制する**）。全部の通り（`-- --all`）は高々 1 日 1 回、人の手で（HAR-017）
 
 ## コマンド
 
@@ -83,7 +83,7 @@ npm test                        # 全テスト
 npm run coverage:check          # カバレッジの抜けの確認（通ると印を書く）
 npm run test:dom                # 画面の回帰テスト（変更の前と後の全サンプル × 全タブの表示を比べる。通ると印を書く）
 npm run doctor                  # 開発環境の点検（go・dlv・兄弟の worktree・Chromium・hooks）
-npm run mutation:check          # わざと壊す確認（mutation）：わざと壊して、テストが見つけるか（テスト・hook を変えたら）
+npm run mutation:check          # わざと壊す確認（mutation）：わざと壊して、テストが見つけるか（前に通ってから変わった通りだけ。-- --all で全部）
 node scripts/build.mjs --serve  # ビルドして http://127.0.0.1:8129/ で配信
 node scripts/run.mjs main.go    # エンジンだけで実行（出力と終了コード）
 node scripts/shot.mjs 30_slices --human 12 --tab memory   # 1 つの場面のスクリーンショット（ブラウザのエラーも）

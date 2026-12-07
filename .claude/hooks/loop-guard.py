@@ -13,6 +13,7 @@ scripts/loop.mjs が、環境変数 GOVIS_LOOP=1 を付けて claude -p を呼�
     確かめ用の印のコマンド（GOVIS_LOOP_PROBE）… scripts/loop.mjs が起動の前に、このフックが効くことを確かめる
     確認（npm test・coverage:check・test:dom・mutation:check）を run_in_background で流すこと（LOOP-001）
         … 終わりの知らせを待つ間に、知らせが来たと思い込んで、まだ動いている確認のログを読んだ（0027・0078）。前景で終わりまで待たせる
+    わざと壊す確認（mutation）の全部の通り（--all）… 全部は高々 1 日 1 回、人の手で流す。ループは変わった通りだけ（HAR-017。Cpp-HAR-036、台帳 XR-034）
 
 Bash のコマンドの読み方は protect-production.py の bash_target を使う（守る範囲だけを差し替える）。
 入力（標準入力の JSON）: { tool_name, tool_input: { command | file_path | notebook_path }, cwd }
@@ -84,6 +85,9 @@ def forbidden_command(command):
         cmd, args = os.path.basename(words[0]), words[1:]
         if cmd in ("gh", "claude"):
             return f"{cmd} の実行"
+        if "--all" in args and ("mutation:check" in args or any(a.endswith("mutation-check.mjs") for a in args)):
+            return ("わざと壊す確認（mutation）の全部の通り（--all。高々 1 日 1 回、人の手で流す。"
+                    "ループでは npm run mutation:check で、変わった通りだけを流す。HAR-017）")
         if cmd == "git":
             i = 0
             while i < len(args) and args[i].startswith("-"):
@@ -98,11 +102,12 @@ def forbidden_command(command):
     return None
 
 
-# 確認のコマンド（前景で流す。3 つを同時に流すと約 9 分で前景の上限 10 分に近いので、mutation:check は別の呼び出しにする。LOOP-001）
+# 確認のコマンド（前景で流す。mutation:check は変わった通りだけだが、テストのファイルを変えるとそれを使う通りがすべて流れ、
+# 時間が読めないので、coverage:check・test:dom とは別の呼び出しにする。LOOP-001・HAR-017）
 CHECKS = re.compile(r"\bnpm\s+(?:run\s+(?:coverage:check|test:dom|mutation:check|test)|test)\b|scripts/(?:coverage-check|capture-dom|mutation-check)\.mjs")
 BACKGROUND_REASON = ("ループの間は、確認（npm test・coverage:check・test:dom・mutation:check）を run_in_background で流すのを止めています"
                      "（LOOP-001：知らせを待つ間に、知らせが来たと思い込む失敗が 2 回あった）。同じコマンドを、run_in_background なしで、"
-                     "timeout 600000 を付けて前景で流し、終わりまで待ってください（coverage:check と test:dom は & と wait で同時に 1 回、mutation:check は別の 1 回に分ける。3 つ同時だと約 9 分で上限 10 分に近い）。"
+                     "timeout 600000 を付けて前景で流し、終わりまで待ってください（coverage:check と test:dom は & と wait で同時に 1 回、mutation:check は別の 1 回に分ける。mutation:check は変わった通りだけを流すが、通りの数で時間が変わる）。"
                      ".claude/hooks/loop-guard.py")
 
 

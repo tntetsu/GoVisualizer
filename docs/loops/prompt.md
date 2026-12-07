@@ -10,10 +10,10 @@
 2. **本物と比べる例を先に書く**：動くプログラムは `tests/cases/`（`go run` と出力・終了コードを比べる）、コンパイルエラーは `tests/compile-errors/`。
    本物の `go run`・`go build` で動かして、正解を確かめてから直す。`map` の順序・ゴルーチンのスケジュールに頼る出力は比べない
 3. 評価器（`src/engine/`）・言語プロファイル（`src/lang/go.js`）を直す。エラーは、日本語は初学者向けの説明、英語は本物と同じ文面（`tests/messages-en.test.js`）
-4. 確認を流し、すべて通す：`npm test`・`npm run coverage:check`・エンジンか言語プロファイルを変えたら `npm run test:dom`・テストを変えたら `npm run mutation:check`。
+4. 確認を流し、すべて通す：`npm test`・`npm run coverage:check`・エンジンか言語プロファイルを変えたら `npm run test:dom`・テストかソースを変えたら `npm run mutation:check`（前に通ってから変わった通りだけを流す。`-- --all` の全部の通りはループでは流さない。高々 1 日 1 回、人の手で流す。ループの hook が止める。HAR-017）。
    `test:dom` の違いが、今回の項目で意図したもの以外にあれば、直す。直せなければ人に返す。
    `npm test` が通ったら、要る確認は **前景で（`run_in_background` なし、`timeout` 600000）流し、終わりまで待つ**。`coverage:check` と `test:dom` は 1 つの Bash の呼び出しで同時に、
-   `mutation:check` は別の呼び出しで（3 つ同時だと約 9 分で、前景の上限 10 分に近い。`run_in_background` で流すと、知らせを待つ間に知らせが来たと思い込む失敗が 2 回あったので、ループの hook が止める。LOOP-001）。
+   `mutation:check` は別の呼び出しで（ふだんは数通りで数分だが、テストのファイルを変えるとそのテストを使う通りがすべて流れ、時間が読めない。前景の上限は 10 分。`run_in_background` で流すと、知らせを待つ間に知らせが来たと思い込む失敗が 2 回あったので、ループの hook が止める。LOOP-001）。
    形：`npm run coverage:check > <一時ディレクトリ>/cov.log 2>&1 & npm run test:dom > <一時ディレクトリ>/dom.log 2>&1 & wait` と、`npm run mutation:check > <一時ディレクトリ>/mut.log 2>&1`
    （要らない確認は外す。`<一時ディレクトリ>` はセッションの一時ディレクトリ `/tmp/claude-…`）。終わったら 3 つのログの終わりを読み、どれかが落ちていれば直して、落ちたものだけを流し直す。
    待つための見張り（Monitor・`while`／`until` のループ）は置かない（`pgrep -f` の見張りは自分に当たって抜けず、回が 9〜18 分むだに待った。HAR-009）。
