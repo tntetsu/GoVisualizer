@@ -13,12 +13,12 @@ func main() {
 	fmt.Println(<-ch, <-ch)
 	fmt.Println(len(ch))
 
-	// 生産者と消費者（バッファ 2）
+	// 生産者と消費者（バッファ 2）。出力は main だけが出す（生産者も表示すると、2 つの表示の順が
+	// 本物でもスケジューラーの割り込みで変わる。CI で揺れた。HAR-015 の追記）
 	jobs := make(chan int, 2)
 	go func() {
 		for i := 0; i < 5; i++ {
 			jobs <- i
-			fmt.Println("put", i, len(jobs))
 		}
 	}()
 	for i := 0; i < 5; i++ {
@@ -46,13 +46,15 @@ func main() {
 	in <- 42
 	fmt.Println(<-out)
 
-	// 満杯のバッファに送ると、受け手が来るまで待つ
+	// 満杯のバッファに送ると、受け手が来るまで待つ。受け手が取り出した値は、チャネルで main に返す
+	// （受け手が表示すると、main が先に終わって表示が出ないことが本物でもある）
 	full := make(chan int, 1)
 	full <- 1
+	taken := make(chan int)
 	go func() {
-		fmt.Println("take", <-full)
+		taken <- <-full
 	}()
 	full <- 2
-	fmt.Println("put 2")
+	fmt.Println("put 2", "take", <-taken)
 	fmt.Println(<-full)
 }

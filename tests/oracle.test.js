@@ -34,7 +34,9 @@ for (const dir of dirs) {
       const real = runGoReal(src, stdin);
       assert.equal(real.compileError, null, `本物がビルドできない：${real.compileError}`);
       if (real.unstable && !f.includes('_anyorder')) {
-        assert.fail('本物の出力が実行ごとに変わる（同期で決まらない順に頼っている）。名前に _anyorder を付けて、行を並べ替えて比べる（HAR-014・HAR-015）');
+        // 食い違った出力も載せる（CI でだけ揺れたとき、手元で再現しなくても違いが分かる。HAR-015 の追記）
+        assert.fail('本物の出力が実行ごとに変わる（同期で決まらない順に頼っている）。名前に _anyorder を付けて、行を並べ替えて比べるか、同期で順を決める（HAR-014・HAR-015）'
+          + `\n── 1 回目 ──\n${real.stdout.toString('utf8')}── 違った回 ──\n${real.unstableOutput ?? '（記録なし）'}`);
       }
       const mine = runMine(src, stdin);
       // 名前に _anyorder：出力の順がスケジューラーまかせ（同期のないゴルーチン）。本物でもマシンの速さで順が変わるので、

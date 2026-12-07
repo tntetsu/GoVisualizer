@@ -75,7 +75,7 @@ export function runGoReal(source, stdin = '') {
           { cwd: dir, timeout: 60_000, env: { ...process.env, GOMAXPROCS: '1' } });
         for (let i = 1; i <= UNSTABLE_RUNS; i++) {
           const f = join(dir, `out.${i}`);
-          if (existsSync(f) && !readFileSync(f).equals(r.stdout)) { result.unstable = true; break; }
+          if (existsSync(f) && !readFileSync(f).equals(r.stdout)) { result.unstable = true; result.unstableOutput = readFileSync(f, 'utf8'); break; }
         }
       }
     }
