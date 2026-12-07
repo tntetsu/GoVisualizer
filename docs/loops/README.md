@@ -24,7 +24,7 @@ GoVisualizer の Phase 2〜4 の「決まった範囲を埋める作業」を、
 1. 項目の題と「済みの条件」を読む。必要なら引継ぎ・ADR・関係するソースを読む
 2. 本物と比べる例（`tests/cases/*.go`。本物の `go run` と出力を比べる。エラーなら `tests/compile-errors/`）を先に書き、本物で動かす
 3. 評価器・静的な検査・言語プロファイルを直す。日本語の説明と英語の本物どおりの文面（`tests/messages-en.test.js`）
-4. 確認を流す：`npm test`・`npm run coverage:check`・（エンジンを変えたら）`npm run test:dom`・（テスト・ソースを変えたら）`npm run mutation:check`（変わった通りだけ。`--all` はループでは流さない。HAR-017）
+4. 確認を流す：`npm test`・`npm run coverage:check`・（エンジンを変えたら）`npm run test:dom`・（テスト・ソースを変えたら）`npm run mutation:check`（変わった通りだけ。`--all` はループでは流さない。HAR-017）。落ちて直したら、通っていた確認も流し直し、コミットの前に印がすべて合うことを確かめる（[LOOP-002](LOOP-002-stale-stamp-after-fix.md)）
 5. 進捗ファイルの、その項目のチェックボックスだけを `[x]` にし、引継ぎを今の状態にして、自分が変えたファイルを名指しでコミットする
 6. 済まなければ、コミットしないで、なぜ済まないかを引継ぎに書いて終わる。人の判断が要るなら `inbox.md` に書く
 

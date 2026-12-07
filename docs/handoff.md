@@ -62,13 +62,8 @@
 7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）。細目は [handoff-history.md](handoff-history.md) の 12-05 の節。残り：なし（PyVisualizer も移し、台帳 XR-026 は済み）
 8. **JS の Lezer 化（XR-029）：段階 S は済み**（12-06、田中さん「XR-029 を進めてください」）。作業は JSInterpreter の `feature/js-lezer`（worktree `../JSInterpreter-lezer`、a7e29f9 まで push 済み・CI 成功。段階 S の決定は田中さんが了承）で、続きはそこの `docs/handoff.md`。台帳 70a74a4
 9. **XR-034（わざと壊す確認を変わった通りだけに）・10. XR-036・XR-035 の写し：済み、push 済み**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節）
-11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み。共通コア（タグ multilang-core-2026.12.07）・画面（タグ multilang-2026.12.07.3）・Go・台帳は push 済みで CI 成功**（12-07、田中さん「XR-039 を進めてください」。論点 3 つは推奨の案。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）。
-   コミット：共通コア 840f471（`flowStacks`・`flowFrames`、写しの共有の古い写しの直し。JSInterpreter の ADR-020・018 の追記）、画面 48ea7e0（STACK を流れの段に）、Go 56e0c41、台帳 8237cc2。
-   確認：共通コア 48 件、画面 269 件、`check-siblings --all`（比べる相手 171f24a）5 言語すべて同じ、Go の `coverage:check` 通過（行 99.4%）、`test:dom` は 7 本（41〜46・48 のメモリのタブ）が意図した違い、`mutation:check` 9 通りすべて検出、Py・Java・Cpp の write-tracking のテストは通る。
-   田中さんの決定：ヒートマップは画面のブランチの新しい決まり（実行した区間を濃く。ほかのセッションの fd20c7d・ef5ce2e）に合わせ、Go のテストを直した（ADR-008 の追記）。
-   CI（486f933）：画面のタグ `multilang-2026.12.07.3`・エンジンのタグ `multilang-lezer-2026.12.07.2` ができたので、`INTERP_CORE_REF` を 12.07・`VISUALIZER_REF` を .3、`INTERP_LEZER_REF` を `../JSInterpreter-lezer` に取って `npm ci`（XR-037。master は画面の `npm ci` に要るので残す）。台帳 de8542e。
-   Go は 083ddcf まで push 済み・CI 成功（run 47831936273）。途中で `tests/cases/100_channel_buffered.go` が CI でだけ本物でも揺れたので、同期で決まる形に直した（HAR-015 の追記）。
-   台帳は 066df8c（XR-039 を done）まで push 済み（ほかのセッションの 5682584・ec113e6 も一緒に。田中さん「一緒に push してください」）
+11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み、すべて push 済み・CI 成功**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）
+12. **ループの指示の「落ちたものだけを流し直す」（XR-032）：済み**（12-08、田中さん「台帳 XR-032 を進めてください」）。[prompt.md](loops/prompt.md) の 4 を、直したら通っていた確認も流し直し、コミットの前に `harness-stamp.mjs check`・`mutation-check.mjs --status` が ok かを確かめる形に（JSInterpreter の LOOP-001 と同じ直し）。記録は [LOOP-002](loops/LOOP-002-stale-stamp-after-fix.md)。確かめは次のループの起動で
 
 ### 利用者とのやり取りで決まっていること
 

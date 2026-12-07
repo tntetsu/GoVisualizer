@@ -2,6 +2,16 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-07（XR-039 の細目。XR-032 のセッションで、引継ぎを 80 行に収めるために移した）
+
+11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み。共通コア（タグ multilang-core-2026.12.07）・画面（タグ multilang-2026.12.07.3）・Go・台帳は push 済みで CI 成功**（12-07、田中さん「XR-039 を進めてください」。論点 3 つは推奨の案。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）。
+   コミット：共通コア 840f471（`flowStacks`・`flowFrames`、写しの共有の古い写しの直し。JSInterpreter の ADR-020・018 の追記）、画面 48ea7e0（STACK を流れの段に）、Go 56e0c41、台帳 8237cc2。
+   確認：共通コア 48 件、画面 269 件、`check-siblings --all`（比べる相手 171f24a）5 言語すべて同じ、Go の `coverage:check` 通過（行 99.4%）、`test:dom` は 7 本（41〜46・48 のメモリのタブ）が意図した違い、`mutation:check` 9 通りすべて検出、Py・Java・Cpp の write-tracking のテストは通る。
+   田中さんの決定：ヒートマップは画面のブランチの新しい決まり（実行した区間を濃く。ほかのセッションの fd20c7d・ef5ce2e）に合わせ、Go のテストを直した（ADR-008 の追記）。
+   CI（486f933）：画面のタグ `multilang-2026.12.07.3`・エンジンのタグ `multilang-lezer-2026.12.07.2` ができたので、`INTERP_CORE_REF` を 12.07・`VISUALIZER_REF` を .3、`INTERP_LEZER_REF` を `../JSInterpreter-lezer` に取って `npm ci`（XR-037。master は画面の `npm ci` に要るので残す）。台帳 de8542e。
+   Go は 083ddcf まで push 済み・CI 成功（run 47831936273）。途中で `tests/cases/100_channel_buffered.go` が CI でだけ本物でも揺れたので、同期で決まる形に直した（HAR-015 の追記）。
+   台帳は 066df8c（XR-039 を done）まで push 済み（ほかのセッションの 5682584・ec113e6 も一緒に。田中さん「一緒に push してください」）
+
 ## 2026-12-07（XR-034・XR-035・XR-036 の写しの細目。XR-039 のセッションで、引継ぎを 80 行に収めるために移した）
 
 9. **わざと壊す確認（mutation）を変わった通りだけに（XR-034。Cpp-HAR-036 の写し）：済み、5c0efab・f09181a は push 済み**（12-07、田中さん「push してください」、田中さんの依頼。[HAR-017](harness/HAR-017-mutation-changed-only.md)）。`coverage:check` 通過、`mutation:check -- --all` で 91 通りすべて検出（700 秒）。
