@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-05。Phase 2〜8 は済み、Phase 5 まで公開。共通化（XR-030）は済み。XR-020・XR-027 は済み。XR-026 は共通コア・Go まで、push 済み）
+## 0. 最新（2026-12-07。Phase 2〜8 は済み、Phase 5 まで公開。XR-039 はコミット済み・push はまだ）
 
 ### 今の状態
 
@@ -61,13 +61,12 @@
 6. **流れの見せ方の残り（XR-027）：済み、push 済み**（12-05。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記「4 の残り」。画面タグ multilang-2026.12.05、台帳 f76a0d7）
 7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）。細目は [handoff-history.md](handoff-history.md) の 12-05 の節。残り：なし（PyVisualizer も移し、台帳 XR-026 は済み）
 8. **JS の Lezer 化（XR-029）：段階 S は済み**（12-06、田中さん「XR-029 を進めてください」）。作業は JSInterpreter の `feature/js-lezer`（worktree `../JSInterpreter-lezer`、a7e29f9 まで push 済み・CI 成功。段階 S の決定は田中さんが了承）で、続きはそこの `docs/handoff.md`。台帳 70a74a4
-9. **わざと壊す確認（mutation）を変わった通りだけに（XR-034。Cpp-HAR-036 の写し）：済み、5c0efab・f09181a は push 済み**（12-07、田中さん「push してください」、田中さんの依頼。[HAR-017](harness/HAR-017-mutation-changed-only.md)）。`coverage:check` 通過、`mutation:check -- --all` で 91 通りすべて検出（700 秒）。
-   残り：なし。台帳 XR-034 には書かない（Cpp のセッションがまとめる）
-10. **XR-036・XR-035 の写し（Cpp-HAR-038 の追記・Cpp-HAR-037）：済み、40e0f12・c765f95 は push 済み**（12-07、田中さんの依頼）。
-   [HAR-018](harness/HAR-018-sibling-change-breaks-base-build.md)（`build.mjs` の `engineStub`・`capture-dom.mjs` の比べる相手のビルドし直し）、[HAR-019](harness/HAR-019-mutation-leftover-dirs.md)（`spawnGroup`・`killGroup`・`gov-mutation-<pid>-`・`staleMutationDirs`）。
-   テスト 3 つ・わざと壊す確認に 4 通り（95 通り）、README の印は Cpp-HAR-038。`node scripts/build.mjs` は通る（前は a88ca48 から落ちていた）。`tests/harness.test.js`・`tests/docs.test.js` は通る。作業の前の /tmp・`git worktree list` に残りはなかった。
-   重い確認は済み（田中さんの合図で同時に流した）：`coverage:check` 通過（行 99.4%）、`test:dom` は「比べる相手の scripts/build.mjs ではビルドできないので…」と出て 39 本・2769 件が同じ、`mutation:check`（引数なし）36 通りすべて検出。流した後も /tmp・`git worktree list` に残りなし。push 済み（12-07、田中さん「push してください」）。残り：なし。
-   台帳 XR-035・XR-036 には書かない（Cpp のセッションがまとめる）。報告には「HAR の番号・コミット・流した通りの数・test:dom の結果・/tmp の残り」を書く
+9. **XR-034（わざと壊す確認を変わった通りだけに）・10. XR-036・XR-035 の写し：済み、push 済み**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節）
+11. **メモリのビューのゴルーチンごとのスタック（XR-039）：作った、コミット済み・push はまだ**（12-07、田中さん「XR-039 を進めてください」。論点 3 つは推奨の案。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）。
+   コミット：共通コア 840f471（`flowStacks`・`flowFrames`、写しの共有の古い写しの直し。JSInterpreter の ADR-020・018 の追記）、画面 48ea7e0（STACK を流れの段に）、Go 56e0c41、台帳 8237cc2。
+   確認：共通コア 48 件、画面 269 件、`check-siblings --all`（比べる相手 171f24a）5 言語すべて同じ、Go の `coverage:check` 通過（行 99.4%）、`test:dom` は 7 本（41〜46・48 のメモリのタブ）が意図した違い、`mutation:check` 9 通りすべて検出、Py・Java・Cpp の write-tracking のテストは通る。
+   田中さんの決定：ヒートマップは画面のブランチの新しい決まり（実行した区間を濃く。ほかのセッションの fd20c7d・ef5ce2e）に合わせ、Go のテストを直した（ADR-008 の追記）。
+   残り：push（共通コア・画面・Go・台帳）とタグ、Go の CI の参照を上げる。画面のタグを上げるには Go の CI も JS のエンジンを feature/js-lezer から作る（台帳 XR-037）。画面のブランチには 48ea7e0 の下にほかのセッションの未 push のコミットが 4 つ
 
 ### 利用者とのやり取りで決まっていること
 

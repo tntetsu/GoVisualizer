@@ -2,6 +2,16 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-07（XR-034・XR-035・XR-036 の写しの細目。XR-039 のセッションで、引継ぎを 80 行に収めるために移した）
+
+9. **わざと壊す確認（mutation）を変わった通りだけに（XR-034。Cpp-HAR-036 の写し）：済み、5c0efab・f09181a は push 済み**（12-07、田中さん「push してください」、田中さんの依頼。[HAR-017](harness/HAR-017-mutation-changed-only.md)）。`coverage:check` 通過、`mutation:check -- --all` で 91 通りすべて検出（700 秒）。
+   残り：なし。台帳 XR-034 には書かない（Cpp のセッションがまとめる）
+10. **XR-036・XR-035 の写し（Cpp-HAR-038 の追記・Cpp-HAR-037）：済み、40e0f12・c765f95 は push 済み**（12-07、田中さんの依頼）。
+   [HAR-018](harness/HAR-018-sibling-change-breaks-base-build.md)（`build.mjs` の `engineStub`・`capture-dom.mjs` の比べる相手のビルドし直し）、[HAR-019](harness/HAR-019-mutation-leftover-dirs.md)（`spawnGroup`・`killGroup`・`gov-mutation-<pid>-`・`staleMutationDirs`）。
+   テスト 3 つ・わざと壊す確認に 4 通り（95 通り）、README の印は Cpp-HAR-038。`node scripts/build.mjs` は通る（前は a88ca48 から落ちていた）。`tests/harness.test.js`・`tests/docs.test.js` は通る。作業の前の /tmp・`git worktree list` に残りはなかった。
+   重い確認は済み（田中さんの合図で同時に流した）：`coverage:check` 通過（行 99.4%）、`test:dom` は「比べる相手の scripts/build.mjs ではビルドできないので…」と出て 39 本・2769 件が同じ、`mutation:check`（引数なし）36 通りすべて検出。流した後も /tmp・`git worktree list` に残りなし。push 済み（12-07、田中さん「push してください」）。残り：なし。
+   台帳 XR-035・XR-036 には書かない（Cpp のセッションがまとめる）。報告には「HAR の番号・コミット・流した通りの数・test:dom の結果・/tmp の残り」を書く
+
 ## 2026-12-05（流れの記録の共通化（XR-026）の細目。XR-035・036 の写しのセッションで、引継ぎを 80 行に収めるために移した）
 
 7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）
