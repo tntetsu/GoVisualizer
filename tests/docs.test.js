@@ -11,7 +11,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 
@@ -150,11 +151,28 @@ test('文書が参照する台帳の番号（XR-NNN）は、台帳にある', { 
 // ── ハーネスの写し（正は CppVisualizer。docs/sources-of-truth.md） ──
 
 const CPP_HARNESS = join(PROJECTS, 'CppVisualizer/docs/harness');
+// 向こうでコミット済みの HAR の一番大きい番号。作業ツリーのファイルを数えると、別のセッションが書きかけの HAR（まだ写せない）で
+// こちらのコミットが止まった（Cpp-HAR-039 が未コミットのとき。HAR-020）
+const latestCommittedHar = (harnessDir) => Math.max(0, ...execFileSync('git', ['ls-tree', '--name-only', 'HEAD', '.'], { cwd: harnessDir, encoding: 'utf8' })
+  .split('\n').map(f => Number(f.match(/^HAR-(\d+)/)?.[1] ?? 0)));
+
+test('HAR の印の相手は、向こうでコミット済みの HAR だけ（書きかけの HAR は数えない。HAR-020）', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'har-latest-'));
+  try {
+    const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: dir, stdio: 'pipe' });
+    git('init', '-q');
+    mkdirSync(join(dir, 'docs/harness'), { recursive: true });
+    writeFileSync(join(dir, 'docs/harness/HAR-001-a.md'), '# a\n');
+    git('add', '.'); git('commit', '-q', '-m', 'a');
+    writeFileSync(join(dir, 'docs/harness/HAR-002-b.md'), '# b\n');
+    assert.equal(latestCommittedHar(join(dir, 'docs/harness')), 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('ハーネスの写しは、CppVisualizer の最新の HAR まで読んだ印がある（向こうに HAR が増えたら、要るかを読んで印を上げる）',
   { skip: !existsSync(CPP_HARNESS) && 'CppVisualizer が手元にない（CI・ほかの PC）' }, () => {
     const m = read('docs/harness/README.md').match(/<!-- 反映済み: Cpp-HAR-(\d+) -->/);
     assert.ok(m, 'docs/harness/README.md の先頭に <!-- 反映済み: Cpp-HAR-NNN --> がない');
-    const latest = Math.max(...readdirSync(CPP_HARNESS).map(f => Number(f.match(/^HAR-(\d+)/)?.[1] ?? 0)));
+    const latest = latestCommittedHar(CPP_HARNESS);
     assert.equal(Number(m[1]), latest, `CppVisualizer の HAR-${String(latest).padStart(3, '0')} まで読み、こちらに要るものを写してから印を上げる`);
   });

@@ -62,6 +62,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [017](HAR-017-mutation-changed-only.md) | わざと壊す確認（mutation）を、テスト・hook・ループの起動スクリプトを変えるたびに全部の通り（83 通り、7〜8 分）流していたが、テストの穴はほぼすべて壊し方を足したときに見つかっていた（Cpp-HAR-036 の写し。台帳 XR-034） | `mutation-check.mjs`（通りごとの印・変わった通りだけ・`--all`・`--status`）・`commit-gate.py` とループ（関わる通りの印だけ）・`loop-guard.py`（ループで `--all` を止める）・`handoff-show.py`（全部を流してから 1 日たったら知らせる）・テスト・`mutation-check.mjs` に 8 通り | 済み |
 | [018](HAR-018-sibling-change-breaks-base-build.md) | 画面の作業ブランチ（JSVisualizer の a88ca48）で JS の言語プロファイルが `describeValue`・`flowOf` も読むようになり、JS のエンジンの代わり（stub）に名前がないので、手元のビルドと `test:dom` の比べる相手のビルドが落ちた（Cpp-HAR-038 の写し。台帳 XR-036） | `build.mjs`（`engineStub`：画面が読み込む名前を集めて出す）・`capture-dom.mjs`（比べる相手の `build.mjs` でビルドできないときだけ、今の `build.mjs` で）・テスト・`mutation-check.mjs` に 2 通り | 済み |
 | [019](HAR-019-mutation-leftover-dirs.md) | わざと壊す確認（mutation）を止めると、`node --test` の親だけが止まり、子のテストのプロセスが動き続けて一時的な作業ツリーを作り直す。SIGKILL で止められると作業ツリーが残る（Cpp-HAR-037 の写し。台帳 XR-035。このリポジトリでは残りはなかった） | `mutation-check.mjs`（`spawnGroup`・`killGroup`・名前にプロセスの番号・起動のときに `staleMutationDirs` で片付ける）・テスト・`mutation-check.mjs` に 2 通り | 済み |
+| [020](HAR-020-uncommitted-sibling-har.md) | CppVisualizer の別のセッションが HAR-039 を書きかけ（未コミット・「結果」が空欄）のとき、`tests/docs.test.js` が向こうの作業ツリーのファイルを数えて「HAR-039 まで読んで印を上げる」と落ち、hook（`commit-gate.py`）がこちらのコミット（エンジンのタグの上げ）を止めた | `tests/docs.test.js`（`latestCommittedHar`：向こうでコミット済みの HAR だけを数える）・テスト・`mutation-check.mjs` に 1 通り | 済み |
 
 ## エージェントが使う道具
 
