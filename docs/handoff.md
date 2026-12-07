@@ -67,8 +67,8 @@
    - push 済み（12-05、田中さん「push してください」。タグが先）：共通コア＋タグ、Go 1b599b7（CI 成功）、台帳 f6a31d8
    - 残り：なし（12-05 に PyVisualizer が移し、台帳 XR-026 は済み）
 8. **JS の Lezer 化（XR-029）：段階 S は済み**（12-06、田中さん「XR-029 を進めてください」）。作業は JSInterpreter の `feature/js-lezer`（worktree `../JSInterpreter-lezer`、a7e29f9 まで push 済み・CI 成功。段階 S の決定は田中さんが了承）で、続きはそこの `docs/handoff.md`。台帳 70a74a4
-9. **わざと壊す確認（mutation）を変わった通りだけに（XR-034。Cpp-HAR-036 の写し）：確認まで済み、コミット待ち**（12-07、田中さんの依頼。[HAR-017](harness/HAR-017-mutation-changed-only.md)）。`coverage:check` 通過、`mutation:check -- --all` で 91 通りすべて検出（700 秒）。
-   残り：コミット（確認を取る）→ push（そのたびに確認）。台帳 XR-034 には書かない（Cpp のセッションがまとめる）
+9. **わざと壊す確認（mutation）を変わった通りだけに（XR-034。Cpp-HAR-036 の写し）：済み、コミット 5c0efab（push はまだ）**（12-07、田中さんの依頼。[HAR-017](harness/HAR-017-mutation-changed-only.md)）。`coverage:check` 通過、`mutation:check -- --all` で 91 通りすべて検出（700 秒）。
+   残り：push（田中さんの確認を取る）。台帳 XR-034 には書かない（Cpp のセッションがまとめる）
 
 ### 利用者とのやり取りで決まっていること
 
