@@ -68,7 +68,7 @@
 14. **ループの hook が外のスクリプトを止める（XR-041）：済み**（12-08、田中さん「XR-041 をお願いします」）。JSInterpreter の LOOP-002（0056 が `node index.mjs --help` で台帳の一覧を書き換えた）と同じ穴を、あちらの 8cb7375 と同じ形で直した。記録は [LOOP-003](loops/LOOP-003-outside-script.md)。わざと壊す確認（mutation）32 通り。HAR-021 と一緒に push 済み・CI 成功（12-08、田中さん「push してください」。7c1a3fa・run 47961294215。台帳 ac02897 も push）
 15. **エンジンのタグ `multilang-lezer-2026.12.08.2`・Cpp-HAR-040 の写し**（12-08。JSInterpreter のセッションからの依頼を、田中さん「両方進めてください」）。エンジンは P5-010〜014 の直しだけ（838922b）。`ci.yml`・CLAUDE.md を上げ、きれいな作業ツリーで `npm ci` → 画面の `build:interp` が通った。Cpp-HAR-040（共有のリポジトリのブランチの push はコミットを名指し）は [HAR-022](harness/HAR-022-pinned-push.md)。台帳の push は `git -C ../agentic-coding-notes push origin <コミット>:main` の形で。3c2db0d は push 済み・CI 成功（12-08、田中さんの許可。run 47969772762）。台帳の 8751103 は別のセッションが push した（origin で確かめた）。JSInterpreter のセッションには知らせた
 16. **hook のタグの判定の誤り（HAR-023）：済み**（12-08）。`git tag --sort=…` など一覧を見るだけの形を、タグを作る形として止めていた。正の CppVisualizer にも同じ判定があるので、台帳 XR-042 に載せた（田中さん「台帳に載せて、push してください」）。push 済み
-17. **共通コア `multilang-core-2026.12.08`・エンジン `multilang-lezer-2026.12.08.3` に上げた**（12-08。JSInterpreter のセッションからの依頼を、田中さん「はい、進めてください」）。古い共通コアと新しい共通コアで、サンプル 41 本・tests/cases 153 本の停止点（33,718）・ステップ数・出力・エラーの文面がすべて同じ。きれいな作業ツリーで `npm ci` → 画面の `build:interp` が通った。台帳 XR-037 の 1 行はコミットだけ（push は JSInterpreter のセッションが 4 言語分をまとめて行う）。このリポジトリの push はまだ
+17. **共通コア `multilang-core-2026.12.08`・エンジン `multilang-lezer-2026.12.08.3` に上げた**（12-08。JSInterpreter のセッションからの依頼を、田中さん「はい、進めてください」）。古い共通コアと新しい共通コアで、サンプル 41 本・tests/cases 153 本の停止点（33,718）・ステップ数・出力・エラーの文面がすべて同じ。きれいな作業ツリーで `npm ci` → 画面の `build:interp` が通った。台帳 XR-037 の 1 行はコミットだけ（push は JSInterpreter のセッションが 4 言語分をまとめて行う）。9646b74 は push 済み・CI 成功（12-08、田中さんの許可。run 47981391743）
 
 ### 利用者とのやり取りで決まっていること
 
