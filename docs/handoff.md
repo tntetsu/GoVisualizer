@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-07。Phase 2〜8 は済み、Phase 5 まで公開。XR-039 はコミット済み・push はまだ）
+## 0. 最新（2026-12-08。Phase 2〜8 は済み、Phase 5 まで公開。CLAUDE.md に足した決まりの push を待つ）
 
 ### 今の状態
 
@@ -48,15 +48,7 @@
 1. **Phase 4〜7 は済み**（Phase 5 まで公開）：経緯は [handoff-history.md](handoff-history.md) の 12-04 の節（Phase 8 のセッションで移した）
 2. **Phase 8 の設計・サンプル 44〜46・iter.Pull の土台**（12-04）：中身は [phase8-report.md](phase8-report.md)、経緯は [handoff-history.md](handoff-history.md) の 12-04 の節
 3. **ループの 10 回目の起動・片付け・Phase 8 の報告書**（12-04。b7b7b4c まで push 済み）：[handoff-history.md](handoff-history.md) の 12-04 の節（共通化のセッションで移した）
-4. **共通化（XR-030）：共通コア・画面・Go は済み、push 済み**（12-04、田中さん「push して、共通化（XR-030）を進めてください」。論点 4 つはすべて推奨の案）
-   - 共通コア（`../JSInterpreter-core`、eba4244・タグ multilang-core-2026.12.04）：ADR-019、コアの trampoline.js（`drive`・`Trampoline`・`CONTINUE`/`PAUSE`）・write-tracking.js（`TrackingRecorder`・`TrackedMap`・`noteHeapWrite`・`invalidate`・`createSeen`/`afterSnapshot`）、core.test.js に 10 件
-   - 画面（`../JSVisualizer-multilang`、159af26・タグ multilang-2026.12.04.6）：画面の tree-walk.js（明示的なスタック）で trace-builder の `#computeCost`・絞り込み、呼び出しツリー・再帰ツリーの配置を直した（XR-021）。
-     式評価のビューが見えている節ごとに `scrollIntoView` して 3,000 段で 10 秒 → 一番内側の節だけに（1 秒）。`check-siblings --all` はすべて同じ
-   - Go：`write-tracking.js` を消して `flows.js`（`GoRecorder`）、`trampoline.js` は合図とスケジューラーだけ。トレースが 194 本で移す前と同一性の形まで同じ。深さの上限を 3,000 段に戻した（マニュアル・テスト）。
-     わざと壊す確認（mutation）の 2 通りを共通コアのテストへ移し、「上限を 3000 段にする」を「上限をなくす」に替えた（83 通り）。CI の参照を新しいタグに
-   - 確認：Go の npm test・coverage・test:dom（39 本・2769 件が同じ）・わざと壊す確認（mutation）83 通り、共通コア 309 件、画面 234 件。コミット：Go 67f891e、台帳 87aac8d（XR-019・XR-021 を閉じた）。
-     push 済み（12-04、田中さん「push してください」。タグが先）：共通コア eba4244＋タグ、画面 159af26＋タグ、Go 67f891e（CI は新しいタグを参照するので、タグの push が先）、台帳 87aac8d
-   - 残り：Python・Java・C/C++ はそれぞれのセッションで移す（手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030 に書いた）。その後に RsVisualizer
+4. **共通化（XR-030）：共通コア・画面・Go は済み、push 済み**（12-04）。細目は [handoff-history.md](handoff-history.md) の 12-08 の節（移した）。残り：Python・Java・C/C++ はそれぞれのセッションで（[write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030）
 5. **スライスの見せ方の残り（XR-020）：済み、push 済み**（12-04。[ADR-006](adr/ADR-006-slices-in-memory-view.md) の追記：長い配列を 10 個ずつ折り返す・一番内側でないフレームの帯を薄く。画面タグ multilang-2026.12.04.7）
 6. **流れの見せ方の残り（XR-027）：済み、push 済み**（12-05。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記「4 の残り」。画面タグ multilang-2026.12.05、台帳 f76a0d7）
 7. **流れの記録の共通化（XR-026）：共通コア・Go は済み、push 済み**（12-05、田中さん「XR-026 を進めてください」。[ADR-008](adr/ADR-008-execution-flows.md) の追記「流れの記録を共通コアへ」）。細目は [handoff-history.md](handoff-history.md) の 12-05 の節。残り：なし（PyVisualizer も移し、台帳 XR-026 は済み）
@@ -64,11 +56,8 @@
 9. **XR-034（わざと壊す確認を変わった通りだけに）・10. XR-036・XR-035 の写し：済み、push 済み**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節）
 11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み、すべて push 済み・CI 成功**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）
 12. **ループの指示の「落ちたものだけを流し直す」（XR-032）：済み**（12-08、田中さん「台帳 XR-032 を進めてください」）。[prompt.md](loops/prompt.md) の 4 を、直したら通っていた確認も流し直し、コミットの前に `harness-stamp.mjs check`・`mutation-check.mjs --status` が ok かを確かめる形に（JSInterpreter の LOOP-001 と同じ直し）。記録は [LOOP-002](loops/LOOP-002-stale-stamp-after-fix.md)。確かめは次のループの起動で
-13. **CI のエンジンのタグを `multilang-lezer-2026.12.08` に上げた**（12-08、田中さん「新しいエンジンのタグができました」）。中身は JS のエンジンの直し（JSInterpreter の P5-001〜009）だけで、共通コア・画面のタグは変わらない。`ci.yml` の `INTERP_LEZER_REF` と CLAUDE.md。4 つのタグだけのきれいな作業ツリーで、エンジンの `npm ci` → 画面の `npm ci`・`build:interp` が通った。npm test は 806 件中 805 件が通り、落ちたのは CppVisualizer の HAR-039（別のセッションが作業中・未コミット）の印だけで、hook がコミットを止めた。テストが向こうのコミット済みの HAR だけを数えるように直した（[HAR-020](harness/HAR-020-uncommitted-sibling-har.md)。わざと壊す確認（mutation）19 通り）。push 済み・CI 成功（12-08、田中さん「push してください」。2cc0392・run 47954538149。台帳 e4084a7 は別のセッションが push した）。続けて CppVisualizer の HAR-039（check-siblings の作り直し：認めた違いの一覧・JS の相手のエンジン・6 言語）を写した（[HAR-021](harness/HAR-021-siblings-accepted-diffs.md)、田中さん「HAR-039 を写してください」）。一覧は Cpp と同じもの。`--only go`（39 本）・`--only c,cpp`（60 本）は違いなし。`--all` は次に画面にタグを付けるときに流す
-14. **ループの hook が外のスクリプトを止める（XR-041）：済み**（12-08、田中さん「XR-041 をお願いします」）。JSInterpreter の LOOP-002（0056 が `node index.mjs --help` で台帳の一覧を書き換えた）と同じ穴を、あちらの 8cb7375 と同じ形で直した。記録は [LOOP-003](loops/LOOP-003-outside-script.md)。わざと壊す確認（mutation）32 通り。HAR-021 と一緒に push 済み・CI 成功（12-08、田中さん「push してください」。7c1a3fa・run 47961294215。台帳 ac02897 も push）
-15. **エンジンのタグ `multilang-lezer-2026.12.08.2`・Cpp-HAR-040 の写し**（12-08。JSInterpreter のセッションからの依頼を、田中さん「両方進めてください」）。エンジンは P5-010〜014 の直しだけ（838922b）。`ci.yml`・CLAUDE.md を上げ、きれいな作業ツリーで `npm ci` → 画面の `build:interp` が通った。Cpp-HAR-040（共有のリポジトリのブランチの push はコミットを名指し）は [HAR-022](harness/HAR-022-pinned-push.md)。台帳の push は `git -C ../agentic-coding-notes push origin <コミット>:main` の形で。3c2db0d は push 済み・CI 成功（12-08、田中さんの許可。run 47969772762）。台帳の 8751103 は別のセッションが push した（origin で確かめた）。JSInterpreter のセッションには知らせた
-16. **hook のタグの判定の誤り（HAR-023）：済み**（12-08）。`git tag --sort=…` など一覧を見るだけの形を、タグを作る形として止めていた。正の CppVisualizer にも同じ判定があるので、台帳 XR-042 に載せた（田中さん「台帳に載せて、push してください」）。push 済み。Cpp・Java・JSInterpreter・Python も直し、XR-042 は済み。Cpp-HAR-041（こちらの写し戻し）の印を上げた
-17. **共通コア `multilang-core-2026.12.08`・エンジン `multilang-lezer-2026.12.08.3` に上げた**（12-08。JSInterpreter のセッションからの依頼を、田中さん「はい、進めてください」）。古い共通コアと新しい共通コアで、サンプル 41 本・tests/cases 153 本の停止点（33,718）・ステップ数・出力・エラーの文面がすべて同じ。きれいな作業ツリーで `npm ci` → 画面の `build:interp` が通った。台帳 XR-037 の 1 行はコミットだけ（push は JSInterpreter のセッションが 4 言語分をまとめて行う）。9646b74 は push 済み・CI 成功（12-08、田中さんの許可。run 47981391743）
+13. **12-08 の済み（すべて push 済み・CI 成功）**：エンジン・共通コアのタグの上げ（XR-037。今は共通コア `multilang-core-2026.12.08`・エンジン `multilang-lezer-2026.12.08.3`）、[HAR-020](harness/HAR-020-uncommitted-sibling-har.md)〜[HAR-023](harness/HAR-023-tag-listing-misjudged.md)（Cpp-HAR-039〜041 の写し・写し戻し）、[LOOP-003](loops/LOOP-003-outside-script.md)（XR-041）。細目は [handoff-history.md](handoff-history.md) の 12-08 の節。残り：次に画面の作業ブランチにタグを付けるときに `check-siblings --all`（このリポジトリからはまだ流していない）
+14. **CLAUDE.md に「共通コア・JS のエンジンのタグを上げる依頼」の決まりを足した**（12-08、田中さん「その文面で入れてください」。4 つのリポジトリで同じ文面。CI のファイル名だけ ci.yml に）。push は依頼元（jsinterpreter-lezer）のセッションが行う
 
 ### 利用者とのやり取りで決まっていること
 
