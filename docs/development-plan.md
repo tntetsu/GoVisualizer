@@ -69,7 +69,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 |---|---|
 | ビルドと配信・エンジンだけで動かす | `scripts/build.mjs`・`scripts/run.mjs` |
 | 画面の回帰（Cpp-HAR-004・012・013・015・017・023〜025） | `scripts/capture-dom.mjs`・`scripts/lib/`（`dom-capture.mjs`・`dom-cache.mjs`・`page-ready.mjs`・`page-snapshot.mjs`・`serve-free.mjs`・`site-dom-compare.mjs`） |
-| 兄弟の画面の比較（Phase 1 で写した。2026-12-02） | `scripts/check-siblings.mjs`・`scripts/lib/js-dom-compare.mjs`・`sibling-select.mjs`。Go では C 版・C++ 版とも比べる（`site-dom-compare.mjs` に、1 つのリポジトリの複数のサイトから選ぶ引数を足した） |
+| 兄弟の画面の比較（Phase 1 で写した。2026-12-02。2026-12-08 に Cpp-HAR-039 を写し直した） | `scripts/check-siblings.mjs`・`scripts/lib/siblings.mjs`・`sibling-select.mjs`・`scripts/siblings-accepted.json`。JS・Python・Java・C・C++・Go の 6 つを比べ、認めた違いの一覧に載った違いは通す（HAR-021） |
 | 場面の撮影（Cpp-HAR-014） | `scripts/shot.mjs`・`scripts/capture-spike.mjs` |
 | 演算子の優先順位の乱数比較・評価の順序・エラーの英語 | `tests/precedence.test.js`・`tests/eval-order.test.js`・`tests/messages-en.test.js` |
 | ADR の例のテスト | `tests/adr-examples.test.js` |

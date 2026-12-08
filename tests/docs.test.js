@@ -70,6 +70,10 @@ test('CLAUDE.md・docs/ の文書が指す、このリポジトリのファイ�
   const planned = new Set(['scripts/build.mjs', 'scripts/run.mjs', 'scripts/capture-dom.mjs', 'scripts/capture-spike.mjs', 'scripts/check-siblings.mjs',
     'scripts/shot.mjs', 'tests/adr-examples.test.js', 'tests/messages-en.test.js', 'tests/precedence.test.js',
     'tests/eval-order.test.js', 'tests/manual.test.js']);
+  // 後で消したファイル（その時の記録・報告書が名前を残す）。消したことを git に入れたものだけ（消し忘れの名前は通さない）
+  const removed = new Set([
+    'scripts/lib/js-dom-compare.mjs', 'scripts/lib/site-dom-compare.mjs',   // check-siblings.mjs に入れた（Cpp-HAR-039・HAR-021）
+  ].filter(p => !existsSync(join(ROOT, p))));
   // エンジン（src/）は Phase 0 で作る。src/ ができたら、この行を消す
   const engineLater = (p) => p.startsWith('src/') && !existsSync(join(ROOT, 'src'));
   // .gitignore に当たる場所（tests/.cache/ など）は、テストを流すうちに作られる。あるかどうかが流す順で変わるので、調べない
@@ -79,7 +83,7 @@ test('CLAUDE.md・docs/ の文書が指す、このリポジトリのファイ�
   const missing = [];
   for (const f of files) {
     for (const p of referencedPaths(f)) {
-      if (!existsSync(join(ROOT, p)) && !planned.has(p) && !engineLater(p) && !ignored(p)) missing.push(`${f} → ${p}`);
+      if (!existsSync(join(ROOT, p)) && !planned.has(p) && !removed.has(p) && !engineLater(p) && !ignored(p)) missing.push(`${f} → ${p}`);
     }
   }
   assert.deepEqual(missing, []);

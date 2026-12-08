@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-038 -->
+<!-- 反映済み: Cpp-HAR-039 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -25,6 +25,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
 | エンジン・言語プロファイル・サンプルを変えたら、コミットの前に `npm run test:dom` を流す | `commit-gate.py` が印 `test-dom` を求める。`test:dom`（[`scripts/capture-dom.mjs`](../../scripts/capture-dom.mjs)）は Phase 0 で写した。比べる相手に画面のビルドがない最初のコミットでは、全部を新しいサンプルとして印を書く | `tests/harness.test.js` |
+| 画面（JSVisualizer の作業ブランチ）を変えたら、JS・Python・Java・C・C++・Go の画面の違いが、意図して認めた違いだけであることを確かめてからタグを付ける | [`scripts/check-siblings.mjs`](../../scripts/check-siblings.mjs)（ふだんは JS 版と、変更が使う機能を持つ言語だけ。Cpp-HAR-015）が `--all` で、違いがない・または認めた違いの一覧（`scripts/siblings-accepted.json`。前と後の表示のハッシュ。CppVisualizer と同じもの）に載った違いだけなら印（`.harness/siblings.json`）を書き、`commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に照らし合わせる。JS 版の比べる相手は相手のタグの `build:interp` のエンジンで作る。印の対象は画面のソース・JS のエンジン・一覧・比べる道具。比べている途中でそれらが変わったら失敗にする（Cpp-HAR-004・Cpp-HAR-039・HAR-021） | [`tests/siblings.test.js`](../../tests/siblings.test.js)・`tests/harness.test.js` |
 | テスト・hook・ソースを変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（ハーネスの壊し方と、Phase 0 で足したエンジン・本物との比べ方の壊し方。2026-12-07 時点で 95 通り）が、前に通ってから壊し方・壊すファイル・テストのファイルが変わった通りだけを流し、見つけた通りの鍵を印に書く。`commit-gate.py` とループ（`scripts/loop.mjs`）が、コミットのファイルに関わる通りの印を照らし合わせる。全部の通り（`--all`）は高々 1 日 1 回、人の手で流し（ループの hook が止める）、1 日以上たったら SessionStart の hook が知らせる（HAR-017。Cpp-HAR-036） | `tests/harness.test.js`・`tests/loop.test.js` |
 | 文書を変えたら、文書のテストを通す。文書が指すファイルは実在する。ADR の写しに反映済みの印 | テスト。文書を変えたコミットの前に、`commit-gate.py` がその場で流す（Cpp-HAR-021・022） | [`tests/docs.test.js`](../../tests/docs.test.js) |
 | 他のリポジトリに回した課題を、報告書に書くだけで終わらせない | 台帳 `../agentic-coding-notes/cross-repo/`。SessionStart の hook [`.claude/hooks/cross-repo-ledger.py`](../../.claude/hooks/cross-repo-ledger.py)（Cpp-HAR-016） | `tests/docs.test.js`・`tests/harness.test.js` |
@@ -63,6 +64,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [018](HAR-018-sibling-change-breaks-base-build.md) | 画面の作業ブランチ（JSVisualizer の a88ca48）で JS の言語プロファイルが `describeValue`・`flowOf` も読むようになり、JS のエンジンの代わり（stub）に名前がないので、手元のビルドと `test:dom` の比べる相手のビルドが落ちた（Cpp-HAR-038 の写し。台帳 XR-036） | `build.mjs`（`engineStub`：画面が読み込む名前を集めて出す）・`capture-dom.mjs`（比べる相手の `build.mjs` でビルドできないときだけ、今の `build.mjs` で）・テスト・`mutation-check.mjs` に 2 通り | 済み |
 | [019](HAR-019-mutation-leftover-dirs.md) | わざと壊す確認（mutation）を止めると、`node --test` の親だけが止まり、子のテストのプロセスが動き続けて一時的な作業ツリーを作り直す。SIGKILL で止められると作業ツリーが残る（Cpp-HAR-037 の写し。台帳 XR-035。このリポジトリでは残りはなかった） | `mutation-check.mjs`（`spawnGroup`・`killGroup`・名前にプロセスの番号・起動のときに `staleMutationDirs` で片付ける）・テスト・`mutation-check.mjs` に 2 通り | 済み |
 | [020](HAR-020-uncommitted-sibling-har.md) | CppVisualizer の別のセッションが HAR-039 を書きかけ（未コミット・「結果」が空欄）のとき、`tests/docs.test.js` が向こうの作業ツリーのファイルを数えて「HAR-039 まで読んで印を上げる」と落ち、hook（`commit-gate.py`）がこちらのコミット（エンジンのタグの上げ）を止めた | `tests/docs.test.js`（`latestCommittedHar`：向こうでコミット済みの HAR だけを数える）・テスト・`mutation-check.mjs` に 1 通り | 済み |
+| [021](HAR-021-siblings-accepted-diffs.md) | 画面のタグの前の兄弟の画面の比べが、まったく同じときだけ印を書き、意図した違いを認める道がなかった。JS 版の比べる相手にも今のエンジンを入れていたので、エンジンを置き換えた違いが見えなかった。Go の画面は比べていなかった（Cpp-HAR-039 の写し。台帳 XR-038） | `check-siblings.mjs`（6 つの言語・認めた違いの一覧・`--accept`・JS の相手のエンジン・前のタグにないサンプル）・`scripts/lib/siblings.mjs`・`scripts/siblings-accepted.json`・`harness-stamp.mjs`（印の対象の `also`）・`commit-gate.py` の文言・`tests/siblings.test.js`・`mutation-check.mjs` に 7 通り。`js-dom-compare.mjs`・`site-dom-compare.mjs` を消した | 済み |
 
 ## エージェントが使う道具
 

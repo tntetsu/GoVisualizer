@@ -165,6 +165,16 @@ const MUTATIONS = [
   { name: '文書：HAR の印の相手に、CppVisualizer の書きかけ（未コミット）の HAR も数える（HAR-020）', file: 'tests/docs.test.js',
     from: "execFileSync('git', ['ls-tree', '--name-only', 'HEAD', '.'], { cwd: harnessDir, encoding: 'utf8' })\n  .split('\\n')",
     to: 'readdirSync(harnessDir)', test: 'tests/docs.test.js' },
+  // 画面の比べの認めた違いの一覧（Cpp-HAR-039 の写し。JSInterpreter の HAR-005。台帳 XR-038）
+  ...[
+    ['認めた違いの後の表示を見ない（認めた違いに別の変化が混ざっても通す）', 'scripts/lib/siblings.mjs', ' && s.before === d.before && s.after === d.after;', ' && s.before === d.before;'],
+    ['別の相手（タグ）の一覧も使う', 'scripts/lib/siblings.mjs', '  const entry = accepted?.base === base ? accepted.entries?.[key] : undefined;', '  const entry = accepted?.entries?.[key];'],
+    ['理由のない一覧の題材も通す', 'scripts/lib/siblings.mjs', '    return Boolean(entry?.why) && s !== undefined', '    return s !== undefined'],
+    ['印の対象にエンジンと一覧を入れない（エンジンを変えても印が古くならない）', 'scripts/harness-stamp.mjs', '  const { repo, paths, also = [] } = TARGETS[name];', '  const { repo, paths } = TARGETS[name]; const also = [];'],
+    ['前のタグにあるサンプルも「新しい」に入れる（比べずに通してしまう）', 'scripts/lib/siblings.mjs', '  return { both: now.filter(s => had.has(s)), added: now.filter(s => !had.has(s)) };', '  return { both: now.filter(s => had.has(s)), added: now };'],
+    ['新しいサンプルのページのエラーを見ない', 'scripts/lib/siblings.mjs', 'export const addedOk = (record) => !record.pageerrors;', 'export const addedOk = (record) => true;'],
+    ['--all を受け付けない', 'scripts/lib/siblings.mjs', "    else if (a === '--all') opts.all = true;\n", ''],
+  ].map(([name, file, from, to]) => ({ name: `画面の比べ：${name}`, file, from, to, test: 'tests/siblings.test.js' })),
   // ── エンジン（Phase 0。ADR-001〜004） ──
   // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
   { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',
