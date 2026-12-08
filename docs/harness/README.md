@@ -66,6 +66,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [020](HAR-020-uncommitted-sibling-har.md) | CppVisualizer の別のセッションが HAR-039 を書きかけ（未コミット・「結果」が空欄）のとき、`tests/docs.test.js` が向こうの作業ツリーのファイルを数えて「HAR-039 まで読んで印を上げる」と落ち、hook（`commit-gate.py`）がこちらのコミット（エンジンのタグの上げ）を止めた | `tests/docs.test.js`（`latestCommittedHar`：向こうでコミット済みの HAR だけを数える）・テスト・`mutation-check.mjs` に 1 通り | 済み |
 | [021](HAR-021-siblings-accepted-diffs.md) | 画面のタグの前の兄弟の画面の比べが、まったく同じときだけ印を書き、意図した違いを認める道がなかった。JS 版の比べる相手にも今のエンジンを入れていたので、エンジンを置き換えた違いが見えなかった。Go の画面は比べていなかった（Cpp-HAR-039 の写し。台帳 XR-038） | `check-siblings.mjs`（6 つの言語・認めた違いの一覧・`--accept`・JS の相手のエンジン・前のタグにないサンプル）・`scripts/lib/siblings.mjs`・`scripts/siblings-accepted.json`・`harness-stamp.mjs`（印の対象の `also`）・`commit-gate.py` の文言・`tests/siblings.test.js`・`mutation-check.mjs` に 7 通り。`js-dom-compare.mjs`・`site-dom-compare.mjs` を消した | 済み |
 | [022](HAR-022-pinned-push.md) | 共有のリポジトリで、push の許可を取ったあとに別のセッションが足したコミットまで出ていった（CppVisualizer の push で、こちらの台帳のコミット 37c160b が出た。Cpp-HAR-040 の写し） | `command-guard.py`（`unpinned_branch_push`：ブランチの push は確かめたコミットを名指しした形だけを通す。タグは通す）・CLAUDE.md・`tests/harness.test.js`（タグの判定はテストの中で作ったリポジトリで）・`mutation-check.mjs` に 2 通り | 済み |
+| [023](HAR-023-tag-listing-misjudged.md) | 画面の作業ブランチのタグの一覧を見るだけのコマンド（`git -C JSVisualizer-multilang tag --sort=-creatordate`）を、hook（`commit-gate.py`）がタグを作る形と取り違えて止めた | `commit-gate.py`（`tag_creates`：タグの名前があり、一覧の形の選択肢がないときだけタグを作る形とみなす。選択肢の値は名前とみなさない）・`tests/harness.test.js`・`mutation-check.mjs` に 2 通り | 済み |
 
 ## エージェントが使う道具
 
