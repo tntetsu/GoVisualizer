@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { mkdirSync as mkdirT, mkdtempSync as mkdtempT, rmSync as rmT } from 'node:fs';
+import { tmpdir as tmpdirT } from 'node:os';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
 const PROJECTS = resolve(ROOT, '..');
@@ -23,6 +25,24 @@ function run(hook, tool_name, tool_input, cwd = ROOT, env = {}) {
   return JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
 }
 const bash = (hook, command, cwd, env) => run(hook, 'Bash', { command }, cwd, env);
+
+/**
+ * 名前だけのタグの push（`push origin multilang-x`）の判定は、行き先のリポジトリにそのタグがあるかで決まる（Cpp-HAR-040）。
+ * 兄弟の ../JSVisualizer-multilang に頼ると、わざと壊す確認の作業ツリー（/tmp の下）や CI では隣にないので結果が変わる。
+ * テストの中で、タグ 1 つだけのリポジトリを置いた親ディレクトリを作り、その中の here を cwd にする（Cpp-HAR-040 の追記）
+ */
+const TAGGED = (() => {
+  const parent = mkdtempT(join(tmpdirT(), 'gov-harness-'));
+  const repo = join(parent, 'JSVisualizer-multilang');
+  mkdirT(join(parent, 'here'));
+  mkdirT(repo);
+  const git = (...a) => assert.equal(spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a]).status, 0, a.join(' '));
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'x');
+  git('tag', 'multilang-2026.12.07.3');
+  process.on('exit', () => rmT(parent, { recursive: true, force: true }));
+  return join(parent, 'here');
+})();
 
 // ── 運用中のリポジトリを守る（Cpp-HAR-007） ──
 
@@ -108,11 +128,29 @@ test('共有のリポジトリの push は、ほかのコマンドとつなげ�
     'git -C ../agentic-coding-notes commit -m x && git -C ../agentic-coding-notes push',
     'git -C ../JSVisualizer-multilang push origin multilang-x && echo done',
   ]) assert.equal(bash(h, c), 'deny', c);
-  for (const c of ['git -C ../agentic-coding-notes push', 'cd ../agentic-coding-notes && git push']) {
+  // push だけで、確かめたコミットを名指ししたもの・タグは、出ていくコミットを見せて確かめる（Cpp-HAR-040）
+  for (const c of ['git -C ../agentic-coding-notes push origin 37c160b:main', 'cd ../agentic-coding-notes && git push origin c88ac9d7:refs/heads/main',
+    'git -C ../JSVisualizer-multilang push origin refs/tags/multilang-x', 'git -C ../JSVisualizer-multilang push --tags']) {
     assert.equal(bash(h, c), 'ask', c);
   }
+  // 名前だけのタグは、行き先にそのタグがあるときだけ通す（テストの中で作ったリポジトリ。兄弟のリポジトリに頼らない）
+  assert.equal(bash(h, 'git -C ../JSVisualizer-multilang push origin multilang-2026.12.07.3', TAGGED), 'ask');
+  assert.equal(bash(h, 'git -C ../JSVisualizer-multilang push origin multilang-no-such-tag', TAGGED), 'deny');
   // このリポジトリの push は、これまでどおり確かめるだけ（つないでもよい）
   assert.equal(bash(h, 'git push 2>&1 | tail -1'), 'ask');
+});
+
+test('Cpp-HAR-040：共有のリポジトリのブランチの push は、確かめたコミットを名指しする（確かめたあとに足されたコミットを出さない。HAR-022）', () => {
+  const h = 'command-guard.py';
+  for (const c of [
+    // 2026-12-08 に CppVisualizer が実行したもの：一覧を見せて許可を取ったあと、push までに GoVisualizer が 37c160b を足し、それも出ていった
+    'git -C /home/tanaka/projects/agentic-coding-notes push',
+    'cd ../agentic-coding-notes && git push',
+    'git -C ../agentic-coding-notes push origin main',
+    'git -C ../agentic-coding-notes push origin HEAD:main',
+    'git -C ../JSVisualizer-multilang push origin feature/multilang',
+    'git -C ../agentic-coding-notes push origin 37c160b:main main',
+  ]) assert.equal(bash(h, c), 'deny', c);
 });
 
 test('HAR-009：while・until の条件の pgrep -f は止める（待っているシェル自身に当たって抜けない）。Monitor にも効く', () => {
@@ -162,10 +200,11 @@ test('pkill -f・killall は止める（自分のシェルにも当たる。Cpp-
 
 test('push・公開につながる gh の操作は、利用者に確かめる（-C の形も）', () => {
   const h = 'command-guard.py';
-  for (const c of ['git push origin main', 'cd x && git push', 'git -C ../JSVisualizer-multilang push origin v1',
+  for (const c of ['git push origin main', 'cd x && git push',
     'gh workflow run deploy.yml', 'gh release create v1', 'gh repo edit --visibility public']) {
     assert.equal(bash(h, c), 'ask', c);
   }
+  assert.equal(bash(h, 'git -C ../JSVisualizer-multilang push origin multilang-2026.12.07.3', TAGGED), 'ask');
   for (const c of ['git status', 'git log --oneline', 'gh run list', 'gh pr view 1', 'git commit -m "push the button"']) {
     assert.equal(bash(h, c), null, c);
   }

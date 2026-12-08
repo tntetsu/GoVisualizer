@@ -179,6 +179,11 @@ const MUTATIONS = [
     from: '            return f"リポジトリの外のスクリプト（{script}）を動かすこと"', to: '            pass', test: 'tests/loop.test.js' },
   { name: "ループの hook：外のスクリプトで cd をたどらない（LOOP-003）", file: '.claude/hooks/loop-guard.py',
     from: '            cwd = os.path.realpath(target if os.path.isabs(target) else os.path.join(cwd, target))', to: '            pass', test: 'tests/loop.test.js' },
+  // 共有のリポジトリのブランチの push は、確かめたコミットを名指しする（Cpp-HAR-040 の写し。HAR-022）
+  { name: 'hook：共有のリポジトリで、名指ししないブランチの push を止めない', file: '.claude/hooks/command-guard.py',
+    from: '    if other_push and unpinned_branch_push(other_push[0], other_push[2]):', to: '    if False:', test: 'tests/harness.test.js' },
+  { name: 'hook：共有のリポジトリで、行き先だけの push（今のブランチ）を名指しとみなす', file: '.claude/hooks/command-guard.py',
+    from: '        return True       # 今のブランチを、その時の先頭まで出す', to: '        return False', test: 'tests/harness.test.js' },
   // ── エンジン（Phase 0。ADR-001〜004） ──
   // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
   { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',

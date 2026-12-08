@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-039 -->
+<!-- 反映済み: Cpp-HAR-040 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -19,7 +19,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | push・タグの push・公開・リポジトリの作成と設定につながる操作は、確認を取る | `.claude/settings.json` の `permissions.ask` と、hook [`.claude/hooks/command-guard.py`](../../.claude/hooks/command-guard.py)（`git -C x push` の形も拾う） | `tests/harness.test.js` |
 | `pkill -f`・`killall`・`pgrep -f` の結果をそのまま `kill` に渡す形・`while`／`until` の条件の `pgrep -f` を使わない（自分のシェルに当たる） | hook `command-guard.py`（Cpp-HAR-005・HAR-003・HAR-009。Bash と Monitor） | `tests/harness.test.js` |
 | 共有のリポジトリ（agentic-coding-notes・作業ブランチの worktree）で、ほかのセッションの未コミットの変更を自分のコミットに入れない | hook `command-guard.py` が、このリポジトリの外での `git add -A`・`.`・ディレクトリ・`git commit -a` を止める（Cpp-HAR-029、台帳 XR-013） | `tests/harness.test.js` |
-| 共有のリポジトリで、ほかのセッションのまだ push していないコミットを push しない | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、push だけなら出ていくコミットの一覧を見せて確かめる（Cpp-HAR-032。GoVisualizer も 12-01 に同じ失敗をした） | `tests/harness.test.js` |
+| 共有のリポジトリで、ほかのセッションのまだ push していないコミットを push しない | hook `command-guard.py` が、このリポジトリの外での `git push` をほかのコマンドとつなぐと止め、ブランチの push は確かめた先頭のコミットを名指しした形（`push origin <コミット>:main`）だけを通し、出ていくコミットの一覧を見せて確かめる（Cpp-HAR-032・Cpp-HAR-040。GoVisualizer も 12-01 に同じ失敗をした。HAR-022） | `tests/harness.test.js` |
 | リポジトリと一時ディレクトリの外を `rm -r` で消さない | hook `command-guard.py` が人に確かめる | `tests/harness.test.js` |
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |
@@ -65,6 +65,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [019](HAR-019-mutation-leftover-dirs.md) | わざと壊す確認（mutation）を止めると、`node --test` の親だけが止まり、子のテストのプロセスが動き続けて一時的な作業ツリーを作り直す。SIGKILL で止められると作業ツリーが残る（Cpp-HAR-037 の写し。台帳 XR-035。このリポジトリでは残りはなかった） | `mutation-check.mjs`（`spawnGroup`・`killGroup`・名前にプロセスの番号・起動のときに `staleMutationDirs` で片付ける）・テスト・`mutation-check.mjs` に 2 通り | 済み |
 | [020](HAR-020-uncommitted-sibling-har.md) | CppVisualizer の別のセッションが HAR-039 を書きかけ（未コミット・「結果」が空欄）のとき、`tests/docs.test.js` が向こうの作業ツリーのファイルを数えて「HAR-039 まで読んで印を上げる」と落ち、hook（`commit-gate.py`）がこちらのコミット（エンジンのタグの上げ）を止めた | `tests/docs.test.js`（`latestCommittedHar`：向こうでコミット済みの HAR だけを数える）・テスト・`mutation-check.mjs` に 1 通り | 済み |
 | [021](HAR-021-siblings-accepted-diffs.md) | 画面のタグの前の兄弟の画面の比べが、まったく同じときだけ印を書き、意図した違いを認める道がなかった。JS 版の比べる相手にも今のエンジンを入れていたので、エンジンを置き換えた違いが見えなかった。Go の画面は比べていなかった（Cpp-HAR-039 の写し。台帳 XR-038） | `check-siblings.mjs`（6 つの言語・認めた違いの一覧・`--accept`・JS の相手のエンジン・前のタグにないサンプル）・`scripts/lib/siblings.mjs`・`scripts/siblings-accepted.json`・`harness-stamp.mjs`（印の対象の `also`）・`commit-gate.py` の文言・`tests/siblings.test.js`・`mutation-check.mjs` に 7 通り。`js-dom-compare.mjs`・`site-dom-compare.mjs` を消した | 済み |
+| [022](HAR-022-pinned-push.md) | 共有のリポジトリで、push の許可を取ったあとに別のセッションが足したコミットまで出ていった（CppVisualizer の push で、こちらの台帳のコミット 37c160b が出た。Cpp-HAR-040 の写し） | `command-guard.py`（`unpinned_branch_push`：ブランチの push は確かめたコミットを名指しした形だけを通す。タグは通す）・CLAUDE.md・`tests/harness.test.js`（タグの判定はテストの中で作ったリポジトリで）・`mutation-check.mjs` に 2 通り | 済み |
 
 ## エージェントが使う道具
 
