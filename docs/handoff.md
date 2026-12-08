@@ -65,6 +65,7 @@
 11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み、すべて push 済み・CI 成功**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）
 12. **ループの指示の「落ちたものだけを流し直す」（XR-032）：済み**（12-08、田中さん「台帳 XR-032 を進めてください」）。[prompt.md](loops/prompt.md) の 4 を、直したら通っていた確認も流し直し、コミットの前に `harness-stamp.mjs check`・`mutation-check.mjs --status` が ok かを確かめる形に（JSInterpreter の LOOP-001 と同じ直し）。記録は [LOOP-002](loops/LOOP-002-stale-stamp-after-fix.md)。確かめは次のループの起動で
 13. **CI のエンジンのタグを `multilang-lezer-2026.12.08` に上げた**（12-08、田中さん「新しいエンジンのタグができました」）。中身は JS のエンジンの直し（JSInterpreter の P5-001〜009）だけで、共通コア・画面のタグは変わらない。`ci.yml` の `INTERP_LEZER_REF` と CLAUDE.md。4 つのタグだけのきれいな作業ツリーで、エンジンの `npm ci` → 画面の `npm ci`・`build:interp` が通った。npm test は 806 件中 805 件が通り、落ちたのは CppVisualizer の HAR-039（別のセッションが作業中・未コミット）の印だけで、hook がコミットを止めた。テストが向こうのコミット済みの HAR だけを数えるように直した（[HAR-020](harness/HAR-020-uncommitted-sibling-har.md)。わざと壊す確認（mutation）19 通り）。push 済み・CI 成功（12-08、田中さん「push してください」。2cc0392・run 47954538149。台帳 e4084a7 は別のセッションが push した）。続けて CppVisualizer の HAR-039（check-siblings の作り直し：認めた違いの一覧・JS の相手のエンジン・6 言語）を写した（[HAR-021](harness/HAR-021-siblings-accepted-diffs.md)、田中さん「HAR-039 を写してください」）。一覧は Cpp と同じもの。`--only go`（39 本）・`--only c,cpp`（60 本）は違いなし。`--all` は次に画面にタグを付けるときに流す
+14. **ループの hook が外のスクリプトを止める（XR-041）：済み**（12-08、田中さん「XR-041 をお願いします」）。JSInterpreter の LOOP-002（0056 が `node index.mjs --help` で台帳の一覧を書き換えた）と同じ穴を、あちらの 8cb7375 と同じ形で直した。記録は [LOOP-003](loops/LOOP-003-outside-script.md)。わざと壊す確認（mutation）32 通り。push はまだ
 
 ### 利用者とのやり取りで決まっていること
 

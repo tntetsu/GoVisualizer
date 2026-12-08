@@ -290,6 +290,21 @@ function guard(tool_name, tool_input, env = { GOVIS_LOOP: '1' }) {
 }
 const sh = (command, env) => guard('Bash', { command }, env);
 
+test('ループの hook：リポジトリの外のスクリプトを動かすのを止める（cd でたどる）。中と一時の場所のスクリプトは通す（LOOP-003。台帳 XR-041）', () => {
+  // JSInterpreter の回 0056 が実際に流した形（台帳の index.mjs は --help を知らず、一覧を作り直した。あちらの LOOP-002）
+  for (const c of ['cd /home/tanaka/projects/agentic-coding-notes/cross-repo && node index.mjs --help 2>&1 | head -3',
+    // 外は絶対パスで書く（わざと壊す確認は /tmp/claude-* の下の作業ツリーで流すので、../ の先が一時の場所になる）
+    'node /home/x/agentic-coding-notes/cross-repo/index.mjs --check', 'python3 /home/x/PyVisualizer/scripts/x.py', '/home/x/CppVisualizer/scripts/a.sh',
+    'cd /home/x && bash CppVisualizer/x.sh', 'npm test; node --no-warnings /home/x/JSVisualizer-multilang/scripts/check-siblings.mjs']) {
+    assert.equal(sh(c), 'deny', c);
+    assert.equal(sh(c, {}), null, `人とのセッションでは止めない：${c}`);
+  }
+  for (const c of ['node scripts/run.mjs main.go', 'node --test tests/docs.test.js', 'node -e 1', 'python3 -c "print(1)"', 'node /tmp/claude-1/x.mjs',
+    'cd src && node ../scripts/run.mjs x.go', 'node --experimental-vm-modules node_modules/.bin/jest', './node_modules/.bin/esbuild x', 'cat ../CppVisualizer/x.sh']) {
+    assert.equal(sh(c), null, c);
+  }
+});
+
 test('ループの hook：push・タグ・gh・入れ子の claude・確かめ用の印を止める。人とのセッション（GOVIS_LOOP なし）では何もしない', () => {
   for (const c of ['git push', 'git -C . push origin main', 'git tag v1', 'git tag -a v1 -m x', 'git remote add x y', 'git config user.name x',
     'gh pr create', 'npm test && gh workflow run ci', 'claude -p hi', 'echo GOVIS_LOOP_PROBE']) {

@@ -175,6 +175,10 @@ const MUTATIONS = [
     ['新しいサンプルのページのエラーを見ない', 'scripts/lib/siblings.mjs', 'export const addedOk = (record) => !record.pageerrors;', 'export const addedOk = (record) => true;'],
     ['--all を受け付けない', 'scripts/lib/siblings.mjs', "    else if (a === '--all') opts.all = true;\n", ''],
   ].map(([name, file, from, to]) => ({ name: `画面の比べ：${name}`, file, from, to, test: 'tests/siblings.test.js' })),
+  { name: "ループの hook：リポジトリの外のスクリプトを動かすのを止めない（LOOP-003）", file: '.claude/hooks/loop-guard.py',
+    from: '            return f"リポジトリの外のスクリプト（{script}）を動かすこと"', to: '            pass', test: 'tests/loop.test.js' },
+  { name: "ループの hook：外のスクリプトで cd をたどらない（LOOP-003）", file: '.claude/hooks/loop-guard.py',
+    from: '            cwd = os.path.realpath(target if os.path.isabs(target) else os.path.join(cwd, target))', to: '            pass', test: 'tests/loop.test.js' },
   // ── エンジン（Phase 0。ADR-001〜004） ──
   // 式の骨組みの組み直し（ADR-001。`@lezer/go` の木は優先順位を誤る）
   { name: 'エンジン：+ と * を同じ強さにする', file: 'src/engine/parse.js',
