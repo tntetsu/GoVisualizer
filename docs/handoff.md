@@ -66,7 +66,8 @@
    XR-044（append の cap）：[ADR-011](adr/ADR-011-stack-backing-store.md) を採用し実装した（12-11、田中さん「おすすめの案で採用して、実装に進んでください」。`main` の中だけ、1-A・2-A・3-A・4-A）。
    判定は `src/engine/escape.js`、題材 158、例のテスト（adr-examples・ui-memory）、line-state は `optimize: false`、マニュアル・README に追記。
    画面の作業ブランチに `frameBoxes`（台帳 XR-047）。`check-siblings --all` で go の 2 本（31_maps・33_interfaces。本物で does not escape）を認めた。
-   画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 81e579f まで push（実装は fe9ebca）。台帳 XR-044 は済み（fd14ddf）、XR-047 も済み（CI 成功 run 48710932808）。公開した（12-11、田中さん「公開して、push してください」。手動の実行 run 48712470553 で test・deploy とも成功。公開中のサイトに frameBoxes が入ったことを確かめた）
+   画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 81e579f まで push（実装は fe9ebca）。台帳 XR-044 は済み（fd14ddf）、XR-047 も済み（CI 成功 run 48710932808）。公開した（12-11、田中さん「公開して、push してください」。手動の実行 run 48712470553 で test・deploy とも成功。公開中のサイトに frameBoxes が入ったことを確かめた）。
+   マニュアルの「本物の Go と違うところ」の箇条書きにも、スライスの cap と置き場所は main の中でだけ本物と同じ、を足した（12-11、田中さんの依頼。日本語版・英語版。go-studyroom-writing のセッションへは田中さんが伝えた）
 
 ### 利用者とのやり取りで決まっていること
 

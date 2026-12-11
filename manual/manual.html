@@ -228,6 +228,7 @@
         <li>使っていない変数・<code>import</code> は、本物の Go と同じくコンパイルエラーになります</li>
         <li>ゴルーチンの動く順は、本物を <code>GOMAXPROCS=1</code> で動かしたときの順です（本物はふつう、いくつも同時に動くので、順が毎回変わります）。<code>select</code> で進める <code>case</code> が 2 つ以上あるときは、決まった種の乱数で選ぶので、毎回同じものを選びます</li>
         <li><code>time.Sleep</code>・<code>time.After</code> は仮の時計で進みます。本当には待たず、全員が待っているときに、次に鳴る時刻まで時計を進めます</li>
+        <li>スライスの容量（<code>cap</code>）の増え方と、元の配列をメモリのビューの STACK・HEAP のどちらに描くかは、<strong><code>main</code> の中でだけ</strong>本物の Go（1.25 以降）と同じです。本物は、関数の外へ出ないスライスの元の配列をスタックに置き、最初の <code>append</code> で 32 バイトの入れ物を使います（<code>[]int</code> なら <code>cap</code> は 4 から）。<code>main</code> 以外の関数の中では、本物は関数の埋め込み（インライン展開）などで結果が変わるため、GoVisualizer はいつもヒープに置き、<code>cap</code> は 1・2・4…と増えます。本物と違う値になることがあります（<a href="#memory-slice">スライスの見え方</a>）</li>
       </ul>
       <p>関数の呼び出しは、深さが 3,000 段（<code>main</code> を含めて）を超えると「関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）」という実行時エラーになります（本物の Go では、スタックが伸びるので、もっと深くまで動きます）。</p>
 
@@ -438,7 +439,7 @@
         <figure><img src="manual/ja/view-memory-slice.png" alt="メモリビュー。配列 arr の 5 つのマスと、スライス s の len 3・cap 4・ptr のマス。ptr から arr の 1 番の要素へ矢印が引かれ、s の範囲が帯で示されている" loading="lazy" /><figcaption>メモリ（サンプル「Slices」。<code>s</code> は <code>arr</code> の 1 番からを使い、<code>append</code> しても同じ配列を共有している）</figcaption></figure>
         <figure><img src="manual/ja/view-memory-heap.png" alt="メモリビュー。main の変数 head から、HEAP の側の Node の箱へ矢印が引かれ、箱どうしが Next の矢印でつながっている" loading="lazy" /><figcaption>メモリ（サンプル「Linked List」。<code>&amp;Node{…}</code> で作ったノードを <code>Next</code> でつなぐ）</figcaption></figure>
       </div>
-      <h4>スライスのメモリの見方</h4>
+      <h4 id="memory-slice">スライスのメモリの見方</h4>
       <p>Go のスライスは、要素を自分では持ちません。<strong>元の配列のどこから（<code>ptr</code>）・何個使うか（<code>len</code>）・どこまで使えるか（<code>cap</code>）</strong>の 3 つの組です。メモリのビューは、スライスの変数をこの 3 つのマスで描き、<code>ptr</code> から元の配列のマスへ矢印を引きます。元の配列の下には、そのスライスが使う範囲を帯で描きます（<code>len</code> までは実線、<code>cap</code> の残りは点線。帯の右に変数の名前）。</p>
       <table>
         <thead><tr><th>コード</th><th>メモリのビューで起きること</th></tr></thead>

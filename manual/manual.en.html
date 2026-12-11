@@ -227,6 +227,7 @@
         <li>Unused variables and <code>import</code>s are compile errors, as in real Go</li>
         <li>Goroutines run in the order of real Go run with <code>GOMAXPROCS=1</code> (real Go usually runs several at once, so the order changes from run to run). When two or more <code>case</code>s of a <code>select</code> are ready, one is chosen with a fixed random seed, so the same one is chosen on every run</li>
         <li><code>time.Sleep</code> and <code>time.After</code> use a simulated clock. Nothing really waits; when every goroutine is waiting, the clock jumps to the next timer</li>
+        <li>How the capacity (<code>cap</code>) of a slice grows, and whether the Memory view draws its underlying array in STACK or HEAP, match real Go (1.25 and later) <strong>only inside <code>main</code></strong>. Real Go keeps the underlying array of a slice that does not leave the function on the stack, and the first <code>append</code> uses a 32-byte buffer (for <code>[]int</code>, <code>cap</code> starts at 4). In other functions, real Go's result depends on function inlining and similar optimizations, so GoVisualizer always puts the array on the heap and <code>cap</code> grows 1, 2, 4, …; the values may differ from real Go (<a href="#memory-slice">how slices look</a>)</li>
       </ul>
       <p>When function calls nest more than 3,000 levels deep (counting <code>main</code>), the program stops with the runtime error “runtime: goroutine stack exceeds 1000000000-byte limit” (the same message as real Go). (Real Go grows the stack and runs much deeper.)</p>
 
@@ -437,7 +438,7 @@
         <figure><img src="manual/en/view-memory-slice.png" alt="Memory view: the five cells of the array arr, and the cells len 3, cap 4 and ptr of the slice s. An arrow goes from ptr to element 1 of arr, and a band shows the range of s" loading="lazy" /><figcaption>Memory (sample “Slices”: <code>s</code> uses <code>arr</code> from element 1, and still shares the same array after <code>append</code>)</figcaption></figure>
         <figure><img src="manual/en/view-memory-heap.png" alt="Memory view: an arrow from the variable head in main to a Node box in HEAP, with the boxes linked by Next arrows" loading="lazy" /><figcaption>Memory (sample “Linked List”: nodes created with <code>&amp;Node{…}</code> linked by <code>Next</code>)</figcaption></figure>
       </div>
-      <h4>Reading slices in memory</h4>
+      <h4 id="memory-slice">Reading slices in memory</h4>
       <p>A Go slice does not hold its elements itself. It is a set of three: <strong>where it starts in an underlying array (<code>ptr</code>), how many elements it uses (<code>len</code>) and how far it may grow (<code>cap</code>)</strong>. The Memory view draws a slice variable as these three cells, with an arrow from <code>ptr</code> to a cell of the underlying array. Under the array, a band shows the range the slice uses (solid up to <code>len</code>, dotted for the rest of <code>cap</code>; the variable's name is at the right of the band).</p>
       <table>
         <thead><tr><th>Code</th><th>What happens in the Memory view</th></tr></thead>
