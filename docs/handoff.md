@@ -62,7 +62,7 @@
    作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
    残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
 16. **台帳の XR-044〜046（12-11、go-studyroom-writing が見つけた 3 件）**：XR-046（埋め込んだ構造体のポインタのレシーバのメソッドを外側のポインタから呼ぶと内部エラー）は直した（12-11、田中さん「XR-046 から直してください」。check.js の needAddr を、たどる途中にポインタがあれば立てない形に。題材 156・157。35faf1e、push 済み・CI 成功 run 48700644829）。
-   XR-045 も直した（12-11、田中さん「XR-045 も直してください」。シグネチャ・型の宣言の検査で止まったら、中の「パッケージ.名前」を使ったことにする。compile-errors 278・279、engine.test.js）。
+   XR-045 も直した（12-11、田中さん「XR-045 も直してください」。シグネチャ・型の宣言の検査で止まったら、中の「パッケージ.名前」を使ったことにする。compile-errors 278・279、engine.test.js。8ca9fd0、push 済み・CI 成功 run 48702091821）。
    残り：XR-044（append の cap。案 1・案 2 は田中さんが決める。Go 1.25 で変わった理由をリリースノートで確かめてから）
 
 ### 利用者とのやり取りで決まっていること
