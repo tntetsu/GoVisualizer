@@ -26,6 +26,11 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   // time は仮の時計の分だけ（P7-005）。time.Now はまだ。context は対応しない（ADR-009 の 2）
   assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /パッケージ time に Now はありません/);
   assert.match(fail(main('\tc := context.Background()\n\t_ = c', '', 'import "context"')).message, /パッケージ "context" はまだ対応していません/);
+  // 未対応のパッケージ・型を引数に持つ関数の中で使った import を「使っていない」と先に言わない（台帳 XR-045）
+  const io3 = 'import (\n\t"bufio"\n\t"fmt"\n\t"os"\n\n\t"example.com/x/textbox"\n)';
+  const play = (t) => `func play(scr ${t}) {\n\tr := bufio.NewReader(os.Stdin)\n\tfmt.Println(r != nil, scr)\n}\n`;
+  assert.match(fail(main('\tplay(nil)', play('*textbox.Screen'), io3)).message, /パッケージ "example\.com\/x\/textbox" はまだ対応していません/);
+  assert.match(fail(main('\tplay(nil)', play('*strings.Replacer'), io3.replace('"example.com/x/textbox"', '"strings"'))).message, /型 strings\.Replacer はまだ対応していません/);
   assert.match(fail(main('\tvar c complex128\n\t_ = c')).message, /型 complex128 はまだ対応していません/);
   assert.match(fail(main('L:\n\tgoto L')).message, /goto はまだ対応していません/);
   // パッケージの型のメソッドは、呼ぶ形だけ（bufio.Scanner の Scan など）

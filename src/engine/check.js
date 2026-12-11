@@ -245,10 +245,11 @@ class Checker {
       const t = d.alias ? null : named(d.id.name);
       this.pkg.names.set(d.id.name, { kind: 'type', name: d.id.name, type: t, decl: d });
     }
-    for (const d of typeDecls) if (d.id.name !== 'init' && !d.typeParams) this.guard(() => this.resolveTypeDecl(d, this.pkg));
-    // 関数の宣言（シグネチャ）とメソッド
+    for (const d of typeDecls) if (d.id.name !== 'init' && !d.typeParams) this.guard(() => this.resolveTypeDecl(d, this.pkg), d);
+    // 関数の宣言（シグネチャ）とメソッド。シグネチャで止まると本体を検査しないので、本体の中の「パッケージ.名前」も
+    // 使ったことにする（func f(s *textbox.Screen) の中の bufio を「使っていない」と言わない。台帳 XR-045）
     for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
-      this.guard(() => this.declareFunc(d));
+      this.guard(() => this.declareFunc(d), d);
     }
     // パッケージの定数・変数（書いた順）
     for (const d of ast.body) {
