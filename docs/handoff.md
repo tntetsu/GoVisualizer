@@ -67,7 +67,8 @@
    判定は `src/engine/escape.js`、題材 158、例のテスト（adr-examples・ui-memory）、line-state は `optimize: false`、マニュアル・README に追記。
    画面の作業ブランチに `frameBoxes`（台帳 XR-047）。`check-siblings --all` で go の 2 本（31_maps・33_interfaces。本物で does not escape）を認めた。
    画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 81e579f まで push（実装は fe9ebca）。台帳 XR-044 は済み（fd14ddf）、XR-047 も済み（CI 成功 run 48710932808）。公開した（12-11、田中さん「公開して、push してください」。手動の実行 run 48712470553 で test・deploy とも成功。公開中のサイトに frameBoxes が入ったことを確かめた）。
-   マニュアルの「本物の Go と違うところ」の箇条書きにも、スライスの cap と置き場所は main の中でだけ本物と同じ、を足した（12-11、田中さんの依頼。日本語版・英語版。go-studyroom-writing のセッションへは田中さんが伝えた）
+   マニュアルの「本物の Go と違うところ」の箇条書きにも、スライスの cap と置き場所は main の中でだけ本物と同じ、を足した（12-11、田中さんの依頼。日本語版・英語版。go-studyroom-writing のセッションへは田中さんが伝えた）。6c0e063 を push したが、公開の手動の実行が 2 回とも題材 105 の本物の出力の揺れで落ちた（run 48715254097・48718379823。push の実行は成功）。
+   題材 105 を同期で決まる形に直し、HAR-015 に追記した。この直しを push して公開をやり直すのを、田中さんに尋ねている
 
 ### 利用者とのやり取りで決まっていること
 
