@@ -18,6 +18,7 @@ import {
 import { norm, encodeString } from './values.js';
 import { Rat, isRat } from './rat.js';
 import { GoCompileError, GoUnsupportedError, unsupportedSplit } from './errors.js';
+import { markStackSlices } from './escape.js';
 import { PACKAGES, CMP_ORDERED } from './packages.js';
 
 // ── スコープ ───────────────────────────────────────────────────────────────────
@@ -2723,6 +2724,8 @@ function cloneNode(n, memo = new Map()) {
 
 export function check(ast) {
   new Checker(ast).run();
+  // main の中の、エスケープしないスライスの元の配列をスタックに置く印（ADR-011）
+  markStackSlices(ast);
   return ast;
 }
 

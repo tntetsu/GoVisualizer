@@ -153,3 +153,28 @@ test('ADR-006 の追記 2（画面）：一番内側のフレームの帯は濃�
   assert.ok((await info()).every(b => !b.hover), 'マウスを離しても濃いまま');
   assert.deepEqual(page.errors, []);
 });
+
+// ── ADR-011：main の中のエスケープしないスライスの元の配列は、本物と同じくフレームの中に描く ──
+
+/** フレームの中の名前のない箱の行 */
+const anonRows = (page) => page.locator('.mv-frame .mv-var-row--anon');
+
+test('ADR-011 例 1（画面）：nil に 3 回 append した s の元の配列は、main のフレームの中の名前のない [4]int（元の配列）。ptr と帯はそこを指す', async () => {
+  const page = await memoryAtEnd('\tvar s []int\n\tfor i := range 3 {\n\t\ts = append(s, i)\n\t}');
+  assert.equal(await anonRows(page).count(), 1);
+  assert.equal(await anonRows(page).locator('.mv-var-name--anon').textContent(), '[4]int（元の配列）');
+  const id = await anonRows(page).locator('.mv-inline-box').getAttribute('data-heap-id');
+  assert.equal(await ptr(page, 's').getAttribute('data-ref-cell'), `${id}|0`);
+  assert.equal(await page.locator('.mv-heap-content .mv-heap-obj').count(), 0);   // ヒープの側には描かない
+  assert.equal(await page.locator('svg.mv-arrows line.mv-slice-band--cap[data-slice="s"]').count(), 1);   // 帯（cap の残り 1 つ）
+  assert.deepEqual(page.errors, []);
+});
+
+test('ADR-011 例 2・3（画面）：入れ物を使い切ったあと・fmt.Println(s) に渡すときは、元の配列はヒープの側で、フレームの中に箱はない', async () => {
+  for (const body of ['\tvar s []int\n\tfor i := range 5 {\n\t\ts = append(s, i)\n\t}', '\tvar s []int\n\ts = append(s, 1)\n\tfmt.Println(s)']) {
+    const page = await memoryAtEnd(body);
+    assert.equal(await anonRows(page).count(), 0);
+    assert.equal(await page.locator('.mv-heap-content .mv-heap-obj').count(), 1);
+    assert.deepEqual(page.errors, []);
+  }
+});

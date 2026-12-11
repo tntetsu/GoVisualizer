@@ -94,7 +94,9 @@ for (const f of files) {
   test(`変数の状態の変化：${f}`, { skip: !hasDlv && 'dlv がない' }, () => {
     const expected = results.get(f);
     assert.equal(expected.error, null);
-    const { trace, ast } = runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000 });
+    // Delve で見る本物は最適化を切って作る（-gcflags='all=-N -l'）。そのときの本物はスライスの元の配列をスタックに置かないので、
+    // エンジンも最適化なしで動かす（ADR-011 の論点 4。出力の比較 oracle.test.js は最適化ありの go run と比べる）
+    const { trace, ast } = runGo(readFileSync(join(ROOT, f), 'utf8'), { maxSteps: 2_000_000, optimize: false });
     const mine = stateChanges(trace, usesGoroutines(ast));
     // 列は数千行になる。食い違ったとき assert.deepEqual に丸ごと渡すと、差分の計算に何十分もかかる（わざと壊す確認で
     // 40 分以上止まった）。最初に食い違った所の前後だけを比べる

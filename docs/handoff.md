@@ -63,10 +63,10 @@
    残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
 16. **台帳の XR-044〜046（12-11、go-studyroom-writing が見つけた 3 件）**：XR-046（埋め込んだ構造体のポインタのレシーバのメソッドを外側のポインタから呼ぶと内部エラー）は直した（12-11、田中さん「XR-046 から直してください」。check.js の needAddr を、たどる途中にポインタがあれば立てない形に。題材 156・157。35faf1e、push 済み・CI 成功 run 48700644829）。
    XR-045 も直した（12-11、田中さん「XR-045 も直してください」。シグネチャ・型の宣言の検査で止まったら、中の「パッケージ.名前」を使ったことにする。compile-errors 278・279、engine.test.js。8ca9fd0、push 済み・CI 成功 run 48702091821）。
-   XR-044（append の cap）：田中さんが案 1（本物に合わせる）を選び、規則を確かめた（12-11）。本物は、エスケープしない append の最初の 1 回に 32 バイトのスタックのバッファ（cap = 32/要素の大きさ）を使う
-   （Go のソースの ssagen/ssa.go の append・slice/slice.go。関数の 1 回の呼び出しで変数ごとに 1 回だけ、最初の append の場所だけ、元の長さが 0 のときだけ。返す・cap を使う形は別の使い方（move2heap））。
-   インライン展開で結果が変わる（小さな関数をループで呼ぶと 4・1・1、インライン展開しないと 4・4・4）ので、完全にはまねられない。
-   田中さんが案 A（`main` の中だけ合わせる）と「メモリのビューで本物と同じ側に描く」を決めた（12-11）。ADR-011 の下書きは [drafts/ADR-011-stack-backing-store.md](drafts/ADR-011-stack-backing-store.md)（`docs/adr/` に置くと文書のテストが 2 つ落ちる：例のテストがない・写しの印。採用して実装するときに `docs/adr/` へ移す）。4 つの論点（使い方の一覧・make とリテラル・描き方・比べ方）の確認を待っている
+   XR-044（append の cap）：[ADR-011](adr/ADR-011-stack-backing-store.md) を採用し実装した（12-11、田中さん「おすすめの案で採用して、実装に進んでください」。`main` の中だけ、1-A・2-A・3-A・4-A）。
+   判定は `src/engine/escape.js`、題材 158、例のテスト（adr-examples・ui-memory）、line-state は `optimize: false`、マニュアル・README に追記。
+   画面の作業ブランチに `frameBoxes`（台帳 XR-047）。`check-siblings --all` で go の 2 本（31_maps・33_interfaces。本物で does not escape）を認めた。
+   残り：画面の作業ブランチのコミット・タグ・push と、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧の更新（許可を取ってから）。台帳 XR-044・XR-047 を閉じる
 
 ### 利用者とのやり取りで決まっていること
 

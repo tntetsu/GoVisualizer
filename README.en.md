@@ -1,6 +1,6 @@
 # GoVisualizer
 
-<!-- 反映済み: ADR-010 -->
+<!-- 反映済み: ADR-011 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — hosted on GitHub Pages
 
@@ -22,7 +22,7 @@ It comes with 34 sample programs (counterparts of the 21 JSVisualizer samples, p
 
 ### Slices and pointers as memory diagrams
 
-Slices are where Go beginners stumble most. The Memory view draws a slice as **three cells, `len`, `cap` and `ptr`**, with an arrow from `ptr` to an element of the underlying array and a band showing the range the slice uses. You can see that after `s := arr[1:3]`, `s[0] = 20` changes `arr`; that `append` keeps sharing the same array while there is capacity; and that it moves to a new array, ending the sharing, when capacity runs out (ADR-006).
+Slices are where Go beginners stumble most. The Memory view draws a slice as **three cells, `len`, `cap` and `ptr`**, with an arrow from `ptr` to an element of the underlying array and a band showing the range the slice uses. You can see that after `s := arr[1:3]`, `s[0] = 20` changes `arr`; that `append` keeps sharing the same array while there is capacity; and that it moves to a new array, ending the sharing, when capacity runs out (ADR-006). For a slice in `main` that does not leave the function, the underlying array is drawn on the stack (inside the `main` frame) and the capacity after the first `append` matches real Go 1.25 and later (ADR-011).
 
 | Pointers (`swap`) | Slices (`arr[1:3]` and `append`) | Linked list (`&Node{…}`) |
 |---|---|---|

@@ -186,3 +186,41 @@ test('ADR-007 例 3：var s Stack[string] は、変数 Stack[string] s、値 Sta
   assert.ok(dbg.trace.some(ev => ev.callStack.at(-1)?.name === '(*Stack[string]).Push'));
   assert.equal(stdout(prog('\tvar s Stack[string]\n\ts.Push("go")\n\tfmt.Printf("%T %v\\n", s, s)', { imports: ['fmt'], pre })), 'main.Stack[string] {[go]}\n');
 });
+
+// ── ADR-011：main の中のエスケープしないスライスの元の配列は、本物（Go 1.25 以降）と同じくスタック（フレームの中）に置く ──
+
+const appendLoop = (n, after = '') => `\tvar s []int\n\tfor i := range ${n} {\n\t\ts = append(s, i)\n\t\tfmt.Println(len(s), cap(s))\n\t}${after}\n\tend := 0\n\tfmt.Println(end)`;
+
+test('ADR-011 例 1：nil に 1 つずつ 3 回 append すると cap は 4・4・4。元の配列は main のフレームの中の [4]int（元の配列）', () => {
+  assert.equal(stdout(prog(appendLoop(3))), '1 4\n2 4\n3 4\n0\n');
+  const v = mainVarsAtEnd(appendLoop(3));
+  const target = vm.slice(v.s).target;
+  assert.deepEqual(vm.frameBoxes(v), [target]);
+  assert.equal(vm.label(target), '[4]int（元の配列）');
+  assert.equal(vm.inFrame(target), false);   // 変数の箱ではない（frameBoxes で、名前のない箱として描く）
+  // 最適化を切った本物（Delve で比べるときの作り方）と同じ動かし方では、入れ物を使わない（論点 4）
+  assert.equal(Buffer.from(runGo(prog(appendLoop(3)), { optimize: false }).stdout).toString(), '1 1\n2 2\n3 4\n0\n');
+});
+
+test('ADR-011 例 2：5 個目を足すと cap 8 のヒープの側の配列に移り、フレームの中の箱は描かない', () => {
+  assert.match(stdout(prog(appendLoop(5))), /^1 4\n2 4\n3 4\n4 4\n5 8\n/);
+  const v = mainVarsAtEnd(appendLoop(5));
+  assert.deepEqual(vm.frameBoxes(v), []);
+  assert.equal(vm.label(vm.slice(v.s).target), '[8]int（元の配列）');
+});
+
+test('ADR-011 例 3：fmt.Println(s) に渡すとエスケープするので、本物と同じく 1・2・4 で、ヒープの側', () => {
+  const body = appendLoop(3, '\n\tfmt.Println(s)');
+  assert.match(stdout(prog(body)), /^1 1\n2 2\n3 4\n/);
+  assert.deepEqual(vm.frameBoxes(mainVarsAtEnd(body)), []);
+});
+
+test('ADR-011 例 4：ループの中で毎回 var a []int に 1 つ足すと、入れ物を使うのは 1 回目だけ（1 4・1 1・1 1）', () => {
+  assert.equal(stdout(prog('\tfor i := range 3 {\n\t\tvar a []int\n\t\ta = append(a, i)\n\t\tfmt.Println(len(a), cap(a))\n\t}')), '1 4\n1 1\n1 1\n');
+});
+
+test('ADR-011 例 5：len と a[i] だけで使う make([]int, 3) の元の配列も、main のフレームの中', () => {
+  const v = mainVarsAtEnd('\ta := make([]int, 3)\n\ta[1] = 5\n\tend := len(a)\n\tfmt.Println(end)');
+  assert.deepEqual(vm.frameBoxes(v), [vm.slice(v.a).target]);
+  assert.equal(vm.label(vm.slice(v.a).target), '[3]int（元の配列）');
+});

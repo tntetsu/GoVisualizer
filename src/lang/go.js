@@ -162,6 +162,18 @@ export const goValueModel = {
     if (!isGoSlice(v)) return null;
     return { target: v.array, offset: v.offset, len: v.len, cap: v.cap };
   },
+  /**
+   * フレームの中に描く、名前のない箱：フレームの変数のスライスが指す、スタックに置いた元の配列（ADR-011。本物は、エスケープしない
+   * スライスの元の配列を関数のフレームに置く）。指すスライスがなくなったら描かない（論点 3）
+   */
+  frameBoxes(vars) {
+    const out = [];
+    for (const val of Object.values(vars ?? {})) {
+      const v = unbox(val);
+      if (isGoSlice(v) && v.array?.__g?.stack && !out.includes(v.array)) out.push(v.array);
+    }
+    return out;
+  },
   heapOrder: (v) => v?.__g?.id ?? null,
   /** iter.Pull の next・stop の関数の値なら、そのコルーチン（流れ）の番号。メモリのビューが、止まっているコルーチンの箱へ矢印を引く（XR-027） */
   flowOf: (v) => (v?.__type__ === 'JSFunction' ? v.coroId ?? null : null),

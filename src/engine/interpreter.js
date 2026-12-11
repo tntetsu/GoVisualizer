@@ -29,6 +29,7 @@ import {
   runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, isGoChan, sliceElems,
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
+import { STACK_BUF_BYTES, MAX_IMPLICIT_STACK } from './escape.js';
 import { callPackage, strconvSentinel, cmpCompare } from './builtins.js';
 import { OS_FILE, TIME_TIME } from './packages.js';
 import { resetAddrs } from './fmt.js';
@@ -111,7 +112,7 @@ export class GoScope extends Scope {
   }
 }
 
-export function createRuntime(recorder, ast, { stdin = '' } = {}) {
+export function createRuntime(recorder, ast, { stdin = '', optimize = true } = {}) {
   resetIds();
   resetAddrs();
   const decoder = new TextDecoder('utf-8');
@@ -126,6 +127,11 @@ export function createRuntime(recorder, ast, { stdin = '' } = {}) {
     stderr: '',
     stdin: { text: stdin, pos: 0 },
     exitCode: 0,
+    // 最適化あり（go run と同じ）。false は、最適化を切った本物（Delve で比べるときの -gcflags='all=-N -l'）と同じく、
+    // スライスの元の配列をスタックに置かない（ADR-011 の論点 4）
+    optimize,
+    /** スタックの入れ物を使った append の場所（main の 1 回の呼び出しで 1 回だけ。ADR-011） */
+    stackBufUsed: new Set(),
     /** Go の文字列（バイトの列）を出力する */
     write(s) {
       const bytes = new Uint8Array(s.length);
@@ -942,6 +948,17 @@ function wgAdd(wg, delta, rt, loc) {
  */
 export const MAX_BACKING = 1 << 20;
 
+/**
+ * スタックに置く元の配列（ADR-011。本物は、エスケープしないスライスの元の配列をフレームに置く）。
+ * 画面は、指すスライスのあるフレームの中に、名前のない箱として描く（言語プロファイルの frameBoxes）
+ */
+function stackArray(elemType, n, elems = null) {
+  const a = makeArray(arrayOf(elemType, n), elems);
+  a.__g.backing = true;
+  a.__g.stack = true;
+  return a;
+}
+
 function backingArray(elemType, cap, elems = null, loc = null) {
   if (cap > MAX_BACKING) {
     throw runtimePanic('other', `スライスが大きすぎます（要素 ${cap} 個。この可視化で扱えるのは ${MAX_BACKING} 個まで）`,
@@ -1009,7 +1026,7 @@ function* composite(node, t, env, rt, d, cd) {
     }
     case 'slice': {
       const n = node.litLen;
-      const arr = backingArray(u.elem, n);
+      const arr = node.stackArray && rt.optimize ? stackArray(u.elem, n) : backingArray(u.elem, n);
       for (const el of node.elements) arr[el.index] = yield* val(el.value, u.elem);
       return makeSlice(t, arr, 0, n, n);
     }
@@ -1764,7 +1781,7 @@ function* builtin(p, env, rt, d, cd) {
       if (isGoPtr(v)) return ptrLoad(v).length;
       return v.length;
     }
-    case 'append': return append(node, args);
+    case 'append': return append(node, args, rt);
     case 'make': {
       const t = node.makeType;
       if (isMap(t)) return makeMap(t);
@@ -1777,7 +1794,7 @@ function* builtin(p, env, rt, d, cd) {
       const cap = args.length > 1 ? Number(args[1]) : len;
       if (len < 0) throw runtimePanic('other', 'make の長さが負の数です', 'makeslice: len out of range', node.loc);
       if (cap < len) throw runtimePanic('other', 'make の容量が長さより小さいです', 'makeslice: cap out of range', node.loc);
-      return makeSlice(t, backingArray(under(t).elem, cap, null, node.loc), 0, len, cap);
+      return makeSlice(t, makeArrayFor(node, t, cap, rt), 0, len, cap);
     }
     case 'new': {
       const t = node.newType;
@@ -1874,7 +1891,23 @@ function printText(v, t) {
   return String(v);
 }
 
-function append(node, args) {
+/**
+ * make([]T, len, cap) の元の配列（ADR-011）。main の中のエスケープしないスライスは、本物と同じくスタックに置く：
+ * 大きさが定数なら 64 KB まで、変数なら容量が 32 バイトに収まるときだけ（そのとき本物は [K]T の配列を置き、容量は cap のまま。walk/builtin.go）
+ */
+function makeArrayFor(node, t, cap, rt) {
+  const et = under(t).elem;
+  if (node.stackArray && rt.optimize) {
+    const size = sizeof(et);
+    const constant = node.arguments.slice(1).every(a => a.constValue !== undefined);
+    if (constant && cap * size <= MAX_IMPLICIT_STACK) return stackArray(et, cap);
+    const K = Math.floor(STACK_BUF_BYTES / size);
+    if (!constant && K > 0 && cap <= K) return stackArray(et, K);
+  }
+  return backingArray(et, cap, null, node.loc);
+}
+
+function append(node, args, rt) {
   const st = node.arguments[0].gtype;
   const et = under(st).elem;
   const s = args[0];
@@ -1895,6 +1928,14 @@ function append(node, args) {
     noteHeapWrite();
     for (let i = 0; i < extra.length; i++) s.array[s.offset + len + i] = extra[i];
     return makeSlice(st, s.array, s.offset, newLen, cap);
+  }
+  // main の中のエスケープしないスライスの、最初の append の場所：本物は、元の長さが 0 で、足した後が入れ物（[K]T）に収まれば、
+  // 関数の 1 回の呼び出しで 1 回だけ、スタックの入れ物を使う（容量は K。ssagen/ssa.go の append。ADR-011）
+  if (node.stackBuf && rt.optimize && len === 0 && newLen <= node.stackBuf.K && !rt.stackBufUsed.has(node)) {
+    rt.stackBufUsed.add(node);
+    const arr = stackArray(et, node.stackBuf.K);
+    for (let i = 0; i < extra.length; i++) arr[i] = extra[i];
+    return makeSlice(st, arr, 0, newLen, node.stackBuf.K);
   }
   // 容量が足りない：新しい配列を作って写す（ここで元の配列との共有が切れる）
   const newCap = growCap(newLen, cap, et);

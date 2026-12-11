@@ -1,6 +1,6 @@
 # GoVisualizer 開発計画書（初版 2026-12-01）
 
-<!-- 反映済み: ADR-010 -->
+<!-- 反映済み: ADR-011 -->
 
 Go のプログラムの実行過程を可視化する。出発点は [PyVisualizer の docs/multilang-plan.md](../../PyVisualizer/docs/multilang-plan.md) の 4.4 節（範囲・値の表現・正解の取り方）。始め方は [start-plan.md](start-plan.md)（2026-12-01 に決めた。段階 S・L とループの設計）。
 
