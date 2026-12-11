@@ -66,7 +66,7 @@
    XR-044（append の cap）：[ADR-011](adr/ADR-011-stack-backing-store.md) を採用し実装した（12-11、田中さん「おすすめの案で採用して、実装に進んでください」。`main` の中だけ、1-A・2-A・3-A・4-A）。
    判定は `src/engine/escape.js`、題材 158、例のテスト（adr-examples・ui-memory）、line-state は `optimize: false`、マニュアル・README に追記。
    画面の作業ブランチに `frameBoxes`（台帳 XR-047）。`check-siblings --all` で go の 2 本（31_maps・33_interfaces。本物で does not escape）を認めた。
-   画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 2e6dca3 まで push。台帳 XR-044 は済み（fd14ddf）、XR-047 は CI の結果を見て閉じる
+   画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 81e579f まで push（実装は fe9ebca）。台帳 XR-044 は済み（fd14ddf）、XR-047 は CI の結果を見て閉じる
 
 ### 利用者とのやり取りで決まっていること
 
