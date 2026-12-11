@@ -1090,10 +1090,10 @@ function* methodValue(node, env, rt, d, cd) {
   const m = node.method;
   let recv, decl;
   if (m.kind === 'imethod') {
-    return ifaceMethodValue(embeddedRecv(yield value(node.object, env, rt, d, cd), m.path, false), node.property.name, node.loc);
+    return ifaceMethodValue(embeddedRecv(yield value(node.object, env, rt, d, cd), m.path, false, node.loc), node.property.name, node.loc);
   } else {
-    if (node.needAddr) recv = embeddedRecv((yield place(node.object, env, rt, d + 1, cd)).ptr(), m.path, true);
-    else recv = embeddedRecv(yield value(node.object, env, rt, d, cd), m.path, m.ptrRecv);
+    if (node.needAddr) recv = embeddedRecv((yield place(node.object, env, rt, d + 1, cd)).ptr(), m.path, true, node.loc);
+    else recv = embeddedRecv(yield value(node.object, env, rt, d, cd), m.path, m.ptrRecv, node.loc);
     if (!m.ptrRecv) {
       if (isGoPtr(recv)) recv = ptrLoad(recv);
       else if (recv === null && isPointer(node.object.gtype)) throw nilPanic(node.loc);
@@ -1139,7 +1139,7 @@ function methodExprRecv(me, arg, loc) {
     throw new GoPanic('other', `nil のポインタで、値のレシーバのメソッド ${me.panicName} を呼ぼうとしました（ポインタが nil です）`, loc,
       `panic: value method ${me.panicName} called using nil ${me.recvTypeName} pointer`);
   }
-  const recv = embeddedRecv(arg, me.path, me.ptrRecv);
+  const recv = embeddedRecv(arg, me.path, me.ptrRecv, loc);
   if (me.ptrRecv) return recv;
   return copyValue(isGoPtr(recv) ? ptrLoad(recv) : recv);
 }
@@ -1217,11 +1217,11 @@ function* prepareCall(node, env, rt, d, cd) {
         return { kind: 'pkg', name: m.method.native, args: [recv, ...args], node };
       }
       if (m.kind === 'imethod') {
-        recv = embeddedRecv(yield val(callee.object), m.path, false);
+        recv = embeddedRecv(yield val(callee.object), m.path, false, node.loc);
         f = { __type__: 'JSFunction', name: callee.property.name, params: [] };
       } else {
-        if (callee.needAddr) recv = embeddedRecv((yield place(callee.object, env, rt, d + 1, cd)).ptr(), m.path, true);
-        else recv = embeddedRecv(yield val(callee.object), m.path, m.ptrRecv);
+        if (callee.needAddr) recv = embeddedRecv((yield place(callee.object, env, rt, d + 1, cd)).ptr(), m.path, true, node.loc);
+        else recv = embeddedRecv(yield val(callee.object), m.path, m.ptrRecv, node.loc);
         f = fnValue(m.method.decl, rt);
       }
       rt.recorder.exit(tok, f);
@@ -1299,9 +1299,11 @@ function funcCall(f, args, node) {
 }
 
 /** 埋め込んだフィールドの中のレシーバをたどる */
-function embeddedRecv(v, path, wantPtr) {
+function embeddedRecv(v, path, wantPtr, loc) {
   let cur = v;
   for (const name of path) {
+    // 途中の nil のポインタ：本物と同じ nil の参照のパニック（p.M() で p が nil の *Outer）
+    if (cur === null) throw nilPanic(loc);
     if (isGoPtr(cur)) cur = ptrLoad(cur);
     const f = cur.fields[name];
     cur = isGoArray(f) || isGoStruct(f) ? (wantPtr ? ptrTo(f) : f) : f;

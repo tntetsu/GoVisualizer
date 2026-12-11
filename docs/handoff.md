@@ -61,6 +61,8 @@
 15. **RsVisualizer の段階 S0（種まき）を、このセッションで進めた**（12-08、田中さん「rsvisualizer-start-plan.md に沿って、段階 S0 を進めてください」）。
    作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
    残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
+16. **台帳の XR-044〜046（12-11、go-studyroom-writing が見つけた 3 件）**：XR-046（埋め込んだ構造体のポインタのレシーバのメソッドを外側のポインタから呼ぶと内部エラー）は直した（12-11、田中さん「XR-046 から直してください」。check.js の needAddr を、たどる途中にポインタがあれば立てない形に。題材 156・157）。push していない。
+   残り：XR-045（未対応のパッケージより先に「使っていない import」を報告する）、XR-044（append の cap。案 1・案 2 は田中さんが決める。Go 1.25 で変わった理由をリリースノートで確かめてから）
 
 ### 利用者とのやり取りで決まっていること
 

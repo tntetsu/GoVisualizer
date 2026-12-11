@@ -1698,8 +1698,11 @@ class Checker {
     }
     if (!opts.callee) n.methodValue = true;
     if (m.kind === 'method' && m.ptrRecv) {
-      // ポインタのレシーバのメソッド：レシーバが値なら & を取る（取れる値でなければエラー）
-      const recvIsPtr = isPointer(this.typeAt(t, m.path));
+      // ポインタのレシーバのメソッド：レシーバが値なら & を取る（取れる値でなければエラー）。
+      // 埋め込んだフィールドへたどる途中（外側の型そのものを含む）にポインタがあれば、その先は取れる値なので & は要らない
+      // （p.M() で p が *Outer、M が埋め込んだ Inner の (*Inner).M：レシーバは &p.Inner。台帳 XR-046）
+      const recvIsPtr = isPointer(this.typeAt(t, m.path))
+        || m.path.some((_, i) => isPointer(this.typeAt(t, m.path.slice(0, i))));
       if (!recvIsPtr && x.mode !== 'var') {
         throw this.error(`${exprString(n.object)} のアドレスが取れないので、ポインタのレシーバのメソッド ${name} は呼べません`, n, `cannot call pointer method ${name} on ${typeString(t)}`);
       }
