@@ -1703,6 +1703,13 @@ class Checker {
     }
     if (m.kind === 'field') {
       if (unexportedPkgField(t, name)) {
+        // 本物（types2 の lookupError）は、大文字と小文字を区別せずに探し直し、メソッドを先に見つける（list.List の len と Len）
+        const base = isPointer(t) ? under(t).elem : t;
+        const other = [...(base.methods?.keys() ?? [])].find(k => k.toLowerCase() === name.toLowerCase());
+        if (other) {
+          throw this.error(`${name} は ${typeString(base).split('.')[0]} パッケージの中だけで使うフィールドです。メソッド ${other}() を使います`, n.property,
+            `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name}, but does have method ${other})`);
+        }
         throw this.error(`${name} は ${typeString(under(t).elem ?? t).split('.')[0]} パッケージの中だけで使うフィールドです（小文字で始まる名前は、パッケージの外からは使えません）`, n.property,
           `${exprString(n)} undefined (cannot refer to unexported field ${name})`);
       }

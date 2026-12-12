@@ -205,6 +205,17 @@ const MUTATIONS = [
     ['0 以下の引数の panic を、文字列の値でなく runtime error にする', 'src/engine/builtins.js', 'const randArgPanic = (method, ctx) => ctx.stringPanic(', "const randArgPanic = (method, ctx) => ctx.panic('other', ", 'tests/engine.test.js'],
     ['自分で書いた Source を「まだ対応していません」にしない', 'src/engine/builtins.js', 'throw unsupportedRandSource(ctx.loc);', '{}', 'tests/engine.test.js'],
   ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
+  // container/list（ADR-015。0.1.3）
+  ...[
+    ['Remove で、別のリストの要素かを調べない', 'src/engine/golist.js', "    if (eq(get(e, 'list'), l)) remove(l, e);", '    remove(l, e);', 'tests/adr-examples.test.js'],
+    ['ゼロ値の List の最初の Push で、番兵をつながない（lazyInit）', 'src/engine/golist.js', "    if (get(root(l), 'next') === null) init(l);", '    if (false) init(l);', 'tests/adr-examples.test.js'],
+    ['move で、同じ場所への移動を早めに終えない', 'src/engine/golist.js', '    if (eq(e, at)) return;', '    if (false) return;', 'tests/engine.test.js'],
+    ['nil のポインタの指す先を読んでも、nil の参照の panic にしない', 'src/engine/golist.js', '  const box = (p) => { if (p === null) throw nilPanic(); return ptrLoad(p); };', '  const box = (p) => ptrLoad(p);', 'tests/engine.test.js'],
+    ['要素の list のマスを隠さない', 'src/lang/go.js', "return Object.entries(v.fields).filter(([k]) => k !== 'list' && !(sentinel && k === 'Value'));", "return Object.entries(v.fields).filter(([k]) => !(sentinel && k === 'Value'));", 'tests/adr-examples.test.js'],
+    ['番兵を、つないだ形（list が nil で next が nil でない）から見分けない', 'src/lang/go.js', 'const sentinel = listRoots.has(v) || (v.fields.list === null && v.fields.next !== null);', 'const sentinel = listRoots.has(v);', 'tests/adr-examples.test.js'],
+    ['つなぐ前のゼロ値の List の番兵を覚えない', 'src/lang/go.js', "  if (name === 'list.List') { listRoots.add(v.fields.root); return null; }", "  if (name === 'list.List') return null;", 'tests/adr-examples.test.js'],
+    ['小文字のフィールドで、綴りが大文字だけ違うメソッドを言わない（but does have method Len）', 'src/engine/check.js', '        if (other) {\n          throw this.error(`${name} は ${typeString(base)', '        if (false) {\n          throw this.error(`${name} は ${typeString(base)', 'tests/compile-errors.test.js'],
+  ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
   // インタープリター単体（ADR-012）。CppVisualizer の「ライブラリ：」の写し
   ...[
     ['エラーメッセージの既定の言語を日本語にする（決定 3）', 'src/lib/go-interpreter.js', "lang = 'en' } = {}) {", "lang = 'ja' } = {}) {"],

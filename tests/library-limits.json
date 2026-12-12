@@ -489,6 +489,105 @@
      "kind": "func"
     }
    ],
+   "container/list": [
+    {
+     "name": "Element",
+     "kind": "type"
+    },
+    {
+     "name": "List",
+     "kind": "type"
+    },
+    {
+     "name": "New",
+     "kind": "func"
+    },
+    {
+     "name": "Next",
+     "kind": "method",
+     "recv": "Element"
+    },
+    {
+     "name": "Prev",
+     "kind": "method",
+     "recv": "Element"
+    },
+    {
+     "name": "Back",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "Front",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "Init",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "InsertAfter",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "InsertBefore",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "Len",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "MoveAfter",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "MoveBefore",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "MoveToBack",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "MoveToFront",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "PushBack",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "PushBackList",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "PushFront",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "PushFrontList",
+     "kind": "method",
+     "recv": "List"
+    },
+    {
+     "name": "Remove",
+     "kind": "method",
+     "recv": "List"
+    }
+   ],
    "errors": [
     {
      "name": "As",
@@ -5902,7 +6001,7 @@
    "compress/lzw": "unsupported",
    "compress/zlib": "unsupported",
    "container/heap": "supported",
-   "container/list": "unsupported",
+   "container/list": "supported",
    "container/ring": "unsupported",
    "context": "unsupported",
    "crypto": "unsupported",
@@ -6157,6 +6256,33 @@
      "Pop",
      "Push",
      "Remove"
+    ],
+    "unsupported": [],
+    "undeclared": [],
+    "internal-error": []
+   },
+   "container/list": {
+    "supported": [
+     "Element",
+     "List",
+     "New",
+     "Element.Next",
+     "Element.Prev",
+     "List.Back",
+     "List.Front",
+     "List.Init",
+     "List.InsertAfter",
+     "List.InsertBefore",
+     "List.Len",
+     "List.MoveAfter",
+     "List.MoveBefore",
+     "List.MoveToBack",
+     "List.MoveToFront",
+     "List.PushBack",
+     "List.PushBackList",
+     "List.PushFront",
+     "List.PushFrontList",
+     "List.Remove"
     ],
     "unsupported": [],
     "undeclared": [],

@@ -60,6 +60,21 @@ const note = (text) => ({ __type__: 'GoNote', text });
 const isNote = (v) => v?.__type__ === 'GoNote';
 const goroutines = (ids) => note(ids.map(id => `goroutine ${id}`).join(', '));
 
+/**
+ * container/list の箱のマス（ADR-015）：要素は list（入っているリストへの矢印）を、List の中の番兵 root は list・Value も描かない
+ * （中身は本物と同じ形のまま。画面に出すマスを選ぶだけ。画面は箱を同じ物かで見分けるので、写しは作らない）。
+ * 番兵は、list が nil で next が nil でない Element（つないだあとの番兵だけがこうなる。入っている要素は list を持ち、
+ * 取り除いた要素は全部 nil）か、まだつないでいないゼロ値の List の root（List のマスを出したときに覚える）。ほかの型は null
+ */
+const listRoots = new WeakSet();
+function listFields(v) {
+  const name = v.__g?.type?.name;
+  if (name === 'list.List') { listRoots.add(v.fields.root); return null; }
+  if (name !== 'list.Element') return null;
+  const sentinel = listRoots.has(v) || (v.fields.list === null && v.fields.next !== null);
+  return Object.entries(v.fields).filter(([k]) => k !== 'list' && !(sentinel && k === 'Value'));
+}
+
 /** Go の値の見せ方（JSVisualizer の ValueModel） */
 export const goValueModel = {
   kind(v) {
@@ -105,7 +120,7 @@ export const goValueModel = {
     v = unbox(v);
     if (isGoSlice(v)) return sliceElems(v).map((x, i) => [i, x]);
     if (isGoArray(v)) return v.map((x, i) => [i, x]);
-    if (isGoStruct(v)) return Object.entries(v.fields);
+    if (isGoStruct(v)) return listFields(v) ?? Object.entries(v.fields);
     if (isGoMap(v)) return v.items.map(it => [goValueModel.literal(it.k), it.v]);
     return [];
   },
@@ -113,7 +128,7 @@ export const goValueModel = {
     v = unbox(v);
     if (isGoSlice(v)) return v.len;
     if (isGoArray(v)) return v.length;
-    if (isGoStruct(v)) return Object.keys(v.fields).length;
+    if (isGoStruct(v)) return (listFields(v) ?? Object.keys(v.fields)).length;
     if (isGoMap(v)) return v.items.length;
     return 0;
   },

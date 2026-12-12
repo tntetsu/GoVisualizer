@@ -42,6 +42,30 @@ const HEAP_INTERFACE = named('heap.Interface', ifaceOf([
   { name: 'Pop', type: f([], [ANY]) },
 ]));
 
+/**
+ * container/list（ADR-015）：本物と同じ形の構造体。list.Element は next・prev・list・Value、list.List は番兵の root（値として中にある
+ * Element）と len。小文字のフィールドは検査が外から使わせない。メソッドは評価器の中で動く（native。動きは golist.js の写し）。
+ * ゼロ値の List のまま使える（最初の Push で番兵をつなぐ。本物の lazyInit）
+ */
+export const LIST_ELEMENT = named('list.Element');
+export const LIST_LIST = named('list.List');
+LIST_ELEMENT.underlying = structOf([
+  { name: 'next', type: pointerTo(LIST_ELEMENT) }, { name: 'prev', type: pointerTo(LIST_ELEMENT) },
+  { name: 'list', type: pointerTo(LIST_LIST) }, { name: 'Value', type: ANY },
+]);
+LIST_LIST.underlying = structOf([{ name: 'root', type: LIST_ELEMENT }, { name: 'len', type: T.int }]);
+const elemPtr = pointerTo(LIST_ELEMENT), listPtr = pointerTo(LIST_LIST);
+nativeMethods(LIST_ELEMENT, [['Next', f([], [elemPtr])], ['Prev', f([], [elemPtr])]], true, 'container/list.Element');
+nativeMethods(LIST_LIST, [
+  ['Init', f([], [listPtr])], ['Len', f([], [T.int])], ['Front', f([], [elemPtr])], ['Back', f([], [elemPtr])],
+  ['Remove', f([elemPtr], [ANY])], ['PushFront', f([ANY], [elemPtr])], ['PushBack', f([ANY], [elemPtr])],
+  ['InsertBefore', f([ANY, elemPtr], [elemPtr])], ['InsertAfter', f([ANY, elemPtr], [elemPtr])],
+  ['MoveToFront', f([elemPtr], [])], ['MoveToBack', f([elemPtr], [])], ['MoveBefore', f([elemPtr, elemPtr], [])], ['MoveAfter', f([elemPtr, elemPtr], [])],
+  ['PushBackList', f([listPtr], [])], ['PushFrontList', f([listPtr], [])],
+], true, 'container/list.List');
+LIST_ELEMENT.stdKey = 'container/list.Element';
+LIST_LIST.stdKey = 'container/list.List';
+
 /** fmt.Stringer（String を持つインターフェース） */
 const FMT_STRINGER = named('fmt.Stringer', ifaceOf([{ name: 'String', type: f([], [T.string]) }]));
 
@@ -396,6 +420,12 @@ export const PACKAGES = {
     Pop: { type: f([HEAP_INTERFACE], [ANY]) },
     Remove: { type: f([HEAP_INTERFACE, T.int], [ANY]) },
     Fix: { type: f([HEAP_INTERFACE, T.int], []) },
+  },
+  // container/list（ADR-015）：動きは golist.js（本物の写し）。container/ring は扱わない
+  'container/list': {
+    Element: { isType: true, type: LIST_ELEMENT },
+    List: { isType: true, type: LIST_LIST },
+    New: { type: f([], [listPtr]) },
   },
   unicode: {
     IsUpper: { type: f([T.rune], [T.bool]) },

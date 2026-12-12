@@ -14,10 +14,12 @@ import {
 } from './values.js';
 import {
   BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, STRINGS_READER, RAND_RNGSOURCE, RAND_RAND, RAND_SOURCE, RAND_V2_PCG, RAND_V2_RAND,
+  LIST_ELEMENT, LIST_LIST,
 } from './packages.js';
 import { growCap, roundupsize } from './sizes.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
 import * as heap from './goheap.js';
+import { listOps } from './golist.js';
 import { RngSource, RandV1, PCG, RandV2, globalRands } from './gorand.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseUint, parseFloat, parseBool, formatFloat } from './strconv.js';
@@ -817,7 +819,15 @@ function fullRune(b, i) {
  * パッケージの関数を呼ぶ
  * @param {string} name 'fmt.Println' など
  */
+/** container/list の動き（golist.js）。nil のポインタの指す先を読むと、本物と同じ nil の参照の panic */
+const listOf = (ctx) => listOps({ element: LIST_ELEMENT, list: LIST_LIST },
+  () => ctx.panic('nil', 'nil のポインタの指す先を読もうとしました（ポインタが nil です）', 'invalid memory address or nil pointer dereference'));
+
 export function callPackage(name, args, ctx) {
+  if (name.startsWith('container/list.') && name !== 'container/list.New') {
+    const [recv, ...rest] = args;
+    return listOf(ctx)[name.slice('container/list.'.length)](recv, ...rest);
+  }
   switch (name) {
     // ── fmt ──
     case 'fmt.Println': { const s = sprintln(anyArgs(args[0]), ctx); ctx.write(s); return tuple([s.length, null]); }
@@ -1193,6 +1203,9 @@ export function callPackage(name, args, ctx) {
     case 'container/heap.Pop': return heap.pop(heapData(args[0], ctx));
     case 'container/heap.Remove': return heap.remove(heapData(args[0], ctx), Number(args[1]));
     case 'container/heap.Fix': heap.fix(heapData(args[0], ctx), Number(args[1])); return undefined;
+
+    // ── container/list（ADR-015）：本物の list.go の写し（golist.js）。メソッドの最初の引数はレシーバ（ポインタ） ──
+    case 'container/list.New': return listOf(ctx).New();
     case 'sort.IsSorted': {
       // 本物と同じく、後ろから Less(i, i-1) を調べる
       const iv = args[0];

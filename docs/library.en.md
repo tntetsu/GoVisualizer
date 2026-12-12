@@ -17,7 +17,7 @@ One ES module with no other dependencies (the shared core and `@lezer/go` are bu
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.2.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.3.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 Download `go-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/GoVisualizer/releases) (tag `go-interpreter-vX.Y.Z`) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './go-interpreter-0.1.2.js';
+import { run } from './go-interpreter-0.1.3.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 `go-interpreter-cli-X.Y.Z.mjs` in the Release (one file with the library bundled in).
 
 ```bash
-node go-interpreter-cli-0.1.2.mjs main.go                    # print the output
-node go-interpreter-cli-0.1.2.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
-node go-interpreter-cli-0.1.2.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
+node go-interpreter-cli-0.1.3.mjs main.go                    # print the output
+node go-interpreter-cli-0.1.3.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
+node go-interpreter-cli-0.1.3.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
 ```
 
 | Option | Meaning |
@@ -83,7 +83,7 @@ Only the following exports are promised. The engine's internals (the internal va
 | `repr(value)` | The value as Go's `%v` writes it (`[1 2 3]`, `map[a:1]`, `{1 2}`, `&{1 2}`, `<nil>`). Never calls user code (`String()`, `Error()`) |
 | `typeName(value)` | The value's type name (`[]int`, `map[string]int`, `*Point`, the dynamic type inside an interface). `null` for numbers, strings, bools and nil, whose type the value alone does not tell |
 | `traceToJSON(trace, options?)` | Converts the whole trace into a JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.2'`) |
+| `VERSION` | The version (`'0.1.3'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (the shared core's tag and commit, the GoVisualizer commit) |
 
 ### run(source, options?)
@@ -305,7 +305,7 @@ The following examples work with the real go (go1.27.4) but not in this interpre
 | `x := 1i\nprintln(x)` | Complex numbers | Unsupported |
 | `import . "strings"\n\nfunc main() {\n\tprintln(ToUpper("a"))\n}` | `import .` | Unsupported |
 | `import "strings"\n\nfunc main() {\n\tvar b strings.Builder\n\tw := b.WriteString\n\tw("x")\n}` | Using a method of a package type as a value | Unsupported |
-| `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`, `bytes`, `regexp`, `encoding/json`, `context`, `sync/atomic`, … Only 20 packages can be used ("Standard package count" below) | Unsupported |
+| `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`, `bytes`, `regexp`, `encoding/json`, `context`, `sync/atomic`, … Only 21 packages can be used ("Standard package count" below) | Unsupported |
 | `import "sync"\n\nfunc main() {\n\tvar once sync.Once\n\tonce.Do(func() {})\n}` | `sync.Once`, `sync.RWMutex`, `sync.Map`, … (`WaitGroup` and `Mutex` can be used) | Unsupported |
 | `import "io"\n\nfunc main() {\n\tvar w io.Writer\n\t_ = w\n}` | `io.Writer` and other types of usable packages that are not supported yet | Unsupported |
 | `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | Functions, types, constants, variables and methods of usable packages that are not there yet (`strings.Cut`, `math.Exp`, `slices.Insert`, `time.Now`, `fmt.Fprintln`, `os.Args`, `Peek` of `bufio.Reader`, `rand.NormFloat64`, v2's `rand.ChaCha8`, …; see "Standard package count" below) | Unsupported |
@@ -323,11 +323,11 @@ We took the standard packages and their exported names from the real go (`go lis
 
 | Target | Taken from Go with | Usable | Says "not supported yet" | Says the name is missing (misleading) |
 |---|---|---|---|---|
-| Standard packages (180, excluding `internal` and `vendor`) | `go list std` | 20 | 160 | — |
-| Functions, types, constants and variables of usable packages | `go/doc` | 205 | 804 | 0 |
-| Methods of types of usable packages | `go/doc` | 81 | 232 | 0 |
+| Standard packages (180, excluding `internal` and `vendor`) | `go list std` | 21 | 159 | — |
+| Functions, types, constants and variables of usable packages | `go/doc` | 208 | 804 | 0 |
+| Methods of types of usable packages | `go/doc` | 98 | 232 | 0 |
 
-The usable packages are `bufio`, `cmp`, `container/heap`, `errors`, `fmt`, `io`, `iter`, `maps`, `math`, `math/rand`, `math/rand/v2`, `os`, `runtime`, `slices`, `sort`, `strconv`, `strings`, `sync`, `time` and `unicode` (20 packages, each only partly).
+The usable packages are `bufio`, `cmp`, `container/heap`, `container/list`, `errors`, `fmt`, `io`, `iter`, `maps`, `math`, `math/rand`, `math/rand/v2`, `os`, `runtime`, `slices`, `sort`, `strconv`, `strings`, `sync`, `time` and `unicode` (21 packages, each only partly).
 
 In 0.1.0, 717 names (and 72 methods) that exist in Go were reported as missing (`undefined: strings.Cut`). A learner may take that for their own mistake, so 0.1.1 gives the engine the list of real names (`src/engine/std-names.js`, written by `library-limits.mjs extract`) and reports them as not supported yet ([ADR-012](adr/ADR-012-interpreter-library.md), addendum).
 
@@ -359,6 +359,7 @@ Old versions are not fixed (a bug fix is a new PATCH). The contents of a version
 | Version | Date | Changes |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | First version. Shared core `multilang-core-2026.12.08` |
+| 0.1.3 | 2026-12-12 | `container/list` (a doubly linked list, translated from Go's list.go; [ADR-015](adr/ADR-015-container-list.md)) can be used. For an unexported field of a package type with a method whose name differs only in case (`l.len` and `Len`), the error now says `but does have method Len`, as Go does. Added `container/list` to the license notice at the top of the bundle |
 | 0.1.2 | 2026-12-12 | `container/heap` ([ADR-013](adr/ADR-013-container-heap.md)) and `math/rand`, `math/rand/v2` (with a seed, the same random sequence as Go; [ADR-014](adr/ADR-014-math-rand.md)) can be used. Fixed an internal error when assigning through a pointer from `&[]int{…}` (`*p = append(*p, …)`), and a syntax error in `for range X` without variables when the body starts with `x[…]`. Fixed positions of rebuilt expressions (calls, binary operations, …) that were off by one or two columns after a line ending in `true`, `false` or a raw string (the trace's `loc` and `end` change). The header of the bundle states the license of the parts copied from the Go standard library |
 | 0.1.1 | 2026-12-12 | Names that exist in Go (`strings.Cut`, `os.Args`, the built-in `complex`, …) are `Unsupported` instead of missing. `f := Max[int]` (a generic function value with one type argument) works (ledger XR-055). `Error()` of a zero `strconv.NumError` panics with a nil dereference as in Go instead of an internal error. Variables read in a statement with an error are no longer reported as unused |
 

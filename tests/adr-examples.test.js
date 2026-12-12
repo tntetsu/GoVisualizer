@@ -335,3 +335,56 @@ test('ADR-014 例 3：種を決めない rand.Intn・v2.IntN は実行のたび�
   assert.equal(out(src('\trand.Seed(42)\n'), { randSeed: 7 }), out(src(''), { randSeed: 7 }));
   assert.notEqual(out(src(''), { randSeed: 7 }), out(src(''), { randSeed: 8 }));
 });
+
+// ── ADR-015：container/list。中身は本物と同じ形、メモリのビューでは next・prev の輪だけを描く ──
+const listProg = (body) => prog(body, { imports: ['container/list', 'fmt'] });
+const LIST_EX = '\tvar l list.List\n\tl.PushBack(1)\n\te2 := l.PushBack(2)\n\tl.PushFront(0)\n\tfor e := l.Front(); e != nil; e = e.Next() {\n\t\tfmt.Print(e.Value, " ")\n\t}\n\tfmt.Println(l.Len())\n'
+  + '\tother := list.New()\n\tx := other.PushBack(9)\n\tfmt.Println(l.Remove(x), l.Len(), other.Len())\n'
+  + '\tl.MoveToFront(e2)\n\tfmt.Println(l.Front().Value, l.Remove(e2), e2.Next() == nil, l.Len())\n\tfmt.Println(l.Back().Value.(int) + 10)\n';
+
+test('ADR-015 例 1：3 個を入れた list.List は、番兵 root と 3 つの要素が next・prev の 8 本の輪。要素の list、番兵の list・Value は描かない', () => {
+  const dbg = new GoDebugger(listProg('\tvar l list.List\n\tl.PushBack(1)\n\tl.PushBack(2)\n\tl.PushFront(0)\n\tend := 0\n\tfmt.Println(end)'));
+  const l = dbg.trace.filter(ev => ev.callStack.length === 1 && ev.frameEnvs.at(-1)?.end !== undefined).at(-1).frameEnvs.at(-1).l;
+  const keys = (v) => vm.entries(v).map(([k]) => k);
+  assert.deepEqual(keys(l), ['root', 'len']);
+  const root = vm.entries(l)[0][1];
+  assert.deepEqual(keys(root), ['next', 'prev']);
+  assert.equal(vm.length(root), 2);
+  // root から next を 4 回たどると root に戻る。途中の 3 つの要素は next・prev・Value を見せ、値は 0 1 2
+  const get = (box, k) => vm.entries(box).find(([key]) => key === k)[1];
+  const deref = (p) => vm.pointer(p).target;
+  let cur = root, arrows = 0;
+  const values = [];
+  for (let i = 0; i < 4; i++) {
+    const next = deref(get(cur, 'next'));
+    const prev = deref(get(next, 'prev'));
+    assert.ok(vm.sameArray(prev, cur), '次の要素の prev が、今の箱を指す');
+    arrows += 2;
+    cur = next;
+    if (i < 3) { assert.deepEqual(keys(cur), ['next', 'prev', 'Value']); values.push(vm.literal(get(cur, 'Value'))); }
+  }
+  assert.ok(vm.sameArray(cur, root), '4 回で番兵に戻る');
+  assert.equal(arrows, 8);
+  assert.deepEqual(values, ['0', '1', '2']);
+});
+
+test('ADR-015 例 2：出力は本物と同じ。別のリストの要素の Remove は何もしない。取り除いた要素の Next() は nil', () => {
+  assert.equal(stdout(listProg(LIST_EX)), '0 1 2 3\n9 3 1\n2 2 true 2\n11\n');
+});
+
+test('ADR-015 例 3：Value の型アサーションの誤りは、今の型アサーションの panic', () => {
+  const e = error(listProg(`${LIST_EX}\t_ = l.Front().Value.(string)`));
+  assert.equal(e.cause.go.split('\n')[0], 'panic: interface conversion: interface {} is int, not string');
+});
+
+test('ADR-015 例 1 の続き：番兵は、List から見ても要素の矢印から先にたどっても next・prev だけ。つなぐ前のゼロ値の List の番兵も同じ', () => {
+  const dbg = new GoDebugger(listProg('\tvar z list.List\n\tq := list.New()\n\te := q.PushBack(1)\n\tend := 0\n\tfmt.Println(end, z.Len(), e.Value)'));
+  const env = dbg.trace.filter(ev => ev.callStack.length === 1 && ev.frameEnvs.at(-1)?.end !== undefined).at(-1).frameEnvs.at(-1);
+  const keys = (v) => vm.entries(v).map(([k]) => k);
+  // 要素 e の next は番兵（&q.root）。q の List のマスを出す前に、番兵のマスを出す
+  const root = vm.pointer(vm.entries(vm.pointer(env.e).target).find(([k]) => k === 'next')[1]).target;
+  assert.deepEqual(keys(root), ['next', 'prev']);
+  assert.deepEqual(keys(vm.pointer(env.e).target), ['next', 'prev', 'Value']);
+  const zroot = vm.entries(env.z)[0][1];
+  assert.deepEqual(keys(zroot), ['next', 'prev']);
+});

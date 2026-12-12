@@ -64,10 +64,11 @@
 17. **インタープリター単体（go-interpreter）**：0.1.0・0.1.1 は Release・公開済み（12-12。細目は [library.md](library.md) の変更の記録・[ADR-012](adr/ADR-012-interpreter-library.md)。最後の公開 run 48935538761）。f75787c・PyVisualizer 4f02104 は push 済み。
    **0.1.2 も Release・公開済み**（田中さん「push して、Release を作って、公開してください」。7bae000 まで push・CI 成功 run 48953171164、Release `go-interpreter-v0.1.2`、公開 run 48958533508 で lib/ に 0.1.0〜0.1.2、最新の写しは 0.1.2）：[ADR-013](adr/ADR-013-container-heap.md)（container/heap）・[ADR-014](adr/ADR-014-math-rand.md)（math/rand・v2。列は本物と一致）と、途中で直した抜け（`&[]int{…}` への代入・変数のない for range・行の終わりの true のあとの式の位置。test:dom の 40_generics・43_select は意図した違い）。0.1.1 と比べて 1010 件のうち 44 件が違う（すべて意図した変化）。台帳 a61f467（XR-049 に Go の分、XR-051 は done）も push した。
    引継ぎも 99927f3 まで push した（田中さん「引継ぎのコミットも push してください」。文書だけなので CI なし）。container/list は台帳 XR-059 に登録した（12-12、田中さん「container/list を台帳に登録してください」。8c5a183。GoVisualizer bb5eaef とともに push 済み（田中さん「3 つとも push してください」）。同じコミットで、a61f467 で古いままだった台帳の一覧（XR-051 が「まだ」）も作り直した）
-   **XR-059（container/list）：ADR-015 の案を [drafts/ADR-015-container-list.md](drafts/ADR-015-container-list.md) に置いた・承認待ち**（12-12）。
-   田中さんが選んだ：見せ方は「おすすめの形」（中身は本物と同じ、画面では各要素の list と番兵の list・Value を描かない。3 個で 8 本の輪）、container/ring は扱わない。
-   案の例は本物の go で確かめた（ゼロ値のリスト・別のリストの要素の Remove は何もしない・nil の *list.List の panic）。
-   承認されたら：docs/adr/ に移して採用にし、sources-of-truth.md の印を上げ、エンジン（新しく作る golist.js など）を実装（例 1〜3 のテストを先に）。0.1.3
+18. **XR-059（container/list）：実装した。go-interpreter 0.1.3**（12-12、田中さん「ADR-015 の案のとおりで実装を進めてください」。[ADR-015](adr/ADR-015-container-list.md) は採用。見せ方は「おすすめの形」、ring は扱わない）。
+   golist.js（本物の list.go の写し）・go.js の entries（要素の list、番兵の list・Value を隠す。番兵は写しを作らず見分ける）・題材 167〜170・compile-errors 283・284・mutation 8 個。
+   途中で直したこと：l.len の文面（本物は `but does have method Len`）、番兵の写しの箱を作ると画面で番兵が 2 か所に出た（画面は箱を同じ物かで見分ける）。
+   coverage:check・test:dom（39 本すべて同じ）は通った。残り：コミット、push・Release・公開は田中さんの許可を取ってから、台帳 XR-059 を done に。
+   見つけた別の課題：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（list と関係なく前から。ADR-015 の末尾）
 
 ### 利用者とのやり取りで決まっていること
 

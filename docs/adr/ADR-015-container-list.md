@@ -1,9 +1,9 @@
 # ADR-015: 両方向の連結リスト（container/list）
 
-- ステータス: **案**（2026-12-12。田中さんの承認待ち。承認のあと docs/adr/ に移す）
+- ステータス: **採用**（2026-12-12、田中さん「ADR-015 の案のとおりで実装を進めてください」）
 - 日付: 2026-12-12
 - 台帳: XR-059（Go の container/list を使えるようにする）
-- 関係：動きを本物から写すやり方は `src/engine/gosort.js`・`goheap.js`（[ADR-013](../adr/ADR-013-container-heap.md)）と、パッケージが箱を持つ型の扱いは `strings.Builder`（`src/engine/builtins.js`）と同じ。連結リストの見え方は学習の題材 19_linked_list と同じ
+- 関係：動きを本物から写すやり方は `src/engine/gosort.js`・`goheap.js`（[ADR-013](ADR-013-container-heap.md)）と、パッケージが箱を持つ型の扱いは `strings.Builder`（`src/engine/builtins.js`）と同じ。連結リストの見え方は学習の題材 19_linked_list と同じ
 
 ## 背景
 
@@ -62,7 +62,7 @@ func main() {
 - `list.New`、`List` の `Init`・`Len`・`Front`・`Back`・`Remove`・`PushFront`・`PushBack`・`InsertBefore`・`InsertAfter`・`MoveToFront`・`MoveToBack`・`MoveBefore`・`MoveAfter`・`PushBackList`・`PushFrontList`（`container/list` のすべて）
 - `Element` の `Next`・`Prev` と、フィールド `Value`（読み書きできる）
 - ゼロ値の `list.List`（`var l list.List`・構造体のフィールド）がそのまま使えること（本物の `lazyInit`）
-- 小文字のフィールド（`next`・`root` など）をパッケージの外から使うと、本物と同じコンパイルエラー（`strings.Builder` と同じ検査：`check.js` のパッケージの型の小文字のフィールド）
+- 小文字のフィールド（`next`・`root` など）をパッケージの外から使うと、本物と同じコンパイルエラー（`strings.Builder` と同じ検査：`check.js` のパッケージの型の小文字のフィールド）。綴りが大文字だけ違うメソッドがあるとき（`l.len` と `Len`）は、本物（types2 の `lookupError`）と同じく `l.len undefined (type *list.List has no field or method len, but does have method Len)`
 
 ### 2. 中身は本物と同じにし、動きは本物から 1 行ずつ写す
 
@@ -72,7 +72,8 @@ func main() {
 
 ### 3. 見せ方：言語プロファイルで、輪の線だけを描く
 
-- `src/lang/go.js` の `entries` で、型が `list.Element` の値は `list` を、型が `list.List` の値の中の番兵（`root`）は `list`・`Value` も出さない。中身の値は消さない（画面に出す項目を選ぶだけ）
+- `src/lang/go.js` の `entries` で、型が `list.Element` の値は `list` を、番兵は `list`・`Value` も出さない。中身の値は消さない（画面に出す項目を選ぶだけ）
+- 番兵の見分け方：`list` が nil で `next` が nil でない `Element`（つないだあとの番兵だけがこうなる。入っている要素は `list` を持ち、取り除いた要素は全部 nil）か、まだつないでいないゼロ値の `List` の `root`（`List` のマスを出したときに覚える）。画面は箱を「同じ物か」で見分ける（`buildHeap` の WeakMap）ので、マスを減らした写しの箱は作らない（作ると、`&l.root` を指す矢印の先が別の箱になり、番兵が 2 か所に出る。実装のときに画面で見つけた）
 - 共通の画面（JSVisualizer の作業ブランチ）は変えない
 - 結果、要素 3 個で矢印 8 本の輪になる（本物どおりの 11 本、番兵を使わない独自の形の 6 本と比べて決めた。独自の形は中身が本物と違い、`fmt` の出力と Delve との比べが合わなくなる）
 
@@ -84,7 +85,7 @@ func main() {
 
 ### 5. 確かめ方
 
-- 本物の go と比べる題材（`tests/cases/`）：上の例、LRU キャッシュ（`map[int]*list.Element` と `MoveToFront`・`Remove`）、両端キュー、`InsertBefore`・`MoveAfter`・`PushBackList`（自分自身を渡す場合も）、ゼロ値のリスト、`nil` の `*list.List` の panic
+- 本物の go と比べる題材（`tests/cases/` の 167〜170、`tests/compile-errors/` の 283・284）：上の例、LRU キャッシュ（`map[int]*list.Element` と `MoveToFront`・`Remove`）、両端キュー、`InsertBefore`・`MoveAfter`・`PushBackList`（自分自身を渡す場合も）、ゼロ値のリスト、`nil` の `*list.List` の panic
 - `tests/adr-examples.test.js` の例 1〜3（実装の前に失敗することを確かめる）、`tests/engine.test.js`
 - 画面：`scripts/shot.mjs … --tab memory` で輪が 8 本になることを見る。`npm run test:dom` で、ほかの題材の表示が変わらないことを確かめる
 - わざと壊す確認（mutation）：`e.list != l` の検査を外す、`lazyInit` を呼ばない、`move` の `e == at` の早めの戻りを外す、`entries` で `list` を隠さない、など
@@ -98,6 +99,10 @@ func main() {
 
 - エンジン：`src/engine/golist.js`（写した動き）、`packages.js` に `container/list` と 2 つの型、`builtins.js` に関数とメソッド、`std-names.js`
 - 言語プロファイル：`src/lang/go.js` の `entries`（`npm run test:dom` が要る。ほかの題材は変わらない見込み）
-- 画面（JSVisualizer の作業ブランチ）：変えない
+- 共通の画面：変えない（言語プロファイルだけで足りる）
 - インタープリター単体：値の JSON の形は変わらないので PATCH（0.1.3）
 - 台帳 XR-059：済みにできる
+
+## 実装のときに分かったこと（2026-12-12）
+
+- 状態の比べ（Delve）で、後ろの文のない 3 つ組の `for`（`for e := l.Front(); e != nil; { …; e = next }`）の最後の `e = nil` を、エンジンは記録し、本物は記録しない。`container/list` と関係なく、ふつうのポインタの連結リストでも同じ（前からある違い）。題材 167 は、よく使う形（後ろの文に `e = next`）で書いた。直すかは別に決める

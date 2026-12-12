@@ -627,6 +627,35 @@ test('container/heap：nil の heap.Interface は nil の参照の panic', () =>
   assert.equal(e.cause.kind, 'nil');
 });
 
+// ── container/list（ADR-015） ──
+const LIST_IMPORTS = 'import (\n\t"container/list"\n\t"fmt"\n)';
+const listOut = (body, pre = '') => Buffer.from(runGo(main(body, pre, LIST_IMPORTS)).stdout).toString();
+
+test('container/list：ゼロ値の Element を Remove すると、何もせず Value を返す。構造体のフィールドのゼロ値の List もそのまま使える', () => {
+  assert.equal(listOut('\tl := list.New()\n\tfmt.Println(l.Remove(&list.Element{Value: 5}), l.Len())'), '5 0\n');
+  assert.equal(listOut('\tvar q Queue\n\tq.items.PushBack("a")\n\tq.items.PushFront("b")\n\tfmt.Println(q.items.Len(), q.items.Front().Value, q.items.Back().Prev().Value)',
+    'type Queue struct {\n\titems list.List\n}\n'), '2 b b\n');
+});
+
+test('container/list：nil の要素を渡す・nil のリストのゼロ値の要素を Remove すると、本物と同じ nil の参照の panic', () => {
+  for (const body of ['\tl := list.New()\n\tl.Remove(nil)', '\tl := list.New()\n\tl.MoveToFront(nil)', '\tl := list.New()\n\tl.InsertBefore(1, nil)',
+    '\tvar l *list.List\n\tl.Remove(&list.Element{})', '\tvar e *list.Element\n\t_ = e.Next()', '\tl := list.New()\n\tl.PushBackList(nil)']) {
+    const e = runFail(main(`${body}\n\tfmt.Println()`, '', LIST_IMPORTS));
+    assert.equal(e.cause.kind, 'nil', body);
+    assert.match(e.cause.go, /^panic: runtime error: invalid memory address or nil pointer dereference/, body);
+  }
+});
+
+test('container/list：すぐ前にある要素の MoveBefore・すぐ後ろにある要素の MoveAfter は、何も変えない（本物の move の e == at）', () => {
+  assert.equal(listOut('\tl := list.New()\n\ta := l.PushBack("a")\n\tb := l.PushBack("b")\n\tl.PushBack("c")\n\tl.MoveBefore(a, b)\n\tl.MoveAfter(b, a)\n\tfor e := l.Front(); e != nil; e = e.Next() {\n\t\tfmt.Print(e.Value)\n\t}\n\tfmt.Println(l.Len(), a.Prev() == nil, l.Back().Prev().Value)'),
+    'abc3 true b\n');
+});
+
+test('container/list：メソッドの中（list.go の写し）はコールスタックに出ない', () => {
+  const dbg = new GoDebugger(main('\tl := list.New()\n\tl.PushBack(1)\n\tl.MoveToFront(l.PushBack(2))\n\tfmt.Println(l.Len())', '', LIST_IMPORTS));
+  assert.ok(dbg.trace.every(ev => ev.callStack.length <= 1), dbg.trace.map(ev => ev.callStack.length).join(','));
+});
+
 test('&[]int{…}・&map[K]V{…} のポインタから、スライス・map の値を書き換えられる（*p = append(*p, …)）', () => {
   const src = main('\tp := &[]int{1}\n\t*p = append(*p, 2)\n\tm := &map[string]int{"a": 1}\n\t(*m)["b"] = 2\n\t*m = map[string]int{"c": 3}\n\tfmt.Println(*p, len(*m))', '', 'import "fmt"');
   assert.equal(Buffer.from(runGo(src).stdout).toString(), '[1 2] 1\n');

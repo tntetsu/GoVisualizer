@@ -77,8 +77,8 @@ test('ADR-012 決定 1・8：配布物は 1 つのファイルで、外のモジ
   assert.match(head, new RegExp(`go-interpreter ${VERSION.replace(/\./g, '\\.')} — a Go interpreter`));
   assert.match(head, /MIT License\. Copyright \(c\) 2026 Tetsuo Tanaka/);
   assert.match(head, /may change in 0\.x/);
-  // Go の標準ライブラリから写した部分（gosort.js・goheap.js・gorand.js）のライセンス（ADR-014 の 5）
-  assert.match(head, /Go standard library \(sort, container\/heap, math\/rand, math\/rand\/v2\)/);
+  // Go の標準ライブラリから写した部分（gosort.js・goheap.js・golist.js・gorand.js）のライセンス（ADR-014 の 5・ADR-015）
+  assert.match(head, /Go standard library \(sort, container\/heap, container\/list, math\/rand, math\/rand\/v2\)/);
   assert.match(head, /\(BSD-3-Clause\) Copyright 2009 The Go Authors/);
 });
 
