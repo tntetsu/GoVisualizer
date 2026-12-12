@@ -61,13 +61,13 @@
    作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
    残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
 16. **台帳の XR-044〜046（12-11）：3 件とも直した。push・公開済み**（XR-046 35faf1e・XR-045 8ca9fd0・XR-044 は [ADR-011](adr/ADR-011-stack-backing-store.md)。最後の公開 run 48722017098）。細目は [handoff-history.md](handoff-history.md) の 12-11 の節
-17. **インタープリター単体（go-interpreter）**：0.1.0・0.1.1 は Release・公開済み（12-12。細目は [library.md](library.md) の変更の記録・[ADR-012](adr/ADR-012-interpreter-library.md)。最後の公開 run 48935538761）。f75787c・PyVisualizer 4f02104 は push 済み。
-   **0.1.2 も Release・公開済み**（田中さん「push して、Release を作って、公開してください」。7bae000 まで push・CI 成功 run 48953171164、Release `go-interpreter-v0.1.2`、公開 run 48958533508 で lib/ に 0.1.0〜0.1.2、最新の写しは 0.1.2）：[ADR-013](adr/ADR-013-container-heap.md)（container/heap）・[ADR-014](adr/ADR-014-math-rand.md)（math/rand・v2。列は本物と一致）と、途中で直した抜け（`&[]int{…}` への代入・変数のない for range・行の終わりの true のあとの式の位置。test:dom の 40_generics・43_select は意図した違い）。0.1.1 と比べて 1010 件のうち 44 件が違う（すべて意図した変化）。台帳 a61f467（XR-049 に Go の分、XR-051 は done）も push した。
-   引継ぎも 99927f3 まで push した（田中さん「引継ぎのコミットも push してください」。文書だけなので CI なし）。container/list は台帳 XR-059 に登録した（12-12、田中さん「container/list を台帳に登録してください」。8c5a183。GoVisualizer bb5eaef とともに push 済み（田中さん「3 つとも push してください」）。同じコミットで、a61f467 で古いままだった台帳の一覧（XR-051 が「まだ」）も作り直した）
+17. **インタープリター単体（go-interpreter）**：0.1.0〜0.1.2 は Release・公開済み（12-12。細目は [handoff-history.md](handoff-history.md) の 12-12 の節・[library.md](library.md) の変更の記録）。container/list は台帳 XR-059 に登録済み（8c5a183、push 済み）
 18. **XR-059（container/list）：実装した。go-interpreter 0.1.3**（12-12、田中さん「ADR-015 の案のとおりで実装を進めてください」。[ADR-015](adr/ADR-015-container-list.md) は採用。見せ方は「おすすめの形」、ring は扱わない）。
    golist.js（本物の list.go の写し）・go.js の entries（要素の list、番兵の list・Value を隠す。番兵は写しを作らず見分ける）・題材 167〜170・compile-errors 283・284・mutation 8 個。
    途中で直したこと：l.len の文面（本物は `but does have method Len`）、番兵の写しの箱を作ると画面で番兵が 2 か所に出た（画面は箱を同じ物かで見分ける）。
-   coverage:check・test:dom（39 本すべて同じ）・わざと壊す確認（61 通り）は通り、69a1f88 にコミットした（push していない）。残り：push・Release・公開と、台帳 XR-059 を done にすることは、田中さんの許可を取ってから。
+   coverage:check・test:dom（39 本すべて同じ）・わざと壊す確認（61 通り）は通り、69a1f88 にコミットした。
+   **push・Release・公開済み**（田中さん「push して、Release を作って、公開してください」。50e97e7 まで push・CI 成功 run 48975453485、Release `go-interpreter-v0.1.3`、公開 run 48977369857 で lib/ に 0.1.0〜0.1.3、最新の写しは 0.1.3）。0.1.2 と比べて 1022 件のうち 12 件が違う（新しい題材だけ）。
+   残り：台帳 XR-059 を done にすること（田中さんの許可を取ってから）
    見つけた別の課題：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（list と関係なく前から。ADR-015 の末尾）
 
 ### 利用者とのやり取りで決まっていること
