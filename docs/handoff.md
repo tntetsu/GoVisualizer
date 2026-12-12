@@ -63,7 +63,7 @@
 16. **台帳の XR-044〜046（12-11）：3 件とも直した。push・公開済み**（XR-046 35faf1e・XR-045 8ca9fd0・XR-044 は [ADR-011](adr/ADR-011-stack-backing-store.md)。最後の公開 run 48722017098）。細目は [handoff-history.md](handoff-history.md) の 12-11 の節
 17. **インタープリター単体（go-interpreter）**：0.1.0・0.1.1 は Release・公開済み（12-12。細目は [library.md](library.md) の変更の記録・[ADR-012](adr/ADR-012-interpreter-library.md)。最後の公開 run 48935538761）。f75787c・PyVisualizer 4f02104 は push 済み。
    **0.1.2 も Release・公開済み**（田中さん「push して、Release を作って、公開してください」。7bae000 まで push・CI 成功 run 48953171164、Release `go-interpreter-v0.1.2`、公開 run 48958533508 で lib/ に 0.1.0〜0.1.2、最新の写しは 0.1.2）：[ADR-013](adr/ADR-013-container-heap.md)（container/heap）・[ADR-014](adr/ADR-014-math-rand.md)（math/rand・v2。列は本物と一致）と、途中で直した抜け（`&[]int{…}` への代入・変数のない for range・行の終わりの true のあとの式の位置。test:dom の 40_generics・43_select は意図した違い）。0.1.1 と比べて 1010 件のうち 44 件が違う（すべて意図した変化）。台帳 a61f467（XR-049 に Go の分、XR-051 は done）も push した。
-   引継ぎも 99927f3 まで push した（田中さん「引継ぎのコミットも push してください」。文書だけなので CI なし）。container/list は台帳 XR-059 に登録した（12-12、田中さん「container/list を台帳に登録してください」。8c5a183、push していない。同じコミットで、a61f467 で古いままだった台帳の一覧（XR-051 が「まだ」）も作り直した）
+   引継ぎも 99927f3 まで push した（田中さん「引継ぎのコミットも push してください」。文書だけなので CI なし）。container/list は台帳 XR-059 に登録した（12-12、田中さん「container/list を台帳に登録してください」。8c5a183。GoVisualizer bb5eaef とともに push 済み（田中さん「3 つとも push してください」）。同じコミットで、a61f467 で古いままだった台帳の一覧（XR-051 が「まだ」）も作り直した）
 
 ### 利用者とのやり取りで決まっていること
 
