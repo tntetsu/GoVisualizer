@@ -45,8 +45,7 @@
 
 ### 次にやること
 
-1. **Phase 4〜7 は済み**（Phase 5 まで公開）：経緯は [handoff-history.md](handoff-history.md) の 12-04 の節（Phase 8 のセッションで移した）
-2. **Phase 8 の設計・サンプル 44〜46・iter.Pull の土台**（12-04）：中身は [phase8-report.md](phase8-report.md)、経緯は [handoff-history.md](handoff-history.md) の 12-04 の節
+1〜2. **Phase 4〜8 は済み**（Phase 5 まで公開。Phase 8 の設計・サンプル 44〜46・iter.Pull の土台は [phase8-report.md](phase8-report.md)）：経緯は [handoff-history.md](handoff-history.md) の 12-04 の節
 3. **ループの 10 回目の起動・片付け・Phase 8 の報告書**（12-04。b7b7b4c まで push 済み）：[handoff-history.md](handoff-history.md) の 12-04 の節（共通化のセッションで移した）
 4. **共通化（XR-030）：共通コア・画面・Go は済み、push 済み**（12-04）。細目は [handoff-history.md](handoff-history.md) の 12-08 の節（移した）。残り：Python・Java・C/C++ はそれぞれのセッションで（[write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節。台帳 XR-030）
 5. **スライスの見せ方の残り（XR-020）：済み、push 済み**（12-04。[ADR-006](adr/ADR-006-slices-in-memory-view.md) の追記：長い配列を 10 個ずつ折り返す・一番内側でないフレームの帯を薄く。画面タグ multilang-2026.12.04.7）
@@ -69,6 +68,7 @@
    画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 81e579f まで push（実装は fe9ebca）。台帳 XR-044 は済み（fd14ddf）、XR-047 も済み（CI 成功 run 48710932808）。公開した（12-11、田中さん「公開して、push してください」。手動の実行 run 48712470553 で test・deploy とも成功。公開中のサイトに frameBoxes が入ったことを確かめた）。
    マニュアルの「本物の Go と違うところ」の箇条書きにも、スライスの cap と置き場所は main の中でだけ本物と同じ、を足した（12-11、田中さんの依頼。日本語版・英語版。go-studyroom-writing のセッションへは田中さんが伝えた）。6c0e063 を push したが、公開の手動の実行が 2 回とも題材 105 の本物の出力の揺れで落ちた（run 48715254097・48718379823。push の実行は成功）。
    題材 105 を同期で決まる形に直し、HAR-015 に追記した。968642f を push し（田中さん「push して公開してください」。push の CI 成功 run 48720369268）、公開の手動の実行 run 48722017098 で test・deploy とも成功。公開中のマニュアル（日本語・英語）に書き足しが載ったことを確かめた
+17. **インタープリター単体の配布（go-interpreter）：計画の案を書いた**（12-12、田中さんの依頼。Py・Java・C/C++ に続く 4 つ目）。[library-plan.md](library-plan.md) の 3 節は採用（12-12）。[ADR-012 の案](drafts/ADR-012-interpreter-library.md)を書いた。承認待ち。承認のあと docs/adr/ に移して反映済みの印を上げ、実装 → 0.1.0。見つけた抜け（`undefined: strings.ToValidUTF8` など本物にある名前・XR-055）は Known Limitations に書いて直すかを尋ねる
 
 ### 利用者とのやり取りで決まっていること
 
