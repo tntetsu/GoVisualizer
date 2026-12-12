@@ -224,3 +224,63 @@ test('ADR-011 例 5：len と a[i] だけで使う make([]int, 3) の元の配�
   assert.deepEqual(vm.frameBoxes(v), [vm.slice(v.a).target]);
   assert.equal(vm.label(vm.slice(v.a).target), '[3]int（元の配列）');
 });
+
+// ── ADR-012：インタープリター単体（ライブラリ）の結果と値の JSON ──
+const lib = () => import('../src/lib/go-interpreter.js');
+const ADR012_EX1 = 'package main\n\nimport "fmt"\n\nfunc main() {\n\tch := make(chan int)\n\tgo func() {\n\t\tv := <-ch\n\t\tfmt.Println(v)\n\t}()\n\tch <- 1\n\tch <- 2\n}\n';
+const ADR012_EX2 = 'package main\n\nimport "fmt"\n\nfunc main() {\n\ta := make([]int, 2, 4)\n\tb := append(a, 7)\n\tb[0] = 9\n\tfmt.Println(a, b, len(b), cap(b))\n}\n';
+const ADR012_EX3 = 'package main\n\nimport (\n\t"errors"\n\t"fmt"\n)\n\ntype Point struct{ X, Y int }\n\nfunc main() {\n\tvar p *Point\n\tvar i any = p\n\tq := &Point{1, 2}\n\tfmt.Println(i == nil, q.X)\n\tpanic(errors.New("boom"))\n}\n';
+
+test('ADR-012 例 1：デッドロックは Deadlock。go 文のあとのイベントに flow・flows、受け取ったイベントに comm', async () => {
+  const { run, traceToJSON, createDebugger } = await lib();
+  const r = run(ADR012_EX1);
+  assert.equal(r.status, 'runtime-error');
+  assert.deepEqual({ ...r.error, column: undefined }, { type: 'Deadlock', message: 'fatal error: all goroutines are asleep - deadlock!', line: 12, column: undefined });
+  assert.deepEqual(r.output, ['1']);
+  assert.equal(r.exitCode, null);
+  const events = traceToJSON(r.trace);
+  const withFlows = events.find(e => e.flows);
+  assert.deepEqual(withFlows.flows.map(f => [f.id, f.name, f.kind]), [[1, 'main', 'main'], [2, 'main.func1', 'goroutine']]);
+  assert.ok(events.every(e => e.flows ? e.flow != null : true));
+  const recv = events.find(e => e.comm);
+  assert.equal(recv.comm.flow, 1);
+  assert.equal(recv.flow, 2);
+  // getCallStack は、その時に動いているゴルーチンのもの
+  const dbg = createDebugger(r);
+  while (!dbg.isDone() && dbg.getCurrentEvent().flow !== 2) dbg.stepIn();
+  assert.equal(dbg.getCallStack().at(-1).name, 'main.func1');
+});
+
+test('ADR-012 例 2：a と b は同じ元の配列の箱を指すスライス（2 度目は ref）。types は []int', async () => {
+  const { run, traceToJSON } = await lib();
+  const r = run(ADR012_EX2);
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.output, ['[9 0] [9 0 7] 3 4']);
+  const ev = traceToJSON(r.trace).filter(e => e.phase === 'enter' && e.nodeType === 'ExpressionStatement' && e.loc.line === 9)[0];
+  const { a, b } = ev.env[0];
+  assert.deepEqual(a, { type: 'slice', class: '[]int', len: 2, cap: 4, offset: 0, array: { type: 'array', class: '[4]int', id: a.array.id, region: 'heap', items: [9, 0, 7, 0] } });
+  assert.deepEqual(b, { type: 'slice', class: '[]int', len: 3, cap: 4, offset: 0, array: { type: 'ref', id: a.array.id } });
+  assert.deepEqual(ev.types, { a: '[]int', b: '[]int' });
+  assert.doesNotMatch(JSON.stringify(traceToJSON(r.trace)), /"unknown"|__type__|__g/);
+});
+
+test('ADR-012 例 3：型つきの nil は interface の形で value が null。panic(errors.New) は Panic と error.value', async () => {
+  const { run, traceToJSON, repr, typeName } = await lib();
+  const r = run(ADR012_EX3);
+  assert.equal(r.status, 'runtime-error');
+  assert.deepEqual(r.output, ['false 1']);
+  assert.deepEqual({ ...r.error, column: undefined }, {
+    type: 'Panic', message: 'boom', line: 15, column: undefined,
+    value: { type: 'interface', dynamicType: '*errors.errorString', value: { type: 'error', message: 'boom' } },
+  });
+  const ev = traceToJSON(r.trace).filter(e => e.phase === 'enter' && e.nodeType === 'ExpressionStatement' && e.loc.line === 15)[0];
+  const { i, p, q } = ev.env[0];
+  assert.deepEqual(i, { type: 'interface', dynamicType: '*Point', value: null });
+  assert.equal(p, null);
+  assert.deepEqual(q, { type: 'pointer', to: 'Point', target: { type: 'struct', class: 'Point', id: q.target.id, region: 'heap', attrs: { X: 1, Y: 2 } }, path: '' });
+  const raw = r.trace.filter(e => e.phase === 'enter' && e.nodeType === 'ExpressionStatement' && e.loc.line === 15)[0].env[0];
+  assert.equal(repr(raw.i), '<nil>');
+  assert.equal(repr(raw.q), '&{1 2}');
+  assert.equal(typeName(raw.i), '*Point');
+  assert.equal(typeName(raw.p), null);
+});

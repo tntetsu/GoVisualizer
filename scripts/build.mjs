@@ -10,12 +10,13 @@
  *   （CodeMirror は同じパッケージが 2 つ読み込まれると動かない）
  * - index.html・style.css は JSVisualizer からコピーし、画面の名前をサイトの名前にする
  * - マニュアル（manual/）は Phase 4 で足す
+ * - インタープリター単体（ADR-012）：web/lib/ に利用例（lib/example.html）と今のソースから作った go-interpreter.js
  *
  *   node scripts/build.mjs          # web/ にビルド
  *   node scripts/build.mjs --serve  # ビルドして http://127.0.0.1:8129/ で配信
  */
 import * as esbuild from 'esbuild';
-import { copyFileSync, existsSync, cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
@@ -129,6 +130,14 @@ export async function build() {
     });
     all[site.id] = samples;
   }
+  // インタープリター単体（ADR-012）：web/lib/ に利用例と、今のソースから作った go-interpreter.js（手元の確認用）。
+  // 公開のときは、ワークフローが web/lib/ の配布物を Release に出した版に置き換える（scripts/lib-releases.mjs）
+  const libDir = join(ROOT, 'web/lib');
+  mkdirSync(libDir, { recursive: true });
+  copyFileSync(join(ROOT, 'lib/example.html'), join(libDir, 'example.html'));
+  const { buildLib } = await import('./build-lib.mjs');
+  const { cli } = await buildLib({ outDir: libDir });
+  rmSync(cli, { force: true });   // CLI は Pages に置かない（Release に付ける）。force：テストの中でビルドが並んで走り、ほかのビルドが先に消すことがある
   return all;
 }
 

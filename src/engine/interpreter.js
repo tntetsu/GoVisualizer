@@ -902,7 +902,7 @@ function* syncCall(p, rt) {
       // sync.Mutex.Unlock（sync の native のメソッドはこれで全部）
       const st = o.fields.state;
       if (!(st & 1)) {
-        const pn = new GoPanic('other', 'ロックしていない Mutex を Unlock しました', loc, 'fatal error: sync: unlock of unlocked mutex');
+        const pn = new GoPanic('fatal', 'ロックしていない Mutex を Unlock しました', loc, 'fatal error: sync: unlock of unlocked mutex');
         pn.fatal = true;
         throw pn;
       }
@@ -1153,7 +1153,7 @@ function methodExprValue(me) {
 function methodExprRecv(me, arg, loc) {
   if (arg === null && me.viaPtr && (me.path.length > 0 || !me.ptrRecv)) {
     if (me.path.length > 0) throw nilPanic(loc);
-    throw new GoPanic('other', `nil のポインタで、値のレシーバのメソッド ${me.panicName} を呼ぼうとしました（ポインタが nil です）`, loc,
+    throw new GoPanic('nil', `nil のポインタで、値のレシーバのメソッド ${me.panicName} を呼ぼうとしました（ポインタが nil です）`, loc,
       `panic: value method ${me.panicName} called using nil ${me.recvTypeName} pointer`);
   }
   const recv = embeddedRecv(arg, me.path, me.ptrRecv, loc);
@@ -1492,7 +1492,7 @@ function iterPull(p, rt) {
   const yieldFn = fn('iter.Pull[...].func1.1', two ? ['k', 'v'] : ['v'], function* (args, _rt, _d, _cd, callNode) {
     if (st.done) return false;
     // yield を外に持ち出して、next を呼ばずに呼んだ（位置は yield を呼んだ所）
-    if (!st.yieldNext) throw new GoPanic('other', 'iter.Pull の yield を、next を呼ぶ前にもう一度呼びました', callNode?.loc ?? loc, 'panic: iter.Pull: yield called again before next');
+    if (!st.yieldNext) throw new GoPanic('custom', 'iter.Pull の yield を、next を呼ぶ前にもう一度呼びました', callNode?.loc ?? loc, 'panic: iter.Pull: yield called again before next');
     st.yieldNext = false;
     st.vals = args;
     st.ok = true;
@@ -1559,7 +1559,7 @@ function pkgCtx(node, rt, d, cd) {
     panic: (kind, ja, en) => runtimePanic(kind, ja, en, node?.loc),
     // runtime error: の付かないパニック（値は error。sort.Slice の reflect: call of Swapper …）
     errorPanic: (ja, en) => {
-      const p = new GoPanic('other', ja, node?.loc, `panic: ${en}`);
+      const p = new GoPanic('custom', ja, node?.loc, `panic: ${en}`);
       p.value = box({ __type__: 'GoError', msg: en }, ERROR_STRING);
       return p;
     },

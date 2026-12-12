@@ -51,7 +51,15 @@ export function runGo(source, { maxSteps = 100_000, stdin = '', shareSnapshots =
       err = new GoPanic('stack-overflow', '関数の呼び出しが深くなりすぎました（再帰が止まっていない可能性があります）',
         recorder.trace[recorder.trace.length - 1]?.loc, 'runtime: goroutine stack exceeds 1000000000-byte limit');
     }
-    if (err instanceof GoCompileError || err instanceof GoSyntaxError) throw err;
+    if (err instanceof GoCompileError || err instanceof GoSyntaxError) {
+      // 実行の途中で見つかった（bufio の独自の区切り方など）：インタープリター単体が runtime-error にできるよう、途中までを付ける（ADR-012 決定 3）
+      err.duringRun = true;
+      err.partialTrace = finalizePartialTrace(recorder.trace);
+      err.partialConsoleLogs = recorder.consoleLogs;
+      err.stdout = rt.stdout;
+      err.stderr = rt.stderr;
+      throw err;
+    }
     const ex = new ExecutionError(err, source, finalizePartialTrace(recorder.trace), ast, recorder.consoleLogs);
     ex.stdout = rt.stdout;
     ex.stderr = rt.stderr;

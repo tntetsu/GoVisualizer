@@ -1,6 +1,6 @@
 # GoVisualizer
 
-<!-- 反映済み: ADR-011 -->
+<!-- 反映済み: ADR-012 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — GitHub Pages でホスト中
 
@@ -50,6 +50,31 @@ Go の入門でいちばんつまずきやすいのは、スライスです。�
 
 まだ使えないもの：`time.Now` などの時刻・`sync.RWMutex`・`sync.Once`・`context`、総称関数を値として使うこと（`f := Max[int]`）。
 
+## ライブラリとして使う（go-interpreter）
+
+画面と同じエンジンを、Go のインタープリター単体としても配っている（0.x。トレースの形式は変わりうる）。ブラウザだけで Go を実行し、実行の過程（トレース）を式の評価の単位で受け取れるので、自分の可視化・自動採点・学習ログの分析に組み込める。panic・デッドロックは種類つきのエラーで返し、ゴルーチンはイベントごとにどの流れのものかを持つ。
+
+```js
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+
+const result = run(`package main
+
+import "fmt"
+
+func main() {
+	a := []int{1, 2, 3}
+	s := a[1:]
+	fmt.Println(s[2])
+}`);
+result.status;   // 'runtime-error'（プログラムの誤りでは投げず、状態と error を返す）
+result.error;    // { type: 'RuntimeError:index', message: 'runtime error: index out of range [2] with length 2', line: 8, column: 14 }
+result.trace;    // イベントの配列（式・文の評価の始めと終わり。その時点の変数の写しを持つ）
+
+const dbg = createDebugger(result);   // 画面と同じ「人」の単位のステップ実行
+```
+
+Node の CLI（`node go-interpreter-cli-0.1.0.mjs main.go --trace out.json`）もある。API・トレースの形式・ゴルーチン・値の JSON の形（スライスは元の配列の箱と位置）・扱えないもの（Known Limitations）・版の付け方は [docs/library.md](docs/library.md)、最小の利用例は [lib/example.html](lib/example.html)。
+
 ## 動かし方
 
 兄弟ディレクトリに、共通コア（JSInterpreter の作業ブランチ `feature/interp-core`）と画面（JSVisualizer の作業ブランチ `feature/multilang`）が必要です。
@@ -80,6 +105,7 @@ npm run mutation:check   # わざと壊す確認（mutation）：わざとエン
 | `tests/engine.test.js`・`tests/parse.test.js` | エンジンとパーサーの単体のテスト（まだ対応していない書き方を「まだ対応していません」で止めることを含む） |
 | `tests/messages-en.test.js` | エラーメッセージの英語表示に日本語が残らないこと |
 | `tests/adr-examples.test.js`・`tests/value-model.test.js` | 設計の決定（ADR）の利用者に見える例、画面への値の見せ方 |
+| `tests/library.test.js` | インタープリター単体の配布物を Node とブラウザで import して、約束した API・値の JSON の形・CLI・扱えないものの例を確かめる |
 | `tests/ui-memory.test.js`・`tests/ui-flows.test.js`・`tests/ui-deep-recursion.test.js`・`tests/manual.test.js` | 画面のスライス・矢印、ゴルーチンの流れ（ブラウザで開く）、深い再帰、マニュアルの画像・リンク |
 | `tests/harness.test.js`・`tests/docs.test.js`・`tests/loop.test.js` | ハーネス（hooks・CI）、文書、ループの起動スクリプト |
 
@@ -91,6 +117,7 @@ npm run mutation:check   # わざと壊す確認（mutation）：わざとエン
 
 - [開発計画書](docs/development-plan.md)（フェーズの状況）、各フェーズの報告書（`docs/phase0-report.md`〜）
 - 設計の決定：[docs/adr/](docs/adr/)
+- インタープリター単体（ライブラリ・CLI）：[docs/library.md](docs/library.md)（[ADR-012](docs/adr/ADR-012-interpreter-library.md)）
 - ハーネス（ルールを強制する仕組み）：[docs/harness/](docs/harness/README.md)
 
 ## ライセンス

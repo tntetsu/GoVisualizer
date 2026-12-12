@@ -1,6 +1,6 @@
 # GoVisualizer 開発計画書（初版 2026-12-01）
 
-<!-- 反映済み: ADR-011 -->
+<!-- 反映済み: ADR-012 -->
 
 Go のプログラムの実行過程を可視化する。出発点は [PyVisualizer の docs/multilang-plan.md](../../PyVisualizer/docs/multilang-plan.md) の 4.4 節（範囲・値の表現・正解の取り方）。始め方は [start-plan.md](start-plan.md)（2026-12-01 に決めた。段階 S・L とループの設計）。
 
@@ -23,6 +23,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 | 評価器・値の表現・標準ライブラリ（`fmt`・`strings`・`strconv`・`sort`・`errors`） | `src/engine/` |
 | 言語プロファイル | `src/lang/go.js`・`src/app.js` |
 | ビルド | `scripts/build.mjs`（`web/`） |
+| インタープリター単体（ライブラリ・CLI） | `src/lib/`（表の層・値の JSON・版）、`scripts/build-lib.mjs`（`go-interpreter.js` と CLI）、`scripts/run.mjs`（CLI の本体）。ADR-012、[library.md](library.md) |
 | 本物との比較 | `go run`（出力・終了のしかた）と Delve（変数の状態の変化） |
 
 ## 3. Phase 0 で決めること（ADR にする。→ 決めた：ADR-001〜004）
@@ -49,6 +50,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 | **7. ゴルーチンとチャネル** | 6 の設計で動かす。ヒートマップは流れごとの線（ほかの流れが動く間は薄く。多いときは上限とまとめ）。実行トレースはコードの列を流れのレーンにし、変数の列は動いている流れに合わせ、共有変数の列を左に固定、流れが変わる所に見出しの行。共有変数の強調（2 つ以上の流れが触った変数をトレース全体から決める）とデータ競合の候補（本物の `go run -race` と比べる）。リーク（`main` の終わりに止まったままのゴルーチン）とデッドロック（本物と同じ文面）。タイムラインのビューを流れのレーンにし、チャネルの送信から受信へ矢印。メモリのビューでチャネルを箱に描く（バッファのマス・待っているゴルーチンの列。スライスの 3 マスと同じ描き方） | 設計（ADR・画面）は人、埋める作業はループ | 本物の Go との比較テスト（順序に頼らない出力・`-race`）がすべて通る | **済み（2026-12-04）**。[ADR-009](adr/ADR-009-goroutines-channels.md)。土台と画面は人とのセッション、エンジンの P7-001〜008 はループの 9 回目の起動（17.51 ドル。0065 は人の項目の誤りで返った）。本物の GOMAXPROCS=1 の順・Delve の流れごとの比較・-race との比較。画面はコールスタック・メモリ・ヒートマップ・実行トレース・ライフタイム（タグ multilang-2026.12.04〜.3）。HAR-014・015。チャネルの矢印は残った課題。報告書は [phase7-report.md](phase7-report.md) |
 | **8. イテレーター** | `range` で回す関数（Go 1.23。押し出す：ループの本体がイテレーターの中で `yield` として呼ばれる）・`iter.Pull`（引き出す：コルーチン）。見せ方の語彙を Python のジェネレーター（引き出す。今はジェネレーター式をその場で list にしている＝直す）・JS のジェネレーター／`async`（今は同期で解決）にそろえる（台帳） | 同上 | 同上 | **済み（2026-12-04）**。[ADR-010](adr/ADR-010-iterators.md)：`range` で回す関数は流れなしの入れ子の呼び出し（本体は本物の `main-range1`）、`iter.Pull` はジェネレーターの流れで呼んだ側のスタックの上につなげて描く。土台と画面（タグ multilang-2026.12.04.5）は人とのセッション、P8-001〜010 はループの 10 回目の起動（13.93 ドル、すべて 1 回目で済み）。LOOP-001。報告書は [phase8-report.md](phase8-report.md) |
 | **9. 共通化（再帰の深さ・記録の時間・メモリ）** | 各言語に写したトランポリンの駆動役・書き込みの追跡を共通コアへ、画面の呼び出しツリーを深い再帰に強く（台帳 XR-030。XR-019・XR-021 を閉じる）。RsVisualizer より先 | 人とのセッション（共有の土台なので） | 各言語のトレースがまとめる前と後で同一性の形まで同じ、`check-siblings --all`、各言語の深さの上限をそろえて上げる | **共通コア・画面・Go は済み**（12-04。JSInterpreter の ADR-019。Go の深さの上限は 3,000 段に戻した）。Python・Java・C/C++ はそれぞれのセッションで移す（田中さんの判断。手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節） |
+| **10. インタープリター単体の配布（go-interpreter）** | エンジンを画面とは別に Go のインタープリター単体（`go-interpreter.js` と CLI。タグ `go-interpreter-vX.Y.Z`）として配る。Py・Java・C/C++ に続く 4 つ目（計画は [library-plan.md](library-plan.md)、使い方は [library.md](library.md)） | 人とのセッション（ほかの 3 言語と同じ。API と値の JSON の形を決めるので） | ADR-012 の 3 つの例・`tests/library.test.js`（配布物とソースで全部の題材が同じ・内部が漏れない・Known Limitations の例が本当に扱えない・標準パッケージの数え上げが今のエンジンと同じ） | **0.1.0 を作った**（12-12。[ADR-012](adr/ADR-012-interpreter-library.md)）。panic の種類 `other` を runtime.Error に沿って分け直した（画面は変えない）。npm には出さず、Pages の `lib/` と GitHub の Release で配る |
 
 ## 5. ハーネスの写し（段階 S）
 

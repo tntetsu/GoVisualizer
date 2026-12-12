@@ -57,7 +57,10 @@ export class GoCompileError extends Error {
 
 /**
  * 実行時のパニック（本物も `panic: …` と書いて終了コード 2 で止まる）。
- * kind は種類（テストで使う）：'index' | 'nil' | 'div-zero' | 'nil-map' | 'slice' | 'conversion' | 'custom' | 'stack-overflow' | 'other'
+ * kind は種類（インタープリター単体の error.type に出す。ADR-012 の決定 3）：
+ * - runtime.Error を満たすもの（本物の recover の値が runtime.Error）：'index' | 'slice' | 'nil' | 'div-zero' | 'nil-map' | 'conversion' | 'chan' | 'other'
+ * - runtime.Error でない panic（panic(v)・標準ライブラリが投げる panic）：'custom'
+ * - recover できないもの：'deadlock' | 'fatal'（fatal error）| 'stack-overflow'
  * go は本物が標準エラーに書く 1 行目（`panic: runtime error: index out of range [5] with length 3`）
  */
 export class GoPanic extends Error {

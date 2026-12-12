@@ -68,7 +68,7 @@
    画面は 5cd1c5d・タグ multilang-2026.12.11 を push し（田中さん「両方とも push してください」）、CI の VISUALIZER_REF・CLAUDE.md のタグの一覧を上げた。GoVisualizer の 81e579f まで push（実装は fe9ebca）。台帳 XR-044 は済み（fd14ddf）、XR-047 も済み（CI 成功 run 48710932808）。公開した（12-11、田中さん「公開して、push してください」。手動の実行 run 48712470553 で test・deploy とも成功。公開中のサイトに frameBoxes が入ったことを確かめた）。
    マニュアルの「本物の Go と違うところ」の箇条書きにも、スライスの cap と置き場所は main の中でだけ本物と同じ、を足した（12-11、田中さんの依頼。日本語版・英語版。go-studyroom-writing のセッションへは田中さんが伝えた）。6c0e063 を push したが、公開の手動の実行が 2 回とも題材 105 の本物の出力の揺れで落ちた（run 48715254097・48718379823。push の実行は成功）。
    題材 105 を同期で決まる形に直し、HAR-015 に追記した。968642f を push し（田中さん「push して公開してください」。push の CI 成功 run 48720369268）、公開の手動の実行 run 48722017098 で test・deploy とも成功。公開中のマニュアル（日本語・英語）に書き足しが載ったことを確かめた
-17. **インタープリター単体の配布（go-interpreter）：計画の案を書いた**（12-12、田中さんの依頼。Py・Java・C/C++ に続く 4 つ目）。[library-plan.md](library-plan.md) の 3 節は採用（12-12）。[ADR-012 の案](drafts/ADR-012-interpreter-library.md)を書いた。承認待ち。承認のあと docs/adr/ に移して反映済みの印を上げ、実装 → 0.1.0。見つけた抜け（`undefined: strings.ToValidUTF8` など本物にある名前・XR-055）は Known Limitations に書いて直すかを尋ねる
+17. **インタープリター単体の配布（go-interpreter）：0.1.0 を実装した（コミット済み・push していない。test:dom（2769 件同じ）・coverage:check・わざと壊す確認（mutation）は通った）**（12-12、田中さん「ADR-012 の案のとおりで実装を進めてください」）。[ADR-012](adr/ADR-012-interpreter-library.md) は採用、使い方は [library.md](library.md)。`tests/library.test.js`・わざと壊す確認（mutation）の「ライブラリ：」16 通り。残り：push・Release `go-interpreter-v0.1.0`・公開の許可、見つけた抜け（`undefined: strings.Cut` など本物にある名前 717・`complex`・`fmt.Sscan` の使わない変数・XR-055・`NumError.Error` の内部エラー、XR-049・051）を直すかの判断、PyVisualizer の multilang-plan.md 8 節への提案（許可が要る）
 
 ### 利用者とのやり取りで決まっていること
 

@@ -138,10 +138,6 @@
     {
       "code": "throw new GoCompileError(`組み込みの関数 ${name} はまだ対応していません`, node.loc, `built-in ${name} is not supported yet`);",
       "why": "組み込みの関数の名前は、上の case ですべて扱っている（守りの行）"
-    },
-    {
-      "code": "return `(${typeString(t, true)}) 0xc000012345`;",
-      "why": "構造体などを panic に渡したとき。本物はアドレスを書くので、出力を比べられない（tests/oracle.test.js に入れられない）"
     }
   ],
   "src/engine/parse.js": [
@@ -253,6 +249,16 @@
     {
       "code": "return String(v);",
       "why": "値の種類（数・文字列・bool・nil・ポインタ・組・エラー・関数）は、上ですべて扱っている（守りの行）"
+    }
+  ],
+  "src/lib/to-json.js": [
+    {
+      "code": "return { type: 'unknown' };",
+      "why": "表にない値の受け皿。全部の題材・テストのプログラムで出ないことを tests/library.test.js が確かめる（出たら表を足す。ADR-012 決定 5）"
+    },
+    {
+      "code": "return null;   // 数・文字列・bool のほかには呼ばない",
+      "why": "guessType は数・文字列・bool にだけ呼ぶ（入れ物・箱は値が自分の型を持つ）。守りの行"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # インタープリター単体の配布の計画（go-interpreter）
 
-- ステータス: 3 節は**採用**（2026-12-12、田中さん「案のとおりで ADR-012 の案に進んでください」。確認したい 4 点もおすすめの案のとおり：`error.type` の名前、スライスは `items` を持たない・`class` は画面と同じ `Point`、`repr` は `%v`、`flows` を約束する）。決定の形にしたものが [ADR-012 の案](drafts/ADR-012-interpreter-library.md)（承認待ち）
+- ステータス: 3 節は**採用**（2026-12-12、田中さん「案のとおりで ADR-012 の案に進んでください」。確認したい 4 点もおすすめの案のとおり：`error.type` の名前、スライスは `items` を持たない・`class` は画面と同じ `Point`、`repr` は `%v`、`flows` を約束する）。決定の形にしたものが [ADR-012](adr/ADR-012-interpreter-library.md)（2026-12-12 に採用）
 - 出発点: PyVisualizer の [multilang-plan.md の 8 節](../../PyVisualizer/docs/multilang-plan.md)（言語で同じにする決めごと 10 個・手順 6 つ・Java と C/C++ の例・気をつけること）、PyVisualizer の [ADR-019](../../PyVisualizer/docs/adr/ADR-019-interpreter-library.md)、JavaVisualizer の [ADR-017](../../JavaVisualizer/docs/adr/ADR-017-interpreter-library.md)・[ADR-018](../../JavaVisualizer/docs/adr/ADR-018-engine-gaps.md)、CppVisualizer の [ADR-028](../../CppVisualizer/docs/adr/ADR-028-interpreter-library.md)・[ADR-030](../../CppVisualizer/docs/adr/ADR-030-engine-gaps.md)・[library-plan.md](../../CppVisualizer/docs/library-plan.md)。**一番近い手本は C/C++**（静的な型・コンパイルエラー・ポインタと箱・終了コード）。この計画は、そこから **Go に固有の所だけ**を決める。前の言語に合わせた所と変えた所は 4 節にまとめる
 
 ## 1. ねらい

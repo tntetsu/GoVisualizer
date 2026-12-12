@@ -1,0 +1,6965 @@
+{
+ "names": {
+  "go": "go1.27.4",
+  "packages": [
+   "archive/tar",
+   "archive/zip",
+   "bufio",
+   "bytes",
+   "cmp",
+   "compress/bzip2",
+   "compress/flate",
+   "compress/gzip",
+   "compress/lzw",
+   "compress/zlib",
+   "container/heap",
+   "container/list",
+   "container/ring",
+   "context",
+   "crypto",
+   "crypto/aes",
+   "crypto/cipher",
+   "crypto/des",
+   "crypto/dsa",
+   "crypto/ecdh",
+   "crypto/ecdsa",
+   "crypto/ed25519",
+   "crypto/elliptic",
+   "crypto/fips140",
+   "crypto/hkdf",
+   "crypto/hmac",
+   "crypto/hpke",
+   "crypto/md5",
+   "crypto/mldsa",
+   "crypto/mlkem",
+   "crypto/mlkem/mlkemtest",
+   "crypto/pbkdf2",
+   "crypto/rand",
+   "crypto/rc4",
+   "crypto/rsa",
+   "crypto/sha1",
+   "crypto/sha256",
+   "crypto/sha3",
+   "crypto/sha512",
+   "crypto/subtle",
+   "crypto/tls",
+   "crypto/x509",
+   "crypto/x509/pkix",
+   "database/sql",
+   "database/sql/driver",
+   "debug/buildinfo",
+   "debug/dwarf",
+   "debug/elf",
+   "debug/gosym",
+   "debug/macho",
+   "debug/pe",
+   "debug/plan9obj",
+   "embed",
+   "encoding",
+   "encoding/ascii85",
+   "encoding/asn1",
+   "encoding/base32",
+   "encoding/base64",
+   "encoding/binary",
+   "encoding/csv",
+   "encoding/gob",
+   "encoding/hex",
+   "encoding/json",
+   "encoding/json/jsontext",
+   "encoding/json/v2",
+   "encoding/pem",
+   "encoding/xml",
+   "errors",
+   "expvar",
+   "flag",
+   "fmt",
+   "go/ast",
+   "go/build",
+   "go/build/constraint",
+   "go/constant",
+   "go/doc",
+   "go/doc/comment",
+   "go/format",
+   "go/importer",
+   "go/parser",
+   "go/printer",
+   "go/scanner",
+   "go/token",
+   "go/types",
+   "go/version",
+   "hash",
+   "hash/adler32",
+   "hash/crc32",
+   "hash/crc64",
+   "hash/fnv",
+   "hash/maphash",
+   "html",
+   "html/template",
+   "image",
+   "image/color",
+   "image/color/palette",
+   "image/draw",
+   "image/gif",
+   "image/jpeg",
+   "image/png",
+   "index/suffixarray",
+   "io",
+   "io/fs",
+   "io/ioutil",
+   "iter",
+   "log",
+   "log/slog",
+   "log/syslog",
+   "maps",
+   "math",
+   "math/big",
+   "math/bits",
+   "math/cmplx",
+   "math/rand",
+   "math/rand/v2",
+   "mime",
+   "mime/multipart",
+   "mime/quotedprintable",
+   "net",
+   "net/http",
+   "net/http/cgi",
+   "net/http/cookiejar",
+   "net/http/fcgi",
+   "net/http/httptest",
+   "net/http/httptrace",
+   "net/http/httputil",
+   "net/http/pprof",
+   "net/mail",
+   "net/netip",
+   "net/rpc",
+   "net/rpc/jsonrpc",
+   "net/smtp",
+   "net/textproto",
+   "net/url",
+   "os",
+   "os/exec",
+   "os/signal",
+   "os/user",
+   "path",
+   "path/filepath",
+   "plugin",
+   "reflect",
+   "regexp",
+   "regexp/syntax",
+   "runtime",
+   "runtime/cgo",
+   "runtime/coverage",
+   "runtime/debug",
+   "runtime/metrics",
+   "runtime/pprof",
+   "runtime/race",
+   "runtime/trace",
+   "slices",
+   "sort",
+   "strconv",
+   "strings",
+   "structs",
+   "sync",
+   "sync/atomic",
+   "syscall",
+   "testing",
+   "testing/cryptotest",
+   "testing/fstest",
+   "testing/iotest",
+   "testing/quick",
+   "testing/slogtest",
+   "testing/synctest",
+   "text/scanner",
+   "text/tabwriter",
+   "text/template",
+   "text/template/parse",
+   "time",
+   "time/tzdata",
+   "unicode",
+   "unicode/utf16",
+   "unicode/utf8",
+   "unique",
+   "unsafe",
+   "uuid",
+   "weak"
+  ],
+  "members": {
+   "bufio": [
+    {
+     "name": "ErrAdvanceTooFar",
+     "kind": "var"
+    },
+    {
+     "name": "ErrBadReadCount",
+     "kind": "var"
+    },
+    {
+     "name": "ErrBufferFull",
+     "kind": "var"
+    },
+    {
+     "name": "ErrFinalToken",
+     "kind": "var"
+    },
+    {
+     "name": "ErrInvalidUnreadByte",
+     "kind": "var"
+    },
+    {
+     "name": "ErrInvalidUnreadRune",
+     "kind": "var"
+    },
+    {
+     "name": "ErrNegativeAdvance",
+     "kind": "var"
+    },
+    {
+     "name": "ErrNegativeCount",
+     "kind": "var"
+    },
+    {
+     "name": "ErrTooLong",
+     "kind": "var"
+    },
+    {
+     "name": "MaxScanTokenSize",
+     "kind": "const"
+    },
+    {
+     "name": "NewReadWriter",
+     "kind": "func"
+    },
+    {
+     "name": "NewReader",
+     "kind": "func"
+    },
+    {
+     "name": "NewReaderSize",
+     "kind": "func"
+    },
+    {
+     "name": "NewScanner",
+     "kind": "func"
+    },
+    {
+     "name": "NewWriter",
+     "kind": "func"
+    },
+    {
+     "name": "NewWriterSize",
+     "kind": "func"
+    },
+    {
+     "name": "ReadWriter",
+     "kind": "type"
+    },
+    {
+     "name": "Reader",
+     "kind": "type"
+    },
+    {
+     "name": "ScanBytes",
+     "kind": "func"
+    },
+    {
+     "name": "ScanLines",
+     "kind": "func"
+    },
+    {
+     "name": "ScanRunes",
+     "kind": "func"
+    },
+    {
+     "name": "ScanWords",
+     "kind": "func"
+    },
+    {
+     "name": "Scanner",
+     "kind": "type"
+    },
+    {
+     "name": "SplitFunc",
+     "kind": "type"
+    },
+    {
+     "name": "Writer",
+     "kind": "type"
+    },
+    {
+     "name": "Buffered",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Discard",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Peek",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadByte",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadBytes",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadLine",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadRune",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadSlice",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadString",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Reset",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Size",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "UnreadByte",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "UnreadRune",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "WriteTo",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Buffer",
+     "kind": "method",
+     "recv": "Scanner"
+    },
+    {
+     "name": "Bytes",
+     "kind": "method",
+     "recv": "Scanner"
+    },
+    {
+     "name": "Err",
+     "kind": "method",
+     "recv": "Scanner"
+    },
+    {
+     "name": "Scan",
+     "kind": "method",
+     "recv": "Scanner"
+    },
+    {
+     "name": "Split",
+     "kind": "method",
+     "recv": "Scanner"
+    },
+    {
+     "name": "Text",
+     "kind": "method",
+     "recv": "Scanner"
+    },
+    {
+     "name": "Available",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "AvailableBuffer",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "Buffered",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "Flush",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "ReadFrom",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "Reset",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "Size",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "Write",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "WriteByte",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "WriteRune",
+     "kind": "method",
+     "recv": "Writer"
+    },
+    {
+     "name": "WriteString",
+     "kind": "method",
+     "recv": "Writer"
+    }
+   ],
+   "cmp": [
+    {
+     "name": "Compare",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Less",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Or",
+     "kind": "func",
+     "generic": true
+    }
+   ],
+   "errors": [
+    {
+     "name": "As",
+     "kind": "func"
+    },
+    {
+     "name": "AsType",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "ErrUnsupported",
+     "kind": "var"
+    },
+    {
+     "name": "Is",
+     "kind": "func"
+    },
+    {
+     "name": "Join",
+     "kind": "func"
+    },
+    {
+     "name": "New",
+     "kind": "func"
+    },
+    {
+     "name": "Unwrap",
+     "kind": "func"
+    }
+   ],
+   "fmt": [
+    {
+     "name": "Append",
+     "kind": "func"
+    },
+    {
+     "name": "Appendf",
+     "kind": "func"
+    },
+    {
+     "name": "Appendln",
+     "kind": "func"
+    },
+    {
+     "name": "Errorf",
+     "kind": "func"
+    },
+    {
+     "name": "FormatString",
+     "kind": "func"
+    },
+    {
+     "name": "Formatter",
+     "kind": "type"
+    },
+    {
+     "name": "Fprint",
+     "kind": "func"
+    },
+    {
+     "name": "Fprintf",
+     "kind": "func"
+    },
+    {
+     "name": "Fprintln",
+     "kind": "func"
+    },
+    {
+     "name": "Fscan",
+     "kind": "func"
+    },
+    {
+     "name": "Fscanf",
+     "kind": "func"
+    },
+    {
+     "name": "Fscanln",
+     "kind": "func"
+    },
+    {
+     "name": "GoStringer",
+     "kind": "type"
+    },
+    {
+     "name": "Print",
+     "kind": "func"
+    },
+    {
+     "name": "Printf",
+     "kind": "func"
+    },
+    {
+     "name": "Println",
+     "kind": "func"
+    },
+    {
+     "name": "Scan",
+     "kind": "func"
+    },
+    {
+     "name": "ScanState",
+     "kind": "type"
+    },
+    {
+     "name": "Scanf",
+     "kind": "func"
+    },
+    {
+     "name": "Scanln",
+     "kind": "func"
+    },
+    {
+     "name": "Scanner",
+     "kind": "type"
+    },
+    {
+     "name": "Sprint",
+     "kind": "func"
+    },
+    {
+     "name": "Sprintf",
+     "kind": "func"
+    },
+    {
+     "name": "Sprintln",
+     "kind": "func"
+    },
+    {
+     "name": "Sscan",
+     "kind": "func"
+    },
+    {
+     "name": "Sscanf",
+     "kind": "func"
+    },
+    {
+     "name": "Sscanln",
+     "kind": "func"
+    },
+    {
+     "name": "State",
+     "kind": "type"
+    },
+    {
+     "name": "Stringer",
+     "kind": "type"
+    }
+   ],
+   "io": [
+    {
+     "name": "ByteReader",
+     "kind": "type"
+    },
+    {
+     "name": "ByteScanner",
+     "kind": "type"
+    },
+    {
+     "name": "ByteWriter",
+     "kind": "type"
+    },
+    {
+     "name": "Closer",
+     "kind": "type"
+    },
+    {
+     "name": "Copy",
+     "kind": "func"
+    },
+    {
+     "name": "CopyBuffer",
+     "kind": "func"
+    },
+    {
+     "name": "CopyN",
+     "kind": "func"
+    },
+    {
+     "name": "Discard",
+     "kind": "var"
+    },
+    {
+     "name": "EOF",
+     "kind": "var"
+    },
+    {
+     "name": "ErrClosedPipe",
+     "kind": "var"
+    },
+    {
+     "name": "ErrNoProgress",
+     "kind": "var"
+    },
+    {
+     "name": "ErrShortBuffer",
+     "kind": "var"
+    },
+    {
+     "name": "ErrShortWrite",
+     "kind": "var"
+    },
+    {
+     "name": "ErrUnexpectedEOF",
+     "kind": "var"
+    },
+    {
+     "name": "LimitReader",
+     "kind": "func"
+    },
+    {
+     "name": "LimitedReader",
+     "kind": "type"
+    },
+    {
+     "name": "MultiReader",
+     "kind": "func"
+    },
+    {
+     "name": "MultiWriter",
+     "kind": "func"
+    },
+    {
+     "name": "NewOffsetWriter",
+     "kind": "func"
+    },
+    {
+     "name": "NewSectionReader",
+     "kind": "func"
+    },
+    {
+     "name": "NopCloser",
+     "kind": "func"
+    },
+    {
+     "name": "OffsetWriter",
+     "kind": "type"
+    },
+    {
+     "name": "Pipe",
+     "kind": "func"
+    },
+    {
+     "name": "PipeReader",
+     "kind": "type"
+    },
+    {
+     "name": "PipeWriter",
+     "kind": "type"
+    },
+    {
+     "name": "ReadAll",
+     "kind": "func"
+    },
+    {
+     "name": "ReadAtLeast",
+     "kind": "func"
+    },
+    {
+     "name": "ReadCloser",
+     "kind": "type"
+    },
+    {
+     "name": "ReadFull",
+     "kind": "func"
+    },
+    {
+     "name": "ReadSeekCloser",
+     "kind": "type"
+    },
+    {
+     "name": "ReadSeeker",
+     "kind": "type"
+    },
+    {
+     "name": "ReadWriteCloser",
+     "kind": "type"
+    },
+    {
+     "name": "ReadWriteSeeker",
+     "kind": "type"
+    },
+    {
+     "name": "ReadWriter",
+     "kind": "type"
+    },
+    {
+     "name": "Reader",
+     "kind": "type"
+    },
+    {
+     "name": "ReaderAt",
+     "kind": "type"
+    },
+    {
+     "name": "ReaderFrom",
+     "kind": "type"
+    },
+    {
+     "name": "RuneReader",
+     "kind": "type"
+    },
+    {
+     "name": "RuneScanner",
+     "kind": "type"
+    },
+    {
+     "name": "SectionReader",
+     "kind": "type"
+    },
+    {
+     "name": "SeekCurrent",
+     "kind": "const"
+    },
+    {
+     "name": "SeekEnd",
+     "kind": "const"
+    },
+    {
+     "name": "SeekStart",
+     "kind": "const"
+    },
+    {
+     "name": "Seeker",
+     "kind": "type"
+    },
+    {
+     "name": "StringWriter",
+     "kind": "type"
+    },
+    {
+     "name": "TeeReader",
+     "kind": "func"
+    },
+    {
+     "name": "WriteCloser",
+     "kind": "type"
+    },
+    {
+     "name": "WriteSeeker",
+     "kind": "type"
+    },
+    {
+     "name": "WriteString",
+     "kind": "func"
+    },
+    {
+     "name": "Writer",
+     "kind": "type"
+    },
+    {
+     "name": "WriterAt",
+     "kind": "type"
+    },
+    {
+     "name": "WriterTo",
+     "kind": "type"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "LimitedReader"
+    },
+    {
+     "name": "Seek",
+     "kind": "method",
+     "recv": "OffsetWriter"
+    },
+    {
+     "name": "Write",
+     "kind": "method",
+     "recv": "OffsetWriter"
+    },
+    {
+     "name": "WriteAt",
+     "kind": "method",
+     "recv": "OffsetWriter"
+    },
+    {
+     "name": "Close",
+     "kind": "method",
+     "recv": "PipeReader"
+    },
+    {
+     "name": "CloseWithError",
+     "kind": "method",
+     "recv": "PipeReader"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "PipeReader"
+    },
+    {
+     "name": "Close",
+     "kind": "method",
+     "recv": "PipeWriter"
+    },
+    {
+     "name": "CloseWithError",
+     "kind": "method",
+     "recv": "PipeWriter"
+    },
+    {
+     "name": "Write",
+     "kind": "method",
+     "recv": "PipeWriter"
+    },
+    {
+     "name": "Outer",
+     "kind": "method",
+     "recv": "SectionReader"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "SectionReader"
+    },
+    {
+     "name": "ReadAt",
+     "kind": "method",
+     "recv": "SectionReader"
+    },
+    {
+     "name": "Seek",
+     "kind": "method",
+     "recv": "SectionReader"
+    },
+    {
+     "name": "Size",
+     "kind": "method",
+     "recv": "SectionReader"
+    }
+   ],
+   "iter": [
+    {
+     "name": "Pull",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Pull2",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Seq",
+     "kind": "type",
+     "generic": true
+    },
+    {
+     "name": "Seq2",
+     "kind": "type",
+     "generic": true
+    }
+   ],
+   "maps": [
+    {
+     "name": "All",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Clone",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Collect",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Copy",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "DeleteFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Equal",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "EqualFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Insert",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Keys",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Values",
+     "kind": "func",
+     "generic": true
+    }
+   ],
+   "math": [
+    {
+     "name": "Abs",
+     "kind": "func"
+    },
+    {
+     "name": "Acos",
+     "kind": "func"
+    },
+    {
+     "name": "Acosh",
+     "kind": "func"
+    },
+    {
+     "name": "Asin",
+     "kind": "func"
+    },
+    {
+     "name": "Asinh",
+     "kind": "func"
+    },
+    {
+     "name": "Atan",
+     "kind": "func"
+    },
+    {
+     "name": "Atan2",
+     "kind": "func"
+    },
+    {
+     "name": "Atanh",
+     "kind": "func"
+    },
+    {
+     "name": "Cbrt",
+     "kind": "func"
+    },
+    {
+     "name": "Ceil",
+     "kind": "func"
+    },
+    {
+     "name": "Copysign",
+     "kind": "func"
+    },
+    {
+     "name": "Cos",
+     "kind": "func"
+    },
+    {
+     "name": "Cosh",
+     "kind": "func"
+    },
+    {
+     "name": "Dim",
+     "kind": "func"
+    },
+    {
+     "name": "E",
+     "kind": "const"
+    },
+    {
+     "name": "Erf",
+     "kind": "func"
+    },
+    {
+     "name": "Erfc",
+     "kind": "func"
+    },
+    {
+     "name": "Erfcinv",
+     "kind": "func"
+    },
+    {
+     "name": "Erfinv",
+     "kind": "func"
+    },
+    {
+     "name": "Exp",
+     "kind": "func"
+    },
+    {
+     "name": "Exp2",
+     "kind": "func"
+    },
+    {
+     "name": "Expm1",
+     "kind": "func"
+    },
+    {
+     "name": "FMA",
+     "kind": "func"
+    },
+    {
+     "name": "Float32bits",
+     "kind": "func"
+    },
+    {
+     "name": "Float32frombits",
+     "kind": "func"
+    },
+    {
+     "name": "Float64bits",
+     "kind": "func"
+    },
+    {
+     "name": "Float64frombits",
+     "kind": "func"
+    },
+    {
+     "name": "Floor",
+     "kind": "func"
+    },
+    {
+     "name": "Frexp",
+     "kind": "func"
+    },
+    {
+     "name": "Gamma",
+     "kind": "func"
+    },
+    {
+     "name": "Hypot",
+     "kind": "func"
+    },
+    {
+     "name": "Ilogb",
+     "kind": "func"
+    },
+    {
+     "name": "Inf",
+     "kind": "func"
+    },
+    {
+     "name": "IsInf",
+     "kind": "func"
+    },
+    {
+     "name": "IsNaN",
+     "kind": "func"
+    },
+    {
+     "name": "J0",
+     "kind": "func"
+    },
+    {
+     "name": "J1",
+     "kind": "func"
+    },
+    {
+     "name": "Jn",
+     "kind": "func"
+    },
+    {
+     "name": "Ldexp",
+     "kind": "func"
+    },
+    {
+     "name": "Lgamma",
+     "kind": "func"
+    },
+    {
+     "name": "Ln10",
+     "kind": "const"
+    },
+    {
+     "name": "Ln2",
+     "kind": "const"
+    },
+    {
+     "name": "Log",
+     "kind": "func"
+    },
+    {
+     "name": "Log10",
+     "kind": "func"
+    },
+    {
+     "name": "Log10E",
+     "kind": "const"
+    },
+    {
+     "name": "Log1p",
+     "kind": "func"
+    },
+    {
+     "name": "Log2",
+     "kind": "func"
+    },
+    {
+     "name": "Log2E",
+     "kind": "const"
+    },
+    {
+     "name": "Logb",
+     "kind": "func"
+    },
+    {
+     "name": "Max",
+     "kind": "func"
+    },
+    {
+     "name": "MaxFloat32",
+     "kind": "const"
+    },
+    {
+     "name": "MaxFloat64",
+     "kind": "const"
+    },
+    {
+     "name": "MaxInt",
+     "kind": "const"
+    },
+    {
+     "name": "MaxInt16",
+     "kind": "const"
+    },
+    {
+     "name": "MaxInt32",
+     "kind": "const"
+    },
+    {
+     "name": "MaxInt64",
+     "kind": "const"
+    },
+    {
+     "name": "MaxInt8",
+     "kind": "const"
+    },
+    {
+     "name": "MaxUint",
+     "kind": "const"
+    },
+    {
+     "name": "MaxUint16",
+     "kind": "const"
+    },
+    {
+     "name": "MaxUint32",
+     "kind": "const"
+    },
+    {
+     "name": "MaxUint64",
+     "kind": "const"
+    },
+    {
+     "name": "MaxUint8",
+     "kind": "const"
+    },
+    {
+     "name": "Min",
+     "kind": "func"
+    },
+    {
+     "name": "MinInt",
+     "kind": "const"
+    },
+    {
+     "name": "MinInt16",
+     "kind": "const"
+    },
+    {
+     "name": "MinInt32",
+     "kind": "const"
+    },
+    {
+     "name": "MinInt64",
+     "kind": "const"
+    },
+    {
+     "name": "MinInt8",
+     "kind": "const"
+    },
+    {
+     "name": "Mod",
+     "kind": "func"
+    },
+    {
+     "name": "Modf",
+     "kind": "func"
+    },
+    {
+     "name": "NaN",
+     "kind": "func"
+    },
+    {
+     "name": "Nextafter",
+     "kind": "func"
+    },
+    {
+     "name": "Nextafter32",
+     "kind": "func"
+    },
+    {
+     "name": "Phi",
+     "kind": "const"
+    },
+    {
+     "name": "Pi",
+     "kind": "const"
+    },
+    {
+     "name": "Pow",
+     "kind": "func"
+    },
+    {
+     "name": "Pow10",
+     "kind": "func"
+    },
+    {
+     "name": "Remainder",
+     "kind": "func"
+    },
+    {
+     "name": "Round",
+     "kind": "func"
+    },
+    {
+     "name": "RoundToEven",
+     "kind": "func"
+    },
+    {
+     "name": "Signbit",
+     "kind": "func"
+    },
+    {
+     "name": "Sin",
+     "kind": "func"
+    },
+    {
+     "name": "Sincos",
+     "kind": "func"
+    },
+    {
+     "name": "Sinh",
+     "kind": "func"
+    },
+    {
+     "name": "SmallestNonzeroFloat32",
+     "kind": "const"
+    },
+    {
+     "name": "SmallestNonzeroFloat64",
+     "kind": "const"
+    },
+    {
+     "name": "Sqrt",
+     "kind": "func"
+    },
+    {
+     "name": "Sqrt2",
+     "kind": "const"
+    },
+    {
+     "name": "SqrtE",
+     "kind": "const"
+    },
+    {
+     "name": "SqrtPhi",
+     "kind": "const"
+    },
+    {
+     "name": "SqrtPi",
+     "kind": "const"
+    },
+    {
+     "name": "Tan",
+     "kind": "func"
+    },
+    {
+     "name": "Tanh",
+     "kind": "func"
+    },
+    {
+     "name": "Trunc",
+     "kind": "func"
+    },
+    {
+     "name": "Y0",
+     "kind": "func"
+    },
+    {
+     "name": "Y1",
+     "kind": "func"
+    },
+    {
+     "name": "Yn",
+     "kind": "func"
+    }
+   ],
+   "os": [
+    {
+     "name": "Args",
+     "kind": "var"
+    },
+    {
+     "name": "Chdir",
+     "kind": "func"
+    },
+    {
+     "name": "Chmod",
+     "kind": "func"
+    },
+    {
+     "name": "Chown",
+     "kind": "func"
+    },
+    {
+     "name": "Chtimes",
+     "kind": "func"
+    },
+    {
+     "name": "Clearenv",
+     "kind": "func"
+    },
+    {
+     "name": "CopyFS",
+     "kind": "func"
+    },
+    {
+     "name": "Create",
+     "kind": "func"
+    },
+    {
+     "name": "CreateTemp",
+     "kind": "func"
+    },
+    {
+     "name": "DevNull",
+     "kind": "const"
+    },
+    {
+     "name": "DirEntry",
+     "kind": "type"
+    },
+    {
+     "name": "DirFS",
+     "kind": "func"
+    },
+    {
+     "name": "Environ",
+     "kind": "func"
+    },
+    {
+     "name": "ErrClosed",
+     "kind": "var"
+    },
+    {
+     "name": "ErrDeadlineExceeded",
+     "kind": "var"
+    },
+    {
+     "name": "ErrExist",
+     "kind": "var"
+    },
+    {
+     "name": "ErrInvalid",
+     "kind": "var"
+    },
+    {
+     "name": "ErrNoDeadline",
+     "kind": "var"
+    },
+    {
+     "name": "ErrNoHandle",
+     "kind": "var"
+    },
+    {
+     "name": "ErrNotExist",
+     "kind": "var"
+    },
+    {
+     "name": "ErrPermission",
+     "kind": "var"
+    },
+    {
+     "name": "ErrProcessDone",
+     "kind": "var"
+    },
+    {
+     "name": "Executable",
+     "kind": "func"
+    },
+    {
+     "name": "Exit",
+     "kind": "func"
+    },
+    {
+     "name": "Expand",
+     "kind": "func"
+    },
+    {
+     "name": "ExpandEnv",
+     "kind": "func"
+    },
+    {
+     "name": "File",
+     "kind": "type"
+    },
+    {
+     "name": "FileInfo",
+     "kind": "type"
+    },
+    {
+     "name": "FileMode",
+     "kind": "type"
+    },
+    {
+     "name": "FindProcess",
+     "kind": "func"
+    },
+    {
+     "name": "Getegid",
+     "kind": "func"
+    },
+    {
+     "name": "Getenv",
+     "kind": "func"
+    },
+    {
+     "name": "Geteuid",
+     "kind": "func"
+    },
+    {
+     "name": "Getgid",
+     "kind": "func"
+    },
+    {
+     "name": "Getgroups",
+     "kind": "func"
+    },
+    {
+     "name": "Getpagesize",
+     "kind": "func"
+    },
+    {
+     "name": "Getpid",
+     "kind": "func"
+    },
+    {
+     "name": "Getppid",
+     "kind": "func"
+    },
+    {
+     "name": "Getuid",
+     "kind": "func"
+    },
+    {
+     "name": "Getwd",
+     "kind": "func"
+    },
+    {
+     "name": "Hostname",
+     "kind": "func"
+    },
+    {
+     "name": "Interrupt",
+     "kind": "var"
+    },
+    {
+     "name": "IsExist",
+     "kind": "func"
+    },
+    {
+     "name": "IsNotExist",
+     "kind": "func"
+    },
+    {
+     "name": "IsPathSeparator",
+     "kind": "func"
+    },
+    {
+     "name": "IsPermission",
+     "kind": "func"
+    },
+    {
+     "name": "IsTimeout",
+     "kind": "func"
+    },
+    {
+     "name": "Kill",
+     "kind": "var"
+    },
+    {
+     "name": "Lchown",
+     "kind": "func"
+    },
+    {
+     "name": "Link",
+     "kind": "func"
+    },
+    {
+     "name": "LinkError",
+     "kind": "type"
+    },
+    {
+     "name": "LookupEnv",
+     "kind": "func"
+    },
+    {
+     "name": "Lstat",
+     "kind": "func"
+    },
+    {
+     "name": "Mkdir",
+     "kind": "func"
+    },
+    {
+     "name": "MkdirAll",
+     "kind": "func"
+    },
+    {
+     "name": "MkdirTemp",
+     "kind": "func"
+    },
+    {
+     "name": "ModeAppend",
+     "kind": "const"
+    },
+    {
+     "name": "ModeCharDevice",
+     "kind": "const"
+    },
+    {
+     "name": "ModeDevice",
+     "kind": "const"
+    },
+    {
+     "name": "ModeDir",
+     "kind": "const"
+    },
+    {
+     "name": "ModeExclusive",
+     "kind": "const"
+    },
+    {
+     "name": "ModeIrregular",
+     "kind": "const"
+    },
+    {
+     "name": "ModeNamedPipe",
+     "kind": "const"
+    },
+    {
+     "name": "ModePerm",
+     "kind": "const"
+    },
+    {
+     "name": "ModeSetgid",
+     "kind": "const"
+    },
+    {
+     "name": "ModeSetuid",
+     "kind": "const"
+    },
+    {
+     "name": "ModeSocket",
+     "kind": "const"
+    },
+    {
+     "name": "ModeSticky",
+     "kind": "const"
+    },
+    {
+     "name": "ModeSymlink",
+     "kind": "const"
+    },
+    {
+     "name": "ModeTemporary",
+     "kind": "const"
+    },
+    {
+     "name": "ModeType",
+     "kind": "const"
+    },
+    {
+     "name": "NewFile",
+     "kind": "func"
+    },
+    {
+     "name": "NewSyscallError",
+     "kind": "func"
+    },
+    {
+     "name": "O_APPEND",
+     "kind": "const"
+    },
+    {
+     "name": "O_CREATE",
+     "kind": "const"
+    },
+    {
+     "name": "O_EXCL",
+     "kind": "const"
+    },
+    {
+     "name": "O_RDONLY",
+     "kind": "const"
+    },
+    {
+     "name": "O_RDWR",
+     "kind": "const"
+    },
+    {
+     "name": "O_SYNC",
+     "kind": "const"
+    },
+    {
+     "name": "O_TRUNC",
+     "kind": "const"
+    },
+    {
+     "name": "O_WRONLY",
+     "kind": "const"
+    },
+    {
+     "name": "Open",
+     "kind": "func"
+    },
+    {
+     "name": "OpenFile",
+     "kind": "func"
+    },
+    {
+     "name": "OpenInRoot",
+     "kind": "func"
+    },
+    {
+     "name": "OpenRoot",
+     "kind": "func"
+    },
+    {
+     "name": "PathError",
+     "kind": "type"
+    },
+    {
+     "name": "PathListSeparator",
+     "kind": "const"
+    },
+    {
+     "name": "PathSeparator",
+     "kind": "const"
+    },
+    {
+     "name": "Pipe",
+     "kind": "func"
+    },
+    {
+     "name": "ProcAttr",
+     "kind": "type"
+    },
+    {
+     "name": "Process",
+     "kind": "type"
+    },
+    {
+     "name": "ProcessState",
+     "kind": "type"
+    },
+    {
+     "name": "ReadDir",
+     "kind": "func"
+    },
+    {
+     "name": "ReadFile",
+     "kind": "func"
+    },
+    {
+     "name": "Readlink",
+     "kind": "func"
+    },
+    {
+     "name": "Remove",
+     "kind": "func"
+    },
+    {
+     "name": "RemoveAll",
+     "kind": "func"
+    },
+    {
+     "name": "Rename",
+     "kind": "func"
+    },
+    {
+     "name": "Root",
+     "kind": "type"
+    },
+    {
+     "name": "SEEK_CUR",
+     "kind": "const"
+    },
+    {
+     "name": "SEEK_END",
+     "kind": "const"
+    },
+    {
+     "name": "SEEK_SET",
+     "kind": "const"
+    },
+    {
+     "name": "SameFile",
+     "kind": "func"
+    },
+    {
+     "name": "Setenv",
+     "kind": "func"
+    },
+    {
+     "name": "Signal",
+     "kind": "type"
+    },
+    {
+     "name": "StartProcess",
+     "kind": "func"
+    },
+    {
+     "name": "Stat",
+     "kind": "func"
+    },
+    {
+     "name": "Stderr",
+     "kind": "var"
+    },
+    {
+     "name": "Stdin",
+     "kind": "var"
+    },
+    {
+     "name": "Stdout",
+     "kind": "var"
+    },
+    {
+     "name": "Symlink",
+     "kind": "func"
+    },
+    {
+     "name": "SyscallError",
+     "kind": "type"
+    },
+    {
+     "name": "TempDir",
+     "kind": "func"
+    },
+    {
+     "name": "Truncate",
+     "kind": "func"
+    },
+    {
+     "name": "Unsetenv",
+     "kind": "func"
+    },
+    {
+     "name": "UserCacheDir",
+     "kind": "func"
+    },
+    {
+     "name": "UserConfigDir",
+     "kind": "func"
+    },
+    {
+     "name": "UserHomeDir",
+     "kind": "func"
+    },
+    {
+     "name": "WriteFile",
+     "kind": "func"
+    },
+    {
+     "name": "Chdir",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Chmod",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Chown",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Close",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Fd",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Name",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "ReadAt",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "ReadDir",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "ReadFrom",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Readdir",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Readdirnames",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Seek",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "SetDeadline",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "SetReadDeadline",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "SetWriteDeadline",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Stat",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Sync",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "SyscallConn",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Truncate",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Write",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "WriteAt",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "WriteString",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "WriteTo",
+     "kind": "method",
+     "recv": "File"
+    },
+    {
+     "name": "Error",
+     "kind": "method",
+     "recv": "LinkError"
+    },
+    {
+     "name": "Unwrap",
+     "kind": "method",
+     "recv": "LinkError"
+    },
+    {
+     "name": "Kill",
+     "kind": "method",
+     "recv": "Process"
+    },
+    {
+     "name": "Release",
+     "kind": "method",
+     "recv": "Process"
+    },
+    {
+     "name": "Signal",
+     "kind": "method",
+     "recv": "Process"
+    },
+    {
+     "name": "Wait",
+     "kind": "method",
+     "recv": "Process"
+    },
+    {
+     "name": "WithHandle",
+     "kind": "method",
+     "recv": "Process"
+    },
+    {
+     "name": "ExitCode",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "Exited",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "Pid",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "Success",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "Sys",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "SysUsage",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "SystemTime",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "UserTime",
+     "kind": "method",
+     "recv": "ProcessState"
+    },
+    {
+     "name": "Chmod",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Chown",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Chtimes",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Close",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Create",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "FS",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Lchown",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Link",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Lstat",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Mkdir",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "MkdirAll",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Name",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Open",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "OpenFile",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "OpenRoot",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "ReadFile",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Readlink",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Remove",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "RemoveAll",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Rename",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Stat",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Symlink",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "WriteFile",
+     "kind": "method",
+     "recv": "Root"
+    },
+    {
+     "name": "Error",
+     "kind": "method",
+     "recv": "SyscallError"
+    },
+    {
+     "name": "Timeout",
+     "kind": "method",
+     "recv": "SyscallError"
+    },
+    {
+     "name": "Unwrap",
+     "kind": "method",
+     "recv": "SyscallError"
+    }
+   ],
+   "runtime": [
+    {
+     "name": "AddCleanup",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "BlockProfile",
+     "kind": "func"
+    },
+    {
+     "name": "BlockProfileRecord",
+     "kind": "type"
+    },
+    {
+     "name": "Breakpoint",
+     "kind": "func"
+    },
+    {
+     "name": "CPUProfile",
+     "kind": "func"
+    },
+    {
+     "name": "Caller",
+     "kind": "func"
+    },
+    {
+     "name": "Callers",
+     "kind": "func"
+    },
+    {
+     "name": "CallersFrames",
+     "kind": "func"
+    },
+    {
+     "name": "Cleanup",
+     "kind": "type"
+    },
+    {
+     "name": "Compiler",
+     "kind": "const"
+    },
+    {
+     "name": "Error",
+     "kind": "type"
+    },
+    {
+     "name": "Frame",
+     "kind": "type"
+    },
+    {
+     "name": "Frames",
+     "kind": "type"
+    },
+    {
+     "name": "Func",
+     "kind": "type"
+    },
+    {
+     "name": "FuncForPC",
+     "kind": "func"
+    },
+    {
+     "name": "GC",
+     "kind": "func"
+    },
+    {
+     "name": "GOARCH",
+     "kind": "const"
+    },
+    {
+     "name": "GOMAXPROCS",
+     "kind": "func"
+    },
+    {
+     "name": "GOOS",
+     "kind": "const"
+    },
+    {
+     "name": "GOROOT",
+     "kind": "func"
+    },
+    {
+     "name": "Goexit",
+     "kind": "func"
+    },
+    {
+     "name": "GoroutineProfile",
+     "kind": "func"
+    },
+    {
+     "name": "Gosched",
+     "kind": "func"
+    },
+    {
+     "name": "KeepAlive",
+     "kind": "func"
+    },
+    {
+     "name": "LockOSThread",
+     "kind": "func"
+    },
+    {
+     "name": "MemProfile",
+     "kind": "func"
+    },
+    {
+     "name": "MemProfileRate",
+     "kind": "var"
+    },
+    {
+     "name": "MemProfileRecord",
+     "kind": "type"
+    },
+    {
+     "name": "MemStats",
+     "kind": "type"
+    },
+    {
+     "name": "MutexProfile",
+     "kind": "func"
+    },
+    {
+     "name": "NumCPU",
+     "kind": "func"
+    },
+    {
+     "name": "NumCgoCall",
+     "kind": "func"
+    },
+    {
+     "name": "NumGoroutine",
+     "kind": "func"
+    },
+    {
+     "name": "PanicNilError",
+     "kind": "type"
+    },
+    {
+     "name": "Pinner",
+     "kind": "type"
+    },
+    {
+     "name": "ReadMemStats",
+     "kind": "func"
+    },
+    {
+     "name": "ReadTrace",
+     "kind": "func"
+    },
+    {
+     "name": "SetBlockProfileRate",
+     "kind": "func"
+    },
+    {
+     "name": "SetCPUProfileRate",
+     "kind": "func"
+    },
+    {
+     "name": "SetCgoTraceback",
+     "kind": "func"
+    },
+    {
+     "name": "SetDefaultGOMAXPROCS",
+     "kind": "func"
+    },
+    {
+     "name": "SetFinalizer",
+     "kind": "func"
+    },
+    {
+     "name": "SetMutexProfileFraction",
+     "kind": "func"
+    },
+    {
+     "name": "Stack",
+     "kind": "func"
+    },
+    {
+     "name": "StackRecord",
+     "kind": "type"
+    },
+    {
+     "name": "StartTrace",
+     "kind": "func"
+    },
+    {
+     "name": "StopTrace",
+     "kind": "func"
+    },
+    {
+     "name": "ThreadCreateProfile",
+     "kind": "func"
+    },
+    {
+     "name": "TypeAssertionError",
+     "kind": "type"
+    },
+    {
+     "name": "UnlockOSThread",
+     "kind": "func"
+    },
+    {
+     "name": "Version",
+     "kind": "func"
+    },
+    {
+     "name": "Stop",
+     "kind": "method",
+     "recv": "Cleanup"
+    },
+    {
+     "name": "Next",
+     "kind": "method",
+     "recv": "Frames"
+    },
+    {
+     "name": "Entry",
+     "kind": "method",
+     "recv": "Func"
+    },
+    {
+     "name": "FileLine",
+     "kind": "method",
+     "recv": "Func"
+    },
+    {
+     "name": "Name",
+     "kind": "method",
+     "recv": "Func"
+    },
+    {
+     "name": "InUseBytes",
+     "kind": "method",
+     "recv": "MemProfileRecord"
+    },
+    {
+     "name": "InUseObjects",
+     "kind": "method",
+     "recv": "MemProfileRecord"
+    },
+    {
+     "name": "Stack",
+     "kind": "method",
+     "recv": "MemProfileRecord"
+    },
+    {
+     "name": "Error",
+     "kind": "method",
+     "recv": "PanicNilError"
+    },
+    {
+     "name": "RuntimeError",
+     "kind": "method",
+     "recv": "PanicNilError"
+    },
+    {
+     "name": "Pin",
+     "kind": "method",
+     "recv": "Pinner"
+    },
+    {
+     "name": "Unpin",
+     "kind": "method",
+     "recv": "Pinner"
+    },
+    {
+     "name": "Stack",
+     "kind": "method",
+     "recv": "StackRecord"
+    },
+    {
+     "name": "Error",
+     "kind": "method",
+     "recv": "TypeAssertionError"
+    },
+    {
+     "name": "RuntimeError",
+     "kind": "method",
+     "recv": "TypeAssertionError"
+    }
+   ],
+   "slices": [
+    {
+     "name": "All",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "AppendSeq",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Backward",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "BinarySearch",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "BinarySearchFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Chunk",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Clip",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Clone",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Collect",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Compact",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "CompactFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Compare",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "CompareFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Concat",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Contains",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "ContainsFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Delete",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "DeleteFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Equal",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "EqualFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Grow",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Index",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "IndexFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Insert",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "IsSorted",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "IsSortedFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Max",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "MaxFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Min",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "MinFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Repeat",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Replace",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Reverse",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Sort",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "SortFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "SortStableFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Sorted",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "SortedFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "SortedStableFunc",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Values",
+     "kind": "func",
+     "generic": true
+    }
+   ],
+   "sort": [
+    {
+     "name": "Find",
+     "kind": "func"
+    },
+    {
+     "name": "Float64Slice",
+     "kind": "type"
+    },
+    {
+     "name": "Float64s",
+     "kind": "func"
+    },
+    {
+     "name": "Float64sAreSorted",
+     "kind": "func"
+    },
+    {
+     "name": "IntSlice",
+     "kind": "type"
+    },
+    {
+     "name": "Interface",
+     "kind": "type"
+    },
+    {
+     "name": "Ints",
+     "kind": "func"
+    },
+    {
+     "name": "IntsAreSorted",
+     "kind": "func"
+    },
+    {
+     "name": "IsSorted",
+     "kind": "func"
+    },
+    {
+     "name": "Reverse",
+     "kind": "func"
+    },
+    {
+     "name": "Search",
+     "kind": "func"
+    },
+    {
+     "name": "SearchFloat64s",
+     "kind": "func"
+    },
+    {
+     "name": "SearchInts",
+     "kind": "func"
+    },
+    {
+     "name": "SearchStrings",
+     "kind": "func"
+    },
+    {
+     "name": "Slice",
+     "kind": "func"
+    },
+    {
+     "name": "SliceIsSorted",
+     "kind": "func"
+    },
+    {
+     "name": "SliceStable",
+     "kind": "func"
+    },
+    {
+     "name": "Sort",
+     "kind": "func"
+    },
+    {
+     "name": "Stable",
+     "kind": "func"
+    },
+    {
+     "name": "StringSlice",
+     "kind": "type"
+    },
+    {
+     "name": "Strings",
+     "kind": "func"
+    },
+    {
+     "name": "StringsAreSorted",
+     "kind": "func"
+    },
+    {
+     "name": "Len",
+     "kind": "method",
+     "recv": "Float64Slice"
+    },
+    {
+     "name": "Less",
+     "kind": "method",
+     "recv": "Float64Slice"
+    },
+    {
+     "name": "Search",
+     "kind": "method",
+     "recv": "Float64Slice"
+    },
+    {
+     "name": "Sort",
+     "kind": "method",
+     "recv": "Float64Slice"
+    },
+    {
+     "name": "Swap",
+     "kind": "method",
+     "recv": "Float64Slice"
+    },
+    {
+     "name": "Len",
+     "kind": "method",
+     "recv": "IntSlice"
+    },
+    {
+     "name": "Less",
+     "kind": "method",
+     "recv": "IntSlice"
+    },
+    {
+     "name": "Search",
+     "kind": "method",
+     "recv": "IntSlice"
+    },
+    {
+     "name": "Sort",
+     "kind": "method",
+     "recv": "IntSlice"
+    },
+    {
+     "name": "Swap",
+     "kind": "method",
+     "recv": "IntSlice"
+    },
+    {
+     "name": "Len",
+     "kind": "method",
+     "recv": "StringSlice"
+    },
+    {
+     "name": "Less",
+     "kind": "method",
+     "recv": "StringSlice"
+    },
+    {
+     "name": "Search",
+     "kind": "method",
+     "recv": "StringSlice"
+    },
+    {
+     "name": "Sort",
+     "kind": "method",
+     "recv": "StringSlice"
+    },
+    {
+     "name": "Swap",
+     "kind": "method",
+     "recv": "StringSlice"
+    }
+   ],
+   "strconv": [
+    {
+     "name": "AppendBool",
+     "kind": "func"
+    },
+    {
+     "name": "AppendFloat",
+     "kind": "func"
+    },
+    {
+     "name": "AppendInt",
+     "kind": "func"
+    },
+    {
+     "name": "AppendQuote",
+     "kind": "func"
+    },
+    {
+     "name": "AppendQuoteRune",
+     "kind": "func"
+    },
+    {
+     "name": "AppendQuoteRuneToASCII",
+     "kind": "func"
+    },
+    {
+     "name": "AppendQuoteRuneToGraphic",
+     "kind": "func"
+    },
+    {
+     "name": "AppendQuoteToASCII",
+     "kind": "func"
+    },
+    {
+     "name": "AppendQuoteToGraphic",
+     "kind": "func"
+    },
+    {
+     "name": "AppendUint",
+     "kind": "func"
+    },
+    {
+     "name": "Atoi",
+     "kind": "func"
+    },
+    {
+     "name": "CanBackquote",
+     "kind": "func"
+    },
+    {
+     "name": "ErrRange",
+     "kind": "var"
+    },
+    {
+     "name": "ErrSyntax",
+     "kind": "var"
+    },
+    {
+     "name": "FormatBool",
+     "kind": "func"
+    },
+    {
+     "name": "FormatComplex",
+     "kind": "func"
+    },
+    {
+     "name": "FormatFloat",
+     "kind": "func"
+    },
+    {
+     "name": "FormatInt",
+     "kind": "func"
+    },
+    {
+     "name": "FormatUint",
+     "kind": "func"
+    },
+    {
+     "name": "IntSize",
+     "kind": "const"
+    },
+    {
+     "name": "IsGraphic",
+     "kind": "func"
+    },
+    {
+     "name": "IsPrint",
+     "kind": "func"
+    },
+    {
+     "name": "Itoa",
+     "kind": "func"
+    },
+    {
+     "name": "NumError",
+     "kind": "type"
+    },
+    {
+     "name": "ParseBool",
+     "kind": "func"
+    },
+    {
+     "name": "ParseComplex",
+     "kind": "func"
+    },
+    {
+     "name": "ParseFloat",
+     "kind": "func"
+    },
+    {
+     "name": "ParseInt",
+     "kind": "func"
+    },
+    {
+     "name": "ParseUint",
+     "kind": "func"
+    },
+    {
+     "name": "Quote",
+     "kind": "func"
+    },
+    {
+     "name": "QuoteRune",
+     "kind": "func"
+    },
+    {
+     "name": "QuoteRuneToASCII",
+     "kind": "func"
+    },
+    {
+     "name": "QuoteRuneToGraphic",
+     "kind": "func"
+    },
+    {
+     "name": "QuoteToASCII",
+     "kind": "func"
+    },
+    {
+     "name": "QuoteToGraphic",
+     "kind": "func"
+    },
+    {
+     "name": "QuotedPrefix",
+     "kind": "func"
+    },
+    {
+     "name": "Unquote",
+     "kind": "func"
+    },
+    {
+     "name": "UnquoteChar",
+     "kind": "func"
+    },
+    {
+     "name": "Error",
+     "kind": "method",
+     "recv": "NumError"
+    },
+    {
+     "name": "Unwrap",
+     "kind": "method",
+     "recv": "NumError"
+    }
+   ],
+   "strings": [
+    {
+     "name": "Builder",
+     "kind": "type"
+    },
+    {
+     "name": "Clone",
+     "kind": "func"
+    },
+    {
+     "name": "Compare",
+     "kind": "func"
+    },
+    {
+     "name": "Contains",
+     "kind": "func"
+    },
+    {
+     "name": "ContainsAny",
+     "kind": "func"
+    },
+    {
+     "name": "ContainsFunc",
+     "kind": "func"
+    },
+    {
+     "name": "ContainsRune",
+     "kind": "func"
+    },
+    {
+     "name": "Count",
+     "kind": "func"
+    },
+    {
+     "name": "Cut",
+     "kind": "func"
+    },
+    {
+     "name": "CutLast",
+     "kind": "func"
+    },
+    {
+     "name": "CutPrefix",
+     "kind": "func"
+    },
+    {
+     "name": "CutSuffix",
+     "kind": "func"
+    },
+    {
+     "name": "EqualFold",
+     "kind": "func"
+    },
+    {
+     "name": "Fields",
+     "kind": "func"
+    },
+    {
+     "name": "FieldsFunc",
+     "kind": "func"
+    },
+    {
+     "name": "FieldsFuncSeq",
+     "kind": "func"
+    },
+    {
+     "name": "FieldsSeq",
+     "kind": "func"
+    },
+    {
+     "name": "HasPrefix",
+     "kind": "func"
+    },
+    {
+     "name": "HasSuffix",
+     "kind": "func"
+    },
+    {
+     "name": "Index",
+     "kind": "func"
+    },
+    {
+     "name": "IndexAny",
+     "kind": "func"
+    },
+    {
+     "name": "IndexByte",
+     "kind": "func"
+    },
+    {
+     "name": "IndexFunc",
+     "kind": "func"
+    },
+    {
+     "name": "IndexRune",
+     "kind": "func"
+    },
+    {
+     "name": "Join",
+     "kind": "func"
+    },
+    {
+     "name": "LastIndex",
+     "kind": "func"
+    },
+    {
+     "name": "LastIndexAny",
+     "kind": "func"
+    },
+    {
+     "name": "LastIndexByte",
+     "kind": "func"
+    },
+    {
+     "name": "LastIndexFunc",
+     "kind": "func"
+    },
+    {
+     "name": "Lines",
+     "kind": "func"
+    },
+    {
+     "name": "Map",
+     "kind": "func"
+    },
+    {
+     "name": "NewReader",
+     "kind": "func"
+    },
+    {
+     "name": "NewReplacer",
+     "kind": "func"
+    },
+    {
+     "name": "Reader",
+     "kind": "type"
+    },
+    {
+     "name": "Repeat",
+     "kind": "func"
+    },
+    {
+     "name": "Replace",
+     "kind": "func"
+    },
+    {
+     "name": "ReplaceAll",
+     "kind": "func"
+    },
+    {
+     "name": "Replacer",
+     "kind": "type"
+    },
+    {
+     "name": "Split",
+     "kind": "func"
+    },
+    {
+     "name": "SplitAfter",
+     "kind": "func"
+    },
+    {
+     "name": "SplitAfterN",
+     "kind": "func"
+    },
+    {
+     "name": "SplitAfterSeq",
+     "kind": "func"
+    },
+    {
+     "name": "SplitN",
+     "kind": "func"
+    },
+    {
+     "name": "SplitSeq",
+     "kind": "func"
+    },
+    {
+     "name": "Title",
+     "kind": "func"
+    },
+    {
+     "name": "ToLower",
+     "kind": "func"
+    },
+    {
+     "name": "ToLowerSpecial",
+     "kind": "func"
+    },
+    {
+     "name": "ToTitle",
+     "kind": "func"
+    },
+    {
+     "name": "ToTitleSpecial",
+     "kind": "func"
+    },
+    {
+     "name": "ToUpper",
+     "kind": "func"
+    },
+    {
+     "name": "ToUpperSpecial",
+     "kind": "func"
+    },
+    {
+     "name": "ToValidUTF8",
+     "kind": "func"
+    },
+    {
+     "name": "Trim",
+     "kind": "func"
+    },
+    {
+     "name": "TrimFunc",
+     "kind": "func"
+    },
+    {
+     "name": "TrimLeft",
+     "kind": "func"
+    },
+    {
+     "name": "TrimLeftFunc",
+     "kind": "func"
+    },
+    {
+     "name": "TrimPrefix",
+     "kind": "func"
+    },
+    {
+     "name": "TrimRight",
+     "kind": "func"
+    },
+    {
+     "name": "TrimRightFunc",
+     "kind": "func"
+    },
+    {
+     "name": "TrimSpace",
+     "kind": "func"
+    },
+    {
+     "name": "TrimSuffix",
+     "kind": "func"
+    },
+    {
+     "name": "Cap",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "Grow",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "Len",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "Reset",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "Write",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "WriteByte",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "WriteRune",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "WriteString",
+     "kind": "method",
+     "recv": "Builder"
+    },
+    {
+     "name": "Len",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadAt",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadByte",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "ReadRune",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Reset",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Seek",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Size",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "UnreadByte",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "UnreadRune",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "WriteTo",
+     "kind": "method",
+     "recv": "Reader"
+    },
+    {
+     "name": "Replace",
+     "kind": "method",
+     "recv": "Replacer"
+    },
+    {
+     "name": "WriteString",
+     "kind": "method",
+     "recv": "Replacer"
+    }
+   ],
+   "sync": [
+    {
+     "name": "Cond",
+     "kind": "type"
+    },
+    {
+     "name": "Locker",
+     "kind": "type"
+    },
+    {
+     "name": "Map",
+     "kind": "type"
+    },
+    {
+     "name": "Mutex",
+     "kind": "type"
+    },
+    {
+     "name": "NewCond",
+     "kind": "func"
+    },
+    {
+     "name": "Once",
+     "kind": "type"
+    },
+    {
+     "name": "OnceFunc",
+     "kind": "func"
+    },
+    {
+     "name": "OnceValue",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "OnceValues",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "Pool",
+     "kind": "type"
+    },
+    {
+     "name": "RWMutex",
+     "kind": "type"
+    },
+    {
+     "name": "WaitGroup",
+     "kind": "type"
+    },
+    {
+     "name": "Broadcast",
+     "kind": "method",
+     "recv": "Cond"
+    },
+    {
+     "name": "Signal",
+     "kind": "method",
+     "recv": "Cond"
+    },
+    {
+     "name": "Wait",
+     "kind": "method",
+     "recv": "Cond"
+    },
+    {
+     "name": "Clear",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "CompareAndDelete",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "CompareAndSwap",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "Delete",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "Load",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "LoadAndDelete",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "LoadOrStore",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "Range",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "Store",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "Swap",
+     "kind": "method",
+     "recv": "Map"
+    },
+    {
+     "name": "Lock",
+     "kind": "method",
+     "recv": "Mutex"
+    },
+    {
+     "name": "TryLock",
+     "kind": "method",
+     "recv": "Mutex"
+    },
+    {
+     "name": "Unlock",
+     "kind": "method",
+     "recv": "Mutex"
+    },
+    {
+     "name": "Do",
+     "kind": "method",
+     "recv": "Once"
+    },
+    {
+     "name": "Get",
+     "kind": "method",
+     "recv": "Pool"
+    },
+    {
+     "name": "Put",
+     "kind": "method",
+     "recv": "Pool"
+    },
+    {
+     "name": "Lock",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "RLock",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "RLocker",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "RUnlock",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "TryLock",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "TryRLock",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "Unlock",
+     "kind": "method",
+     "recv": "RWMutex"
+    },
+    {
+     "name": "Add",
+     "kind": "method",
+     "recv": "WaitGroup"
+    },
+    {
+     "name": "Done",
+     "kind": "method",
+     "recv": "WaitGroup"
+    },
+    {
+     "name": "Go",
+     "kind": "method",
+     "recv": "WaitGroup"
+    },
+    {
+     "name": "Wait",
+     "kind": "method",
+     "recv": "WaitGroup"
+    }
+   ],
+   "time": [
+    {
+     "name": "ANSIC",
+     "kind": "const"
+    },
+    {
+     "name": "After",
+     "kind": "func"
+    },
+    {
+     "name": "AfterFunc",
+     "kind": "func"
+    },
+    {
+     "name": "April",
+     "kind": "const"
+    },
+    {
+     "name": "August",
+     "kind": "const"
+    },
+    {
+     "name": "Date",
+     "kind": "func"
+    },
+    {
+     "name": "DateOnly",
+     "kind": "const"
+    },
+    {
+     "name": "DateTime",
+     "kind": "const"
+    },
+    {
+     "name": "December",
+     "kind": "const"
+    },
+    {
+     "name": "Duration",
+     "kind": "type"
+    },
+    {
+     "name": "February",
+     "kind": "const"
+    },
+    {
+     "name": "FixedZone",
+     "kind": "func"
+    },
+    {
+     "name": "Friday",
+     "kind": "const"
+    },
+    {
+     "name": "Hour",
+     "kind": "const"
+    },
+    {
+     "name": "January",
+     "kind": "const"
+    },
+    {
+     "name": "July",
+     "kind": "const"
+    },
+    {
+     "name": "June",
+     "kind": "const"
+    },
+    {
+     "name": "Kitchen",
+     "kind": "const"
+    },
+    {
+     "name": "Layout",
+     "kind": "const"
+    },
+    {
+     "name": "LoadLocation",
+     "kind": "func"
+    },
+    {
+     "name": "LoadLocationFromTZData",
+     "kind": "func"
+    },
+    {
+     "name": "Local",
+     "kind": "var"
+    },
+    {
+     "name": "Location",
+     "kind": "type"
+    },
+    {
+     "name": "March",
+     "kind": "const"
+    },
+    {
+     "name": "May",
+     "kind": "const"
+    },
+    {
+     "name": "Microsecond",
+     "kind": "const"
+    },
+    {
+     "name": "Millisecond",
+     "kind": "const"
+    },
+    {
+     "name": "Minute",
+     "kind": "const"
+    },
+    {
+     "name": "Monday",
+     "kind": "const"
+    },
+    {
+     "name": "Month",
+     "kind": "type"
+    },
+    {
+     "name": "Nanosecond",
+     "kind": "const"
+    },
+    {
+     "name": "NewTicker",
+     "kind": "func"
+    },
+    {
+     "name": "NewTimer",
+     "kind": "func"
+    },
+    {
+     "name": "November",
+     "kind": "const"
+    },
+    {
+     "name": "Now",
+     "kind": "func"
+    },
+    {
+     "name": "October",
+     "kind": "const"
+    },
+    {
+     "name": "Parse",
+     "kind": "func"
+    },
+    {
+     "name": "ParseDuration",
+     "kind": "func"
+    },
+    {
+     "name": "ParseError",
+     "kind": "type"
+    },
+    {
+     "name": "ParseInLocation",
+     "kind": "func"
+    },
+    {
+     "name": "RFC1123",
+     "kind": "const"
+    },
+    {
+     "name": "RFC1123Z",
+     "kind": "const"
+    },
+    {
+     "name": "RFC3339",
+     "kind": "const"
+    },
+    {
+     "name": "RFC3339Nano",
+     "kind": "const"
+    },
+    {
+     "name": "RFC822",
+     "kind": "const"
+    },
+    {
+     "name": "RFC822Z",
+     "kind": "const"
+    },
+    {
+     "name": "RFC850",
+     "kind": "const"
+    },
+    {
+     "name": "RubyDate",
+     "kind": "const"
+    },
+    {
+     "name": "Saturday",
+     "kind": "const"
+    },
+    {
+     "name": "Second",
+     "kind": "const"
+    },
+    {
+     "name": "September",
+     "kind": "const"
+    },
+    {
+     "name": "Since",
+     "kind": "func"
+    },
+    {
+     "name": "Sleep",
+     "kind": "func"
+    },
+    {
+     "name": "Stamp",
+     "kind": "const"
+    },
+    {
+     "name": "StampMicro",
+     "kind": "const"
+    },
+    {
+     "name": "StampMilli",
+     "kind": "const"
+    },
+    {
+     "name": "StampNano",
+     "kind": "const"
+    },
+    {
+     "name": "Sunday",
+     "kind": "const"
+    },
+    {
+     "name": "Thursday",
+     "kind": "const"
+    },
+    {
+     "name": "Tick",
+     "kind": "func"
+    },
+    {
+     "name": "Ticker",
+     "kind": "type"
+    },
+    {
+     "name": "Time",
+     "kind": "type"
+    },
+    {
+     "name": "TimeOnly",
+     "kind": "const"
+    },
+    {
+     "name": "Timer",
+     "kind": "type"
+    },
+    {
+     "name": "Tuesday",
+     "kind": "const"
+    },
+    {
+     "name": "UTC",
+     "kind": "var"
+    },
+    {
+     "name": "Unix",
+     "kind": "func"
+    },
+    {
+     "name": "UnixDate",
+     "kind": "const"
+    },
+    {
+     "name": "UnixMicro",
+     "kind": "func"
+    },
+    {
+     "name": "UnixMilli",
+     "kind": "func"
+    },
+    {
+     "name": "Until",
+     "kind": "func"
+    },
+    {
+     "name": "Wednesday",
+     "kind": "const"
+    },
+    {
+     "name": "Weekday",
+     "kind": "type"
+    },
+    {
+     "name": "Abs",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Hours",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Microseconds",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Milliseconds",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Minutes",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Nanoseconds",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Round",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Seconds",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "Truncate",
+     "kind": "method",
+     "recv": "Duration"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "Location"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "Month"
+    },
+    {
+     "name": "Error",
+     "kind": "method",
+     "recv": "ParseError"
+    },
+    {
+     "name": "Reset",
+     "kind": "method",
+     "recv": "Ticker"
+    },
+    {
+     "name": "Stop",
+     "kind": "method",
+     "recv": "Ticker"
+    },
+    {
+     "name": "Add",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "AddDate",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "After",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "AppendBinary",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "AppendFormat",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "AppendText",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Before",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Clock",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Compare",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Date",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Day",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Equal",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Format",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "GoString",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "GobDecode",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "GobEncode",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Hour",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "ISOWeek",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "In",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "IsDST",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "IsZero",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Local",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Location",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "MarshalBinary",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "MarshalJSON",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "MarshalText",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Minute",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Month",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Nanosecond",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Round",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Second",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Sub",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Truncate",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UTC",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Unix",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UnixMicro",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UnixMilli",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UnixNano",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UnmarshalBinary",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UnmarshalJSON",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "UnmarshalText",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Weekday",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Year",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "YearDay",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Zone",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "ZoneBounds",
+     "kind": "method",
+     "recv": "Time"
+    },
+    {
+     "name": "Reset",
+     "kind": "method",
+     "recv": "Timer"
+    },
+    {
+     "name": "Stop",
+     "kind": "method",
+     "recv": "Timer"
+    },
+    {
+     "name": "String",
+     "kind": "method",
+     "recv": "Weekday"
+    }
+   ],
+   "unicode": [
+    {
+     "name": "ASCII_Hex_Digit",
+     "kind": "var"
+    },
+    {
+     "name": "Adlam",
+     "kind": "var"
+    },
+    {
+     "name": "Ahom",
+     "kind": "var"
+    },
+    {
+     "name": "Anatolian_Hieroglyphs",
+     "kind": "var"
+    },
+    {
+     "name": "Arabic",
+     "kind": "var"
+    },
+    {
+     "name": "Armenian",
+     "kind": "var"
+    },
+    {
+     "name": "Avestan",
+     "kind": "var"
+    },
+    {
+     "name": "AzeriCase",
+     "kind": "var"
+    },
+    {
+     "name": "Balinese",
+     "kind": "var"
+    },
+    {
+     "name": "Bamum",
+     "kind": "var"
+    },
+    {
+     "name": "Bassa_Vah",
+     "kind": "var"
+    },
+    {
+     "name": "Batak",
+     "kind": "var"
+    },
+    {
+     "name": "Bengali",
+     "kind": "var"
+    },
+    {
+     "name": "Beria_Erfe",
+     "kind": "var"
+    },
+    {
+     "name": "Bhaiksuki",
+     "kind": "var"
+    },
+    {
+     "name": "Bidi_Control",
+     "kind": "var"
+    },
+    {
+     "name": "Bopomofo",
+     "kind": "var"
+    },
+    {
+     "name": "Brahmi",
+     "kind": "var"
+    },
+    {
+     "name": "Braille",
+     "kind": "var"
+    },
+    {
+     "name": "Buginese",
+     "kind": "var"
+    },
+    {
+     "name": "Buhid",
+     "kind": "var"
+    },
+    {
+     "name": "C",
+     "kind": "var"
+    },
+    {
+     "name": "Canadian_Aboriginal",
+     "kind": "var"
+    },
+    {
+     "name": "Carian",
+     "kind": "var"
+    },
+    {
+     "name": "CaseRange",
+     "kind": "type"
+    },
+    {
+     "name": "CaseRanges",
+     "kind": "var"
+    },
+    {
+     "name": "Categories",
+     "kind": "var"
+    },
+    {
+     "name": "CategoryAliases",
+     "kind": "var"
+    },
+    {
+     "name": "Caucasian_Albanian",
+     "kind": "var"
+    },
+    {
+     "name": "Cc",
+     "kind": "var"
+    },
+    {
+     "name": "Cf",
+     "kind": "var"
+    },
+    {
+     "name": "Chakma",
+     "kind": "var"
+    },
+    {
+     "name": "Cham",
+     "kind": "var"
+    },
+    {
+     "name": "Cherokee",
+     "kind": "var"
+    },
+    {
+     "name": "Chorasmian",
+     "kind": "var"
+    },
+    {
+     "name": "Cn",
+     "kind": "var"
+    },
+    {
+     "name": "Co",
+     "kind": "var"
+    },
+    {
+     "name": "Common",
+     "kind": "var"
+    },
+    {
+     "name": "Coptic",
+     "kind": "var"
+    },
+    {
+     "name": "Cs",
+     "kind": "var"
+    },
+    {
+     "name": "Cuneiform",
+     "kind": "var"
+    },
+    {
+     "name": "Cypriot",
+     "kind": "var"
+    },
+    {
+     "name": "Cypro_Minoan",
+     "kind": "var"
+    },
+    {
+     "name": "Cyrillic",
+     "kind": "var"
+    },
+    {
+     "name": "Dash",
+     "kind": "var"
+    },
+    {
+     "name": "Deprecated",
+     "kind": "var"
+    },
+    {
+     "name": "Deseret",
+     "kind": "var"
+    },
+    {
+     "name": "Devanagari",
+     "kind": "var"
+    },
+    {
+     "name": "Diacritic",
+     "kind": "var"
+    },
+    {
+     "name": "Digit",
+     "kind": "var"
+    },
+    {
+     "name": "Dives_Akuru",
+     "kind": "var"
+    },
+    {
+     "name": "Dogra",
+     "kind": "var"
+    },
+    {
+     "name": "Duployan",
+     "kind": "var"
+    },
+    {
+     "name": "Egyptian_Hieroglyphs",
+     "kind": "var"
+    },
+    {
+     "name": "Elbasan",
+     "kind": "var"
+    },
+    {
+     "name": "Elymaic",
+     "kind": "var"
+    },
+    {
+     "name": "Ethiopic",
+     "kind": "var"
+    },
+    {
+     "name": "Extender",
+     "kind": "var"
+    },
+    {
+     "name": "FoldCategory",
+     "kind": "var"
+    },
+    {
+     "name": "FoldScript",
+     "kind": "var"
+    },
+    {
+     "name": "Garay",
+     "kind": "var"
+    },
+    {
+     "name": "Georgian",
+     "kind": "var"
+    },
+    {
+     "name": "Glagolitic",
+     "kind": "var"
+    },
+    {
+     "name": "Gothic",
+     "kind": "var"
+    },
+    {
+     "name": "Grantha",
+     "kind": "var"
+    },
+    {
+     "name": "GraphicRanges",
+     "kind": "var"
+    },
+    {
+     "name": "Greek",
+     "kind": "var"
+    },
+    {
+     "name": "Gujarati",
+     "kind": "var"
+    },
+    {
+     "name": "Gunjala_Gondi",
+     "kind": "var"
+    },
+    {
+     "name": "Gurmukhi",
+     "kind": "var"
+    },
+    {
+     "name": "Gurung_Khema",
+     "kind": "var"
+    },
+    {
+     "name": "Han",
+     "kind": "var"
+    },
+    {
+     "name": "Hangul",
+     "kind": "var"
+    },
+    {
+     "name": "Hanifi_Rohingya",
+     "kind": "var"
+    },
+    {
+     "name": "Hanunoo",
+     "kind": "var"
+    },
+    {
+     "name": "Hatran",
+     "kind": "var"
+    },
+    {
+     "name": "Hebrew",
+     "kind": "var"
+    },
+    {
+     "name": "Hex_Digit",
+     "kind": "var"
+    },
+    {
+     "name": "Hiragana",
+     "kind": "var"
+    },
+    {
+     "name": "Hyphen",
+     "kind": "var"
+    },
+    {
+     "name": "IDS_Binary_Operator",
+     "kind": "var"
+    },
+    {
+     "name": "IDS_Trinary_Operator",
+     "kind": "var"
+    },
+    {
+     "name": "IDS_Unary_Operator",
+     "kind": "var"
+    },
+    {
+     "name": "ID_Compat_Math_Continue",
+     "kind": "var"
+    },
+    {
+     "name": "ID_Compat_Math_Start",
+     "kind": "var"
+    },
+    {
+     "name": "Ideographic",
+     "kind": "var"
+    },
+    {
+     "name": "Imperial_Aramaic",
+     "kind": "var"
+    },
+    {
+     "name": "In",
+     "kind": "func"
+    },
+    {
+     "name": "Inherited",
+     "kind": "var"
+    },
+    {
+     "name": "Inscriptional_Pahlavi",
+     "kind": "var"
+    },
+    {
+     "name": "Inscriptional_Parthian",
+     "kind": "var"
+    },
+    {
+     "name": "Is",
+     "kind": "func"
+    },
+    {
+     "name": "IsControl",
+     "kind": "func"
+    },
+    {
+     "name": "IsDigit",
+     "kind": "func"
+    },
+    {
+     "name": "IsGraphic",
+     "kind": "func"
+    },
+    {
+     "name": "IsLetter",
+     "kind": "func"
+    },
+    {
+     "name": "IsLower",
+     "kind": "func"
+    },
+    {
+     "name": "IsMark",
+     "kind": "func"
+    },
+    {
+     "name": "IsNumber",
+     "kind": "func"
+    },
+    {
+     "name": "IsOneOf",
+     "kind": "func"
+    },
+    {
+     "name": "IsPrint",
+     "kind": "func"
+    },
+    {
+     "name": "IsPunct",
+     "kind": "func"
+    },
+    {
+     "name": "IsSpace",
+     "kind": "func"
+    },
+    {
+     "name": "IsSymbol",
+     "kind": "func"
+    },
+    {
+     "name": "IsTitle",
+     "kind": "func"
+    },
+    {
+     "name": "IsUpper",
+     "kind": "func"
+    },
+    {
+     "name": "Javanese",
+     "kind": "var"
+    },
+    {
+     "name": "Join_Control",
+     "kind": "var"
+    },
+    {
+     "name": "Kaithi",
+     "kind": "var"
+    },
+    {
+     "name": "Kannada",
+     "kind": "var"
+    },
+    {
+     "name": "Katakana",
+     "kind": "var"
+    },
+    {
+     "name": "Kawi",
+     "kind": "var"
+    },
+    {
+     "name": "Kayah_Li",
+     "kind": "var"
+    },
+    {
+     "name": "Kharoshthi",
+     "kind": "var"
+    },
+    {
+     "name": "Khitan_Small_Script",
+     "kind": "var"
+    },
+    {
+     "name": "Khmer",
+     "kind": "var"
+    },
+    {
+     "name": "Khojki",
+     "kind": "var"
+    },
+    {
+     "name": "Khudawadi",
+     "kind": "var"
+    },
+    {
+     "name": "Kirat_Rai",
+     "kind": "var"
+    },
+    {
+     "name": "L",
+     "kind": "var"
+    },
+    {
+     "name": "LC",
+     "kind": "var"
+    },
+    {
+     "name": "Lao",
+     "kind": "var"
+    },
+    {
+     "name": "Latin",
+     "kind": "var"
+    },
+    {
+     "name": "Lepcha",
+     "kind": "var"
+    },
+    {
+     "name": "Letter",
+     "kind": "var"
+    },
+    {
+     "name": "Limbu",
+     "kind": "var"
+    },
+    {
+     "name": "Linear_A",
+     "kind": "var"
+    },
+    {
+     "name": "Linear_B",
+     "kind": "var"
+    },
+    {
+     "name": "Lisu",
+     "kind": "var"
+    },
+    {
+     "name": "Ll",
+     "kind": "var"
+    },
+    {
+     "name": "Lm",
+     "kind": "var"
+    },
+    {
+     "name": "Lo",
+     "kind": "var"
+    },
+    {
+     "name": "Logical_Order_Exception",
+     "kind": "var"
+    },
+    {
+     "name": "Lower",
+     "kind": "var"
+    },
+    {
+     "name": "LowerCase",
+     "kind": "const"
+    },
+    {
+     "name": "Lt",
+     "kind": "var"
+    },
+    {
+     "name": "Lu",
+     "kind": "var"
+    },
+    {
+     "name": "Lycian",
+     "kind": "var"
+    },
+    {
+     "name": "Lydian",
+     "kind": "var"
+    },
+    {
+     "name": "M",
+     "kind": "var"
+    },
+    {
+     "name": "Mahajani",
+     "kind": "var"
+    },
+    {
+     "name": "Makasar",
+     "kind": "var"
+    },
+    {
+     "name": "Malayalam",
+     "kind": "var"
+    },
+    {
+     "name": "Mandaic",
+     "kind": "var"
+    },
+    {
+     "name": "Manichaean",
+     "kind": "var"
+    },
+    {
+     "name": "Marchen",
+     "kind": "var"
+    },
+    {
+     "name": "Mark",
+     "kind": "var"
+    },
+    {
+     "name": "Masaram_Gondi",
+     "kind": "var"
+    },
+    {
+     "name": "MaxASCII",
+     "kind": "const"
+    },
+    {
+     "name": "MaxCase",
+     "kind": "const"
+    },
+    {
+     "name": "MaxLatin1",
+     "kind": "const"
+    },
+    {
+     "name": "MaxRune",
+     "kind": "const"
+    },
+    {
+     "name": "Mc",
+     "kind": "var"
+    },
+    {
+     "name": "Me",
+     "kind": "var"
+    },
+    {
+     "name": "Medefaidrin",
+     "kind": "var"
+    },
+    {
+     "name": "Meetei_Mayek",
+     "kind": "var"
+    },
+    {
+     "name": "Mende_Kikakui",
+     "kind": "var"
+    },
+    {
+     "name": "Meroitic_Cursive",
+     "kind": "var"
+    },
+    {
+     "name": "Meroitic_Hieroglyphs",
+     "kind": "var"
+    },
+    {
+     "name": "Miao",
+     "kind": "var"
+    },
+    {
+     "name": "Mn",
+     "kind": "var"
+    },
+    {
+     "name": "Modi",
+     "kind": "var"
+    },
+    {
+     "name": "Modifier_Combining_Mark",
+     "kind": "var"
+    },
+    {
+     "name": "Mongolian",
+     "kind": "var"
+    },
+    {
+     "name": "Mro",
+     "kind": "var"
+    },
+    {
+     "name": "Multani",
+     "kind": "var"
+    },
+    {
+     "name": "Myanmar",
+     "kind": "var"
+    },
+    {
+     "name": "N",
+     "kind": "var"
+    },
+    {
+     "name": "Nabataean",
+     "kind": "var"
+    },
+    {
+     "name": "Nag_Mundari",
+     "kind": "var"
+    },
+    {
+     "name": "Nandinagari",
+     "kind": "var"
+    },
+    {
+     "name": "Nd",
+     "kind": "var"
+    },
+    {
+     "name": "New_Tai_Lue",
+     "kind": "var"
+    },
+    {
+     "name": "Newa",
+     "kind": "var"
+    },
+    {
+     "name": "Nko",
+     "kind": "var"
+    },
+    {
+     "name": "Nl",
+     "kind": "var"
+    },
+    {
+     "name": "No",
+     "kind": "var"
+    },
+    {
+     "name": "Noncharacter_Code_Point",
+     "kind": "var"
+    },
+    {
+     "name": "Number",
+     "kind": "var"
+    },
+    {
+     "name": "Nushu",
+     "kind": "var"
+    },
+    {
+     "name": "Nyiakeng_Puachue_Hmong",
+     "kind": "var"
+    },
+    {
+     "name": "Ogham",
+     "kind": "var"
+    },
+    {
+     "name": "Ol_Chiki",
+     "kind": "var"
+    },
+    {
+     "name": "Ol_Onal",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Hungarian",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Italic",
+     "kind": "var"
+    },
+    {
+     "name": "Old_North_Arabian",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Permic",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Persian",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Sogdian",
+     "kind": "var"
+    },
+    {
+     "name": "Old_South_Arabian",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Turkic",
+     "kind": "var"
+    },
+    {
+     "name": "Old_Uyghur",
+     "kind": "var"
+    },
+    {
+     "name": "Oriya",
+     "kind": "var"
+    },
+    {
+     "name": "Osage",
+     "kind": "var"
+    },
+    {
+     "name": "Osmanya",
+     "kind": "var"
+    },
+    {
+     "name": "Other",
+     "kind": "var"
+    },
+    {
+     "name": "Other_Alphabetic",
+     "kind": "var"
+    },
+    {
+     "name": "Other_Default_Ignorable_Code_Point",
+     "kind": "var"
+    },
+    {
+     "name": "Other_Grapheme_Extend",
+     "kind": "var"
+    },
+    {
+     "name": "Other_ID_Continue",
+     "kind": "var"
+    },
+    {
+     "name": "Other_ID_Start",
+     "kind": "var"
+    },
+    {
+     "name": "Other_Lowercase",
+     "kind": "var"
+    },
+    {
+     "name": "Other_Math",
+     "kind": "var"
+    },
+    {
+     "name": "Other_Uppercase",
+     "kind": "var"
+    },
+    {
+     "name": "P",
+     "kind": "var"
+    },
+    {
+     "name": "Pahawh_Hmong",
+     "kind": "var"
+    },
+    {
+     "name": "Palmyrene",
+     "kind": "var"
+    },
+    {
+     "name": "Pattern_Syntax",
+     "kind": "var"
+    },
+    {
+     "name": "Pattern_White_Space",
+     "kind": "var"
+    },
+    {
+     "name": "Pau_Cin_Hau",
+     "kind": "var"
+    },
+    {
+     "name": "Pc",
+     "kind": "var"
+    },
+    {
+     "name": "Pd",
+     "kind": "var"
+    },
+    {
+     "name": "Pe",
+     "kind": "var"
+    },
+    {
+     "name": "Pf",
+     "kind": "var"
+    },
+    {
+     "name": "Phags_Pa",
+     "kind": "var"
+    },
+    {
+     "name": "Phoenician",
+     "kind": "var"
+    },
+    {
+     "name": "Pi",
+     "kind": "var"
+    },
+    {
+     "name": "Po",
+     "kind": "var"
+    },
+    {
+     "name": "Prepended_Concatenation_Mark",
+     "kind": "var"
+    },
+    {
+     "name": "PrintRanges",
+     "kind": "var"
+    },
+    {
+     "name": "Properties",
+     "kind": "var"
+    },
+    {
+     "name": "Ps",
+     "kind": "var"
+    },
+    {
+     "name": "Psalter_Pahlavi",
+     "kind": "var"
+    },
+    {
+     "name": "Punct",
+     "kind": "var"
+    },
+    {
+     "name": "Quotation_Mark",
+     "kind": "var"
+    },
+    {
+     "name": "Radical",
+     "kind": "var"
+    },
+    {
+     "name": "Range16",
+     "kind": "type"
+    },
+    {
+     "name": "Range32",
+     "kind": "type"
+    },
+    {
+     "name": "RangeTable",
+     "kind": "type"
+    },
+    {
+     "name": "Regional_Indicator",
+     "kind": "var"
+    },
+    {
+     "name": "Rejang",
+     "kind": "var"
+    },
+    {
+     "name": "ReplacementChar",
+     "kind": "const"
+    },
+    {
+     "name": "Runic",
+     "kind": "var"
+    },
+    {
+     "name": "S",
+     "kind": "var"
+    },
+    {
+     "name": "STerm",
+     "kind": "var"
+    },
+    {
+     "name": "Samaritan",
+     "kind": "var"
+    },
+    {
+     "name": "Saurashtra",
+     "kind": "var"
+    },
+    {
+     "name": "Sc",
+     "kind": "var"
+    },
+    {
+     "name": "Scripts",
+     "kind": "var"
+    },
+    {
+     "name": "Sentence_Terminal",
+     "kind": "var"
+    },
+    {
+     "name": "Sharada",
+     "kind": "var"
+    },
+    {
+     "name": "Shavian",
+     "kind": "var"
+    },
+    {
+     "name": "Siddham",
+     "kind": "var"
+    },
+    {
+     "name": "Sidetic",
+     "kind": "var"
+    },
+    {
+     "name": "SignWriting",
+     "kind": "var"
+    },
+    {
+     "name": "SimpleFold",
+     "kind": "func"
+    },
+    {
+     "name": "Sinhala",
+     "kind": "var"
+    },
+    {
+     "name": "Sk",
+     "kind": "var"
+    },
+    {
+     "name": "Sm",
+     "kind": "var"
+    },
+    {
+     "name": "So",
+     "kind": "var"
+    },
+    {
+     "name": "Soft_Dotted",
+     "kind": "var"
+    },
+    {
+     "name": "Sogdian",
+     "kind": "var"
+    },
+    {
+     "name": "Sora_Sompeng",
+     "kind": "var"
+    },
+    {
+     "name": "Soyombo",
+     "kind": "var"
+    },
+    {
+     "name": "Space",
+     "kind": "var"
+    },
+    {
+     "name": "SpecialCase",
+     "kind": "type"
+    },
+    {
+     "name": "Sundanese",
+     "kind": "var"
+    },
+    {
+     "name": "Sunuwar",
+     "kind": "var"
+    },
+    {
+     "name": "Syloti_Nagri",
+     "kind": "var"
+    },
+    {
+     "name": "Symbol",
+     "kind": "var"
+    },
+    {
+     "name": "Syriac",
+     "kind": "var"
+    },
+    {
+     "name": "Tagalog",
+     "kind": "var"
+    },
+    {
+     "name": "Tagbanwa",
+     "kind": "var"
+    },
+    {
+     "name": "Tai_Le",
+     "kind": "var"
+    },
+    {
+     "name": "Tai_Tham",
+     "kind": "var"
+    },
+    {
+     "name": "Tai_Viet",
+     "kind": "var"
+    },
+    {
+     "name": "Tai_Yo",
+     "kind": "var"
+    },
+    {
+     "name": "Takri",
+     "kind": "var"
+    },
+    {
+     "name": "Tamil",
+     "kind": "var"
+    },
+    {
+     "name": "Tangsa",
+     "kind": "var"
+    },
+    {
+     "name": "Tangut",
+     "kind": "var"
+    },
+    {
+     "name": "Telugu",
+     "kind": "var"
+    },
+    {
+     "name": "Terminal_Punctuation",
+     "kind": "var"
+    },
+    {
+     "name": "Thaana",
+     "kind": "var"
+    },
+    {
+     "name": "Thai",
+     "kind": "var"
+    },
+    {
+     "name": "Tibetan",
+     "kind": "var"
+    },
+    {
+     "name": "Tifinagh",
+     "kind": "var"
+    },
+    {
+     "name": "Tirhuta",
+     "kind": "var"
+    },
+    {
+     "name": "Title",
+     "kind": "var"
+    },
+    {
+     "name": "TitleCase",
+     "kind": "const"
+    },
+    {
+     "name": "To",
+     "kind": "func"
+    },
+    {
+     "name": "ToLower",
+     "kind": "func"
+    },
+    {
+     "name": "ToTitle",
+     "kind": "func"
+    },
+    {
+     "name": "ToUpper",
+     "kind": "func"
+    },
+    {
+     "name": "Todhri",
+     "kind": "var"
+    },
+    {
+     "name": "Tolong_Siki",
+     "kind": "var"
+    },
+    {
+     "name": "Toto",
+     "kind": "var"
+    },
+    {
+     "name": "Tulu_Tigalari",
+     "kind": "var"
+    },
+    {
+     "name": "TurkishCase",
+     "kind": "var"
+    },
+    {
+     "name": "Ugaritic",
+     "kind": "var"
+    },
+    {
+     "name": "Unified_Ideograph",
+     "kind": "var"
+    },
+    {
+     "name": "Upper",
+     "kind": "var"
+    },
+    {
+     "name": "UpperCase",
+     "kind": "const"
+    },
+    {
+     "name": "UpperLower",
+     "kind": "const"
+    },
+    {
+     "name": "Vai",
+     "kind": "var"
+    },
+    {
+     "name": "Variation_Selector",
+     "kind": "var"
+    },
+    {
+     "name": "Version",
+     "kind": "const"
+    },
+    {
+     "name": "Vithkuqi",
+     "kind": "var"
+    },
+    {
+     "name": "Wancho",
+     "kind": "var"
+    },
+    {
+     "name": "Warang_Citi",
+     "kind": "var"
+    },
+    {
+     "name": "White_Space",
+     "kind": "var"
+    },
+    {
+     "name": "Yezidi",
+     "kind": "var"
+    },
+    {
+     "name": "Yi",
+     "kind": "var"
+    },
+    {
+     "name": "Z",
+     "kind": "var"
+    },
+    {
+     "name": "Zanabazar_Square",
+     "kind": "var"
+    },
+    {
+     "name": "Zl",
+     "kind": "var"
+    },
+    {
+     "name": "Zp",
+     "kind": "var"
+    },
+    {
+     "name": "Zs",
+     "kind": "var"
+    },
+    {
+     "name": "ToLower",
+     "kind": "method",
+     "recv": "SpecialCase"
+    },
+    {
+     "name": "ToTitle",
+     "kind": "method",
+     "recv": "SpecialCase"
+    },
+    {
+     "name": "ToUpper",
+     "kind": "method",
+     "recv": "SpecialCase"
+    }
+   ]
+  }
+ },
+ "classified": {
+  "packages": {
+   "archive/tar": "unsupported",
+   "archive/zip": "unsupported",
+   "bufio": "supported",
+   "bytes": "unsupported",
+   "cmp": "supported",
+   "compress/bzip2": "unsupported",
+   "compress/flate": "unsupported",
+   "compress/gzip": "unsupported",
+   "compress/lzw": "unsupported",
+   "compress/zlib": "unsupported",
+   "container/heap": "unsupported",
+   "container/list": "unsupported",
+   "container/ring": "unsupported",
+   "context": "unsupported",
+   "crypto": "unsupported",
+   "crypto/aes": "unsupported",
+   "crypto/cipher": "unsupported",
+   "crypto/des": "unsupported",
+   "crypto/dsa": "unsupported",
+   "crypto/ecdh": "unsupported",
+   "crypto/ecdsa": "unsupported",
+   "crypto/ed25519": "unsupported",
+   "crypto/elliptic": "unsupported",
+   "crypto/fips140": "unsupported",
+   "crypto/hkdf": "unsupported",
+   "crypto/hmac": "unsupported",
+   "crypto/hpke": "unsupported",
+   "crypto/md5": "unsupported",
+   "crypto/mldsa": "unsupported",
+   "crypto/mlkem": "unsupported",
+   "crypto/mlkem/mlkemtest": "unsupported",
+   "crypto/pbkdf2": "unsupported",
+   "crypto/rand": "unsupported",
+   "crypto/rc4": "unsupported",
+   "crypto/rsa": "unsupported",
+   "crypto/sha1": "unsupported",
+   "crypto/sha256": "unsupported",
+   "crypto/sha3": "unsupported",
+   "crypto/sha512": "unsupported",
+   "crypto/subtle": "unsupported",
+   "crypto/tls": "unsupported",
+   "crypto/x509": "unsupported",
+   "crypto/x509/pkix": "unsupported",
+   "database/sql": "unsupported",
+   "database/sql/driver": "unsupported",
+   "debug/buildinfo": "unsupported",
+   "debug/dwarf": "unsupported",
+   "debug/elf": "unsupported",
+   "debug/gosym": "unsupported",
+   "debug/macho": "unsupported",
+   "debug/pe": "unsupported",
+   "debug/plan9obj": "unsupported",
+   "embed": "unsupported",
+   "encoding": "unsupported",
+   "encoding/ascii85": "unsupported",
+   "encoding/asn1": "unsupported",
+   "encoding/base32": "unsupported",
+   "encoding/base64": "unsupported",
+   "encoding/binary": "unsupported",
+   "encoding/csv": "unsupported",
+   "encoding/gob": "unsupported",
+   "encoding/hex": "unsupported",
+   "encoding/json": "unsupported",
+   "encoding/json/jsontext": "unsupported",
+   "encoding/json/v2": "unsupported",
+   "encoding/pem": "unsupported",
+   "encoding/xml": "unsupported",
+   "errors": "supported",
+   "expvar": "unsupported",
+   "flag": "unsupported",
+   "fmt": "supported",
+   "go/ast": "unsupported",
+   "go/build": "unsupported",
+   "go/build/constraint": "unsupported",
+   "go/constant": "unsupported",
+   "go/doc": "unsupported",
+   "go/doc/comment": "unsupported",
+   "go/format": "unsupported",
+   "go/importer": "unsupported",
+   "go/parser": "unsupported",
+   "go/printer": "unsupported",
+   "go/scanner": "unsupported",
+   "go/token": "unsupported",
+   "go/types": "unsupported",
+   "go/version": "unsupported",
+   "hash": "unsupported",
+   "hash/adler32": "unsupported",
+   "hash/crc32": "unsupported",
+   "hash/crc64": "unsupported",
+   "hash/fnv": "unsupported",
+   "hash/maphash": "unsupported",
+   "html": "unsupported",
+   "html/template": "unsupported",
+   "image": "unsupported",
+   "image/color": "unsupported",
+   "image/color/palette": "unsupported",
+   "image/draw": "unsupported",
+   "image/gif": "unsupported",
+   "image/jpeg": "unsupported",
+   "image/png": "unsupported",
+   "index/suffixarray": "unsupported",
+   "io": "supported",
+   "io/fs": "unsupported",
+   "io/ioutil": "unsupported",
+   "iter": "supported",
+   "log": "unsupported",
+   "log/slog": "unsupported",
+   "log/syslog": "unsupported",
+   "maps": "supported",
+   "math": "supported",
+   "math/big": "unsupported",
+   "math/bits": "unsupported",
+   "math/cmplx": "unsupported",
+   "math/rand": "unsupported",
+   "math/rand/v2": "unsupported",
+   "mime": "unsupported",
+   "mime/multipart": "unsupported",
+   "mime/quotedprintable": "unsupported",
+   "net": "unsupported",
+   "net/http": "unsupported",
+   "net/http/cgi": "unsupported",
+   "net/http/cookiejar": "unsupported",
+   "net/http/fcgi": "unsupported",
+   "net/http/httptest": "unsupported",
+   "net/http/httptrace": "unsupported",
+   "net/http/httputil": "unsupported",
+   "net/http/pprof": "unsupported",
+   "net/mail": "unsupported",
+   "net/netip": "unsupported",
+   "net/rpc": "unsupported",
+   "net/rpc/jsonrpc": "unsupported",
+   "net/smtp": "unsupported",
+   "net/textproto": "unsupported",
+   "net/url": "unsupported",
+   "os": "supported",
+   "os/exec": "unsupported",
+   "os/signal": "unsupported",
+   "os/user": "unsupported",
+   "path": "unsupported",
+   "path/filepath": "unsupported",
+   "plugin": "unsupported",
+   "reflect": "unsupported",
+   "regexp": "unsupported",
+   "regexp/syntax": "unsupported",
+   "runtime": "supported",
+   "runtime/cgo": "unsupported",
+   "runtime/coverage": "unsupported",
+   "runtime/debug": "unsupported",
+   "runtime/metrics": "unsupported",
+   "runtime/pprof": "unsupported",
+   "runtime/race": "unsupported",
+   "runtime/trace": "unsupported",
+   "slices": "supported",
+   "sort": "supported",
+   "strconv": "supported",
+   "strings": "supported",
+   "structs": "unsupported",
+   "sync": "supported",
+   "sync/atomic": "unsupported",
+   "syscall": "unsupported",
+   "testing": "unsupported",
+   "testing/cryptotest": "unsupported",
+   "testing/fstest": "unsupported",
+   "testing/iotest": "unsupported",
+   "testing/quick": "unsupported",
+   "testing/slogtest": "unsupported",
+   "testing/synctest": "unsupported",
+   "text/scanner": "unsupported",
+   "text/tabwriter": "unsupported",
+   "text/template": "unsupported",
+   "text/template/parse": "unsupported",
+   "time": "supported",
+   "time/tzdata": "unsupported",
+   "unicode": "supported",
+   "unicode/utf16": "unsupported",
+   "unicode/utf8": "unsupported",
+   "unique": "unsupported",
+   "unsafe": "unsupported",
+   "uuid": "unsupported",
+   "weak": "unsupported"
+  },
+  "members": {
+   "bufio": {
+    "supported": [
+     "ErrInvalidUnreadByte",
+     "ErrInvalidUnreadRune",
+     "NewReader",
+     "NewScanner",
+     "Reader",
+     "ScanBytes",
+     "ScanLines",
+     "ScanRunes",
+     "ScanWords",
+     "Scanner",
+     "SplitFunc",
+     "Reader.ReadByte",
+     "Reader.ReadBytes",
+     "Reader.ReadLine",
+     "Reader.ReadRune",
+     "Reader.ReadString",
+     "Reader.UnreadByte",
+     "Reader.UnreadRune",
+     "Scanner.Bytes",
+     "Scanner.Err",
+     "Scanner.Scan",
+     "Scanner.Split",
+     "Scanner.Text"
+    ],
+    "unsupported": [
+     "ReadWriter",
+     "Writer",
+     "Writer.Available",
+     "Writer.AvailableBuffer",
+     "Writer.Buffered",
+     "Writer.Flush",
+     "Writer.ReadFrom",
+     "Writer.Reset",
+     "Writer.Size",
+     "Writer.Write",
+     "Writer.WriteByte",
+     "Writer.WriteRune",
+     "Writer.WriteString"
+    ],
+    "undeclared": [
+     "ErrAdvanceTooFar",
+     "ErrBadReadCount",
+     "ErrBufferFull",
+     "ErrFinalToken",
+     "ErrNegativeAdvance",
+     "ErrNegativeCount",
+     "ErrTooLong",
+     "MaxScanTokenSize",
+     "NewReadWriter",
+     "NewReaderSize",
+     "NewWriter",
+     "NewWriterSize",
+     "Reader.Buffered",
+     "Reader.Discard",
+     "Reader.Peek",
+     "Reader.Read",
+     "Reader.ReadSlice",
+     "Reader.Reset",
+     "Reader.Size",
+     "Reader.WriteTo",
+     "Scanner.Buffer"
+    ],
+    "internal-error": []
+   },
+   "cmp": {
+    "supported": [
+     "Compare",
+     "Less"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "Or"
+    ],
+    "internal-error": []
+   },
+   "errors": {
+    "supported": [
+     "As",
+     "Is",
+     "Join",
+     "New",
+     "Unwrap"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "AsType",
+     "ErrUnsupported"
+    ],
+    "internal-error": []
+   },
+   "fmt": {
+    "supported": [
+     "Errorf",
+     "Print",
+     "Printf",
+     "Println",
+     "Scan",
+     "Scanln",
+     "Sprint",
+     "Sprintf",
+     "Sprintln",
+     "Stringer"
+    ],
+    "unsupported": [
+     "Formatter",
+     "GoStringer",
+     "ScanState",
+     "Scanner",
+     "State"
+    ],
+    "undeclared": [
+     "Append",
+     "Appendf",
+     "Appendln",
+     "FormatString",
+     "Fprint",
+     "Fprintf",
+     "Fprintln",
+     "Fscan",
+     "Fscanf",
+     "Fscanln",
+     "Scanf",
+     "Sscan",
+     "Sscanf",
+     "Sscanln"
+    ],
+    "internal-error": []
+   },
+   "io": {
+    "supported": [
+     "EOF",
+     "Reader"
+    ],
+    "unsupported": [
+     "ByteReader",
+     "ByteScanner",
+     "ByteWriter",
+     "Closer",
+     "LimitedReader",
+     "OffsetWriter",
+     "PipeReader",
+     "PipeWriter",
+     "ReadCloser",
+     "ReadSeekCloser",
+     "ReadSeeker",
+     "ReadWriteCloser",
+     "ReadWriteSeeker",
+     "ReadWriter",
+     "ReaderAt",
+     "ReaderFrom",
+     "RuneReader",
+     "RuneScanner",
+     "SectionReader",
+     "Seeker",
+     "StringWriter",
+     "WriteCloser",
+     "WriteSeeker",
+     "Writer",
+     "WriterAt",
+     "WriterTo",
+     "LimitedReader.Read",
+     "OffsetWriter.Seek",
+     "OffsetWriter.Write",
+     "OffsetWriter.WriteAt",
+     "PipeReader.Close",
+     "PipeReader.CloseWithError",
+     "PipeReader.Read",
+     "PipeWriter.Close",
+     "PipeWriter.CloseWithError",
+     "PipeWriter.Write",
+     "SectionReader.Outer",
+     "SectionReader.Read",
+     "SectionReader.ReadAt",
+     "SectionReader.Seek",
+     "SectionReader.Size"
+    ],
+    "undeclared": [
+     "Copy",
+     "CopyBuffer",
+     "CopyN",
+     "Discard",
+     "ErrClosedPipe",
+     "ErrNoProgress",
+     "ErrShortBuffer",
+     "ErrShortWrite",
+     "ErrUnexpectedEOF",
+     "LimitReader",
+     "MultiReader",
+     "MultiWriter",
+     "NewOffsetWriter",
+     "NewSectionReader",
+     "NopCloser",
+     "Pipe",
+     "ReadAll",
+     "ReadAtLeast",
+     "ReadFull",
+     "SeekCurrent",
+     "SeekEnd",
+     "SeekStart",
+     "TeeReader",
+     "WriteString"
+    ],
+    "internal-error": []
+   },
+   "iter": {
+    "supported": [
+     "Pull",
+     "Pull2",
+     "Seq",
+     "Seq2"
+    ],
+    "unsupported": [],
+    "undeclared": [],
+    "internal-error": []
+   },
+   "maps": {
+    "supported": [
+     "All",
+     "Clone",
+     "Collect",
+     "Copy",
+     "DeleteFunc",
+     "Equal",
+     "Insert",
+     "Keys",
+     "Values"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "EqualFunc"
+    ],
+    "internal-error": []
+   },
+   "math": {
+    "supported": [
+     "Abs",
+     "Ceil",
+     "Cos",
+     "E",
+     "Floor",
+     "Hypot",
+     "Inf",
+     "IsNaN",
+     "Log",
+     "Max",
+     "MaxInt",
+     "MaxInt32",
+     "MaxInt64",
+     "MaxInt8",
+     "MaxUint8",
+     "Min",
+     "MinInt",
+     "MinInt32",
+     "MinInt64",
+     "Mod",
+     "NaN",
+     "Pi",
+     "Pow",
+     "Round",
+     "Sin",
+     "Sqrt",
+     "Trunc"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "Acos",
+     "Acosh",
+     "Asin",
+     "Asinh",
+     "Atan",
+     "Atan2",
+     "Atanh",
+     "Cbrt",
+     "Copysign",
+     "Cosh",
+     "Dim",
+     "Erf",
+     "Erfc",
+     "Erfcinv",
+     "Erfinv",
+     "Exp",
+     "Exp2",
+     "Expm1",
+     "FMA",
+     "Float32bits",
+     "Float32frombits",
+     "Float64bits",
+     "Float64frombits",
+     "Frexp",
+     "Gamma",
+     "Ilogb",
+     "IsInf",
+     "J0",
+     "J1",
+     "Jn",
+     "Ldexp",
+     "Lgamma",
+     "Ln10",
+     "Ln2",
+     "Log10",
+     "Log10E",
+     "Log1p",
+     "Log2",
+     "Log2E",
+     "Logb",
+     "MaxFloat32",
+     "MaxFloat64",
+     "MaxInt16",
+     "MaxUint",
+     "MaxUint16",
+     "MaxUint32",
+     "MaxUint64",
+     "MinInt16",
+     "MinInt8",
+     "Modf",
+     "Nextafter",
+     "Nextafter32",
+     "Phi",
+     "Pow10",
+     "Remainder",
+     "RoundToEven",
+     "Signbit",
+     "Sincos",
+     "Sinh",
+     "SmallestNonzeroFloat32",
+     "SmallestNonzeroFloat64",
+     "Sqrt2",
+     "SqrtE",
+     "SqrtPhi",
+     "SqrtPi",
+     "Tan",
+     "Tanh",
+     "Y0",
+     "Y1",
+     "Yn"
+    ],
+    "internal-error": []
+   },
+   "os": {
+    "supported": [
+     "Exit",
+     "Stdin"
+    ],
+    "unsupported": [
+     "DirEntry",
+     "File",
+     "FileInfo",
+     "FileMode",
+     "LinkError",
+     "PathError",
+     "ProcAttr",
+     "Process",
+     "ProcessState",
+     "Root",
+     "Signal",
+     "SyscallError",
+     "File.Chdir",
+     "File.Chmod",
+     "File.Chown",
+     "File.Close",
+     "File.Fd",
+     "File.Name",
+     "File.Read",
+     "File.ReadAt",
+     "File.ReadDir",
+     "File.ReadFrom",
+     "File.Readdir",
+     "File.Readdirnames",
+     "File.Seek",
+     "File.SetDeadline",
+     "File.SetReadDeadline",
+     "File.SetWriteDeadline",
+     "File.Stat",
+     "File.Sync",
+     "File.SyscallConn",
+     "File.Truncate",
+     "File.Write",
+     "File.WriteAt",
+     "File.WriteString",
+     "File.WriteTo",
+     "LinkError.Error",
+     "LinkError.Unwrap",
+     "Process.Kill",
+     "Process.Release",
+     "Process.Signal",
+     "Process.Wait",
+     "Process.WithHandle",
+     "ProcessState.ExitCode",
+     "ProcessState.Exited",
+     "ProcessState.Pid",
+     "ProcessState.String",
+     "ProcessState.Success",
+     "ProcessState.Sys",
+     "ProcessState.SysUsage",
+     "ProcessState.SystemTime",
+     "ProcessState.UserTime",
+     "Root.Chmod",
+     "Root.Chown",
+     "Root.Chtimes",
+     "Root.Close",
+     "Root.Create",
+     "Root.FS",
+     "Root.Lchown",
+     "Root.Link",
+     "Root.Lstat",
+     "Root.Mkdir",
+     "Root.MkdirAll",
+     "Root.Name",
+     "Root.Open",
+     "Root.OpenFile",
+     "Root.OpenRoot",
+     "Root.ReadFile",
+     "Root.Readlink",
+     "Root.Remove",
+     "Root.RemoveAll",
+     "Root.Rename",
+     "Root.Stat",
+     "Root.Symlink",
+     "Root.WriteFile",
+     "SyscallError.Error",
+     "SyscallError.Timeout",
+     "SyscallError.Unwrap"
+    ],
+    "undeclared": [
+     "Args",
+     "Chdir",
+     "Chmod",
+     "Chown",
+     "Chtimes",
+     "Clearenv",
+     "CopyFS",
+     "Create",
+     "CreateTemp",
+     "DevNull",
+     "DirFS",
+     "Environ",
+     "ErrClosed",
+     "ErrDeadlineExceeded",
+     "ErrExist",
+     "ErrInvalid",
+     "ErrNoDeadline",
+     "ErrNoHandle",
+     "ErrNotExist",
+     "ErrPermission",
+     "ErrProcessDone",
+     "Executable",
+     "Expand",
+     "ExpandEnv",
+     "FindProcess",
+     "Getegid",
+     "Getenv",
+     "Geteuid",
+     "Getgid",
+     "Getgroups",
+     "Getpagesize",
+     "Getpid",
+     "Getppid",
+     "Getuid",
+     "Getwd",
+     "Hostname",
+     "Interrupt",
+     "IsExist",
+     "IsNotExist",
+     "IsPathSeparator",
+     "IsPermission",
+     "IsTimeout",
+     "Kill",
+     "Lchown",
+     "Link",
+     "LookupEnv",
+     "Lstat",
+     "Mkdir",
+     "MkdirAll",
+     "MkdirTemp",
+     "ModeAppend",
+     "ModeCharDevice",
+     "ModeDevice",
+     "ModeDir",
+     "ModeExclusive",
+     "ModeIrregular",
+     "ModeNamedPipe",
+     "ModePerm",
+     "ModeSetgid",
+     "ModeSetuid",
+     "ModeSocket",
+     "ModeSticky",
+     "ModeSymlink",
+     "ModeTemporary",
+     "ModeType",
+     "NewFile",
+     "NewSyscallError",
+     "O_APPEND",
+     "O_CREATE",
+     "O_EXCL",
+     "O_RDONLY",
+     "O_RDWR",
+     "O_SYNC",
+     "O_TRUNC",
+     "O_WRONLY",
+     "Open",
+     "OpenFile",
+     "OpenInRoot",
+     "OpenRoot",
+     "PathListSeparator",
+     "PathSeparator",
+     "Pipe",
+     "ReadDir",
+     "ReadFile",
+     "Readlink",
+     "Remove",
+     "RemoveAll",
+     "Rename",
+     "SEEK_CUR",
+     "SEEK_END",
+     "SEEK_SET",
+     "SameFile",
+     "Setenv",
+     "StartProcess",
+     "Stat",
+     "Stderr",
+     "Stdout",
+     "Symlink",
+     "TempDir",
+     "Truncate",
+     "Unsetenv",
+     "UserCacheDir",
+     "UserConfigDir",
+     "UserHomeDir",
+     "WriteFile"
+    ],
+    "internal-error": []
+   },
+   "runtime": {
+    "supported": [
+     "Gosched",
+     "NumGoroutine"
+    ],
+    "unsupported": [
+     "BlockProfileRecord",
+     "Cleanup",
+     "Error",
+     "Frame",
+     "Frames",
+     "Func",
+     "MemProfileRecord",
+     "MemStats",
+     "PanicNilError",
+     "Pinner",
+     "StackRecord",
+     "TypeAssertionError",
+     "Cleanup.Stop",
+     "Frames.Next",
+     "Func.Entry",
+     "Func.FileLine",
+     "Func.Name",
+     "MemProfileRecord.InUseBytes",
+     "MemProfileRecord.InUseObjects",
+     "MemProfileRecord.Stack",
+     "PanicNilError.Error",
+     "PanicNilError.RuntimeError",
+     "Pinner.Pin",
+     "Pinner.Unpin",
+     "StackRecord.Stack",
+     "TypeAssertionError.Error",
+     "TypeAssertionError.RuntimeError"
+    ],
+    "undeclared": [
+     "AddCleanup",
+     "BlockProfile",
+     "Breakpoint",
+     "CPUProfile",
+     "Caller",
+     "Callers",
+     "CallersFrames",
+     "Compiler",
+     "FuncForPC",
+     "GC",
+     "GOARCH",
+     "GOMAXPROCS",
+     "GOOS",
+     "GOROOT",
+     "Goexit",
+     "GoroutineProfile",
+     "KeepAlive",
+     "LockOSThread",
+     "MemProfile",
+     "MemProfileRate",
+     "MutexProfile",
+     "NumCPU",
+     "NumCgoCall",
+     "ReadMemStats",
+     "ReadTrace",
+     "SetBlockProfileRate",
+     "SetCPUProfileRate",
+     "SetCgoTraceback",
+     "SetDefaultGOMAXPROCS",
+     "SetFinalizer",
+     "SetMutexProfileFraction",
+     "Stack",
+     "StartTrace",
+     "StopTrace",
+     "ThreadCreateProfile",
+     "UnlockOSThread",
+     "Version"
+    ],
+    "internal-error": []
+   },
+   "slices": {
+    "supported": [
+     "All",
+     "AppendSeq",
+     "Backward",
+     "BinarySearch",
+     "Collect",
+     "Contains",
+     "Equal",
+     "Index",
+     "Max",
+     "Min",
+     "Reverse",
+     "Sort",
+     "SortFunc",
+     "Sorted",
+     "Values"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "BinarySearchFunc",
+     "Chunk",
+     "Clip",
+     "Clone",
+     "Compact",
+     "CompactFunc",
+     "Compare",
+     "CompareFunc",
+     "Concat",
+     "ContainsFunc",
+     "Delete",
+     "DeleteFunc",
+     "EqualFunc",
+     "Grow",
+     "IndexFunc",
+     "Insert",
+     "IsSorted",
+     "IsSortedFunc",
+     "MaxFunc",
+     "MinFunc",
+     "Repeat",
+     "Replace",
+     "SortStableFunc",
+     "SortedFunc",
+     "SortedStableFunc"
+    ],
+    "internal-error": []
+   },
+   "sort": {
+    "supported": [
+     "Float64Slice",
+     "Float64s",
+     "IntSlice",
+     "Interface",
+     "Ints",
+     "IsSorted",
+     "Reverse",
+     "Slice",
+     "SliceStable",
+     "Sort",
+     "Stable",
+     "StringSlice",
+     "Strings",
+     "Float64Slice.Len",
+     "Float64Slice.Less",
+     "Float64Slice.Swap",
+     "IntSlice.Len",
+     "IntSlice.Less",
+     "IntSlice.Swap",
+     "StringSlice.Len",
+     "StringSlice.Less",
+     "StringSlice.Swap"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "Find",
+     "Float64sAreSorted",
+     "IntsAreSorted",
+     "Search",
+     "SearchFloat64s",
+     "SearchInts",
+     "SearchStrings",
+     "SliceIsSorted",
+     "StringsAreSorted",
+     "Float64Slice.Search",
+     "Float64Slice.Sort",
+     "IntSlice.Search",
+     "IntSlice.Sort",
+     "StringSlice.Search",
+     "StringSlice.Sort"
+    ],
+    "internal-error": []
+   },
+   "strconv": {
+    "supported": [
+     "Atoi",
+     "ErrRange",
+     "ErrSyntax",
+     "FormatFloat",
+     "FormatInt",
+     "Itoa",
+     "NumError",
+     "ParseBool",
+     "ParseFloat",
+     "ParseInt",
+     "Quote",
+     "NumError.Unwrap"
+    ],
+    "unsupported": [],
+    "undeclared": [
+     "AppendBool",
+     "AppendFloat",
+     "AppendInt",
+     "AppendQuote",
+     "AppendQuoteRune",
+     "AppendQuoteRuneToASCII",
+     "AppendQuoteRuneToGraphic",
+     "AppendQuoteToASCII",
+     "AppendQuoteToGraphic",
+     "AppendUint",
+     "CanBackquote",
+     "FormatBool",
+     "FormatComplex",
+     "FormatUint",
+     "IntSize",
+     "IsGraphic",
+     "IsPrint",
+     "ParseComplex",
+     "ParseUint",
+     "QuoteRune",
+     "QuoteRuneToASCII",
+     "QuoteRuneToGraphic",
+     "QuoteToASCII",
+     "QuoteToGraphic",
+     "QuotedPrefix",
+     "Unquote",
+     "UnquoteChar"
+    ],
+    "internal-error": [
+     "NumError.Error"
+    ]
+   },
+   "strings": {
+    "supported": [
+     "Builder",
+     "Contains",
+     "ContainsRune",
+     "Count",
+     "EqualFold",
+     "Fields",
+     "HasPrefix",
+     "HasSuffix",
+     "Index",
+     "IndexByte",
+     "Join",
+     "LastIndex",
+     "NewReader",
+     "Reader",
+     "Repeat",
+     "Replace",
+     "ReplaceAll",
+     "Split",
+     "SplitN",
+     "Title",
+     "ToLower",
+     "ToUpper",
+     "Trim",
+     "TrimLeft",
+     "TrimPrefix",
+     "TrimRight",
+     "TrimSpace",
+     "TrimSuffix",
+     "Builder.Cap",
+     "Builder.Grow",
+     "Builder.Len",
+     "Builder.Reset",
+     "Builder.String",
+     "Builder.Write",
+     "Builder.WriteByte",
+     "Builder.WriteRune",
+     "Builder.WriteString",
+     "Reader.Len",
+     "Reader.Read",
+     "Reader.ReadByte",
+     "Reader.ReadRune",
+     "Reader.Size"
+    ],
+    "unsupported": [
+     "Replacer",
+     "Replacer.Replace",
+     "Replacer.WriteString"
+    ],
+    "undeclared": [
+     "Clone",
+     "Compare",
+     "ContainsAny",
+     "ContainsFunc",
+     "Cut",
+     "CutLast",
+     "CutPrefix",
+     "CutSuffix",
+     "FieldsFunc",
+     "FieldsFuncSeq",
+     "FieldsSeq",
+     "IndexAny",
+     "IndexFunc",
+     "IndexRune",
+     "LastIndexAny",
+     "LastIndexByte",
+     "LastIndexFunc",
+     "Lines",
+     "Map",
+     "NewReplacer",
+     "SplitAfter",
+     "SplitAfterN",
+     "SplitAfterSeq",
+     "SplitSeq",
+     "ToLowerSpecial",
+     "ToTitle",
+     "ToTitleSpecial",
+     "ToUpperSpecial",
+     "ToValidUTF8",
+     "TrimFunc",
+     "TrimLeftFunc",
+     "TrimRightFunc",
+     "Reader.ReadAt",
+     "Reader.Reset",
+     "Reader.Seek",
+     "Reader.UnreadByte",
+     "Reader.UnreadRune",
+     "Reader.WriteTo"
+    ],
+    "internal-error": []
+   },
+   "sync": {
+    "supported": [
+     "Mutex",
+     "WaitGroup",
+     "Mutex.Lock",
+     "Mutex.Unlock",
+     "WaitGroup.Add",
+     "WaitGroup.Done",
+     "WaitGroup.Go",
+     "WaitGroup.Wait"
+    ],
+    "unsupported": [
+     "Cond",
+     "Locker",
+     "Map",
+     "Once",
+     "Pool",
+     "RWMutex",
+     "Cond.Broadcast",
+     "Cond.Signal",
+     "Cond.Wait",
+     "Map.Clear",
+     "Map.CompareAndDelete",
+     "Map.CompareAndSwap",
+     "Map.Delete",
+     "Map.Load",
+     "Map.LoadAndDelete",
+     "Map.LoadOrStore",
+     "Map.Range",
+     "Map.Store",
+     "Map.Swap",
+     "Once.Do",
+     "Pool.Get",
+     "Pool.Put",
+     "RWMutex.Lock",
+     "RWMutex.RLock",
+     "RWMutex.RLocker",
+     "RWMutex.RUnlock",
+     "RWMutex.TryLock",
+     "RWMutex.TryRLock",
+     "RWMutex.Unlock"
+    ],
+    "undeclared": [
+     "NewCond",
+     "OnceFunc",
+     "OnceValue",
+     "OnceValues",
+     "Mutex.TryLock"
+    ],
+    "internal-error": []
+   },
+   "time": {
+    "supported": [
+     "After",
+     "Duration",
+     "Hour",
+     "Microsecond",
+     "Millisecond",
+     "Minute",
+     "Nanosecond",
+     "Second",
+     "Sleep",
+     "Time",
+     "Duration.Hours",
+     "Duration.Microseconds",
+     "Duration.Milliseconds",
+     "Duration.Minutes",
+     "Duration.Nanoseconds",
+     "Duration.Seconds",
+     "Duration.String"
+    ],
+    "unsupported": [
+     "Location",
+     "Month",
+     "ParseError",
+     "Ticker",
+     "Timer",
+     "Weekday",
+     "Location.String",
+     "Month.String",
+     "ParseError.Error",
+     "Ticker.Reset",
+     "Ticker.Stop",
+     "Timer.Reset",
+     "Timer.Stop",
+     "Weekday.String"
+    ],
+    "undeclared": [
+     "ANSIC",
+     "AfterFunc",
+     "April",
+     "August",
+     "Date",
+     "DateOnly",
+     "DateTime",
+     "December",
+     "February",
+     "FixedZone",
+     "Friday",
+     "January",
+     "July",
+     "June",
+     "Kitchen",
+     "Layout",
+     "LoadLocation",
+     "LoadLocationFromTZData",
+     "Local",
+     "March",
+     "May",
+     "Monday",
+     "NewTicker",
+     "NewTimer",
+     "November",
+     "Now",
+     "October",
+     "Parse",
+     "ParseDuration",
+     "ParseInLocation",
+     "RFC1123",
+     "RFC1123Z",
+     "RFC3339",
+     "RFC3339Nano",
+     "RFC822",
+     "RFC822Z",
+     "RFC850",
+     "RubyDate",
+     "Saturday",
+     "September",
+     "Since",
+     "Stamp",
+     "StampMicro",
+     "StampMilli",
+     "StampNano",
+     "Sunday",
+     "Thursday",
+     "Tick",
+     "TimeOnly",
+     "Tuesday",
+     "UTC",
+     "Unix",
+     "UnixDate",
+     "UnixMicro",
+     "UnixMilli",
+     "Until",
+     "Wednesday",
+     "Duration.Abs",
+     "Duration.Round",
+     "Duration.Truncate",
+     "Time.Add",
+     "Time.AddDate",
+     "Time.After",
+     "Time.AppendBinary",
+     "Time.AppendFormat",
+     "Time.AppendText",
+     "Time.Before",
+     "Time.Clock",
+     "Time.Compare",
+     "Time.Date",
+     "Time.Day",
+     "Time.Equal",
+     "Time.Format",
+     "Time.GoString",
+     "Time.GobDecode",
+     "Time.GobEncode",
+     "Time.Hour",
+     "Time.ISOWeek",
+     "Time.In",
+     "Time.IsDST",
+     "Time.IsZero",
+     "Time.Local",
+     "Time.Location",
+     "Time.MarshalBinary",
+     "Time.MarshalJSON",
+     "Time.MarshalText",
+     "Time.Minute",
+     "Time.Month",
+     "Time.Nanosecond",
+     "Time.Round",
+     "Time.Second",
+     "Time.String",
+     "Time.Sub",
+     "Time.Truncate",
+     "Time.UTC",
+     "Time.Unix",
+     "Time.UnixMicro",
+     "Time.UnixMilli",
+     "Time.UnixNano",
+     "Time.UnmarshalBinary",
+     "Time.UnmarshalJSON",
+     "Time.UnmarshalText",
+     "Time.Weekday",
+     "Time.Year",
+     "Time.YearDay",
+     "Time.Zone",
+     "Time.ZoneBounds"
+    ],
+    "internal-error": []
+   },
+   "unicode": {
+    "supported": [
+     "IsDigit",
+     "IsLetter",
+     "IsLower",
+     "IsSpace",
+     "IsUpper",
+     "ToLower",
+     "ToUpper"
+    ],
+    "unsupported": [
+     "CaseRange",
+     "Range16",
+     "Range32",
+     "RangeTable",
+     "SpecialCase",
+     "SpecialCase.ToLower",
+     "SpecialCase.ToTitle",
+     "SpecialCase.ToUpper"
+    ],
+    "undeclared": [
+     "ASCII_Hex_Digit",
+     "Adlam",
+     "Ahom",
+     "Anatolian_Hieroglyphs",
+     "Arabic",
+     "Armenian",
+     "Avestan",
+     "AzeriCase",
+     "Balinese",
+     "Bamum",
+     "Bassa_Vah",
+     "Batak",
+     "Bengali",
+     "Beria_Erfe",
+     "Bhaiksuki",
+     "Bidi_Control",
+     "Bopomofo",
+     "Brahmi",
+     "Braille",
+     "Buginese",
+     "Buhid",
+     "C",
+     "Canadian_Aboriginal",
+     "Carian",
+     "CaseRanges",
+     "Categories",
+     "CategoryAliases",
+     "Caucasian_Albanian",
+     "Cc",
+     "Cf",
+     "Chakma",
+     "Cham",
+     "Cherokee",
+     "Chorasmian",
+     "Cn",
+     "Co",
+     "Common",
+     "Coptic",
+     "Cs",
+     "Cuneiform",
+     "Cypriot",
+     "Cypro_Minoan",
+     "Cyrillic",
+     "Dash",
+     "Deprecated",
+     "Deseret",
+     "Devanagari",
+     "Diacritic",
+     "Digit",
+     "Dives_Akuru",
+     "Dogra",
+     "Duployan",
+     "Egyptian_Hieroglyphs",
+     "Elbasan",
+     "Elymaic",
+     "Ethiopic",
+     "Extender",
+     "FoldCategory",
+     "FoldScript",
+     "Garay",
+     "Georgian",
+     "Glagolitic",
+     "Gothic",
+     "Grantha",
+     "GraphicRanges",
+     "Greek",
+     "Gujarati",
+     "Gunjala_Gondi",
+     "Gurmukhi",
+     "Gurung_Khema",
+     "Han",
+     "Hangul",
+     "Hanifi_Rohingya",
+     "Hanunoo",
+     "Hatran",
+     "Hebrew",
+     "Hex_Digit",
+     "Hiragana",
+     "Hyphen",
+     "IDS_Binary_Operator",
+     "IDS_Trinary_Operator",
+     "IDS_Unary_Operator",
+     "ID_Compat_Math_Continue",
+     "ID_Compat_Math_Start",
+     "Ideographic",
+     "Imperial_Aramaic",
+     "In",
+     "Inherited",
+     "Inscriptional_Pahlavi",
+     "Inscriptional_Parthian",
+     "Is",
+     "IsControl",
+     "IsGraphic",
+     "IsMark",
+     "IsNumber",
+     "IsOneOf",
+     "IsPrint",
+     "IsPunct",
+     "IsSymbol",
+     "IsTitle",
+     "Javanese",
+     "Join_Control",
+     "Kaithi",
+     "Kannada",
+     "Katakana",
+     "Kawi",
+     "Kayah_Li",
+     "Kharoshthi",
+     "Khitan_Small_Script",
+     "Khmer",
+     "Khojki",
+     "Khudawadi",
+     "Kirat_Rai",
+     "L",
+     "LC",
+     "Lao",
+     "Latin",
+     "Lepcha",
+     "Letter",
+     "Limbu",
+     "Linear_A",
+     "Linear_B",
+     "Lisu",
+     "Ll",
+     "Lm",
+     "Lo",
+     "Logical_Order_Exception",
+     "Lower",
+     "LowerCase",
+     "Lt",
+     "Lu",
+     "Lycian",
+     "Lydian",
+     "M",
+     "Mahajani",
+     "Makasar",
+     "Malayalam",
+     "Mandaic",
+     "Manichaean",
+     "Marchen",
+     "Mark",
+     "Masaram_Gondi",
+     "MaxASCII",
+     "MaxCase",
+     "MaxLatin1",
+     "MaxRune",
+     "Mc",
+     "Me",
+     "Medefaidrin",
+     "Meetei_Mayek",
+     "Mende_Kikakui",
+     "Meroitic_Cursive",
+     "Meroitic_Hieroglyphs",
+     "Miao",
+     "Mn",
+     "Modi",
+     "Modifier_Combining_Mark",
+     "Mongolian",
+     "Mro",
+     "Multani",
+     "Myanmar",
+     "N",
+     "Nabataean",
+     "Nag_Mundari",
+     "Nandinagari",
+     "Nd",
+     "New_Tai_Lue",
+     "Newa",
+     "Nko",
+     "Nl",
+     "No",
+     "Noncharacter_Code_Point",
+     "Number",
+     "Nushu",
+     "Nyiakeng_Puachue_Hmong",
+     "Ogham",
+     "Ol_Chiki",
+     "Ol_Onal",
+     "Old_Hungarian",
+     "Old_Italic",
+     "Old_North_Arabian",
+     "Old_Permic",
+     "Old_Persian",
+     "Old_Sogdian",
+     "Old_South_Arabian",
+     "Old_Turkic",
+     "Old_Uyghur",
+     "Oriya",
+     "Osage",
+     "Osmanya",
+     "Other",
+     "Other_Alphabetic",
+     "Other_Default_Ignorable_Code_Point",
+     "Other_Grapheme_Extend",
+     "Other_ID_Continue",
+     "Other_ID_Start",
+     "Other_Lowercase",
+     "Other_Math",
+     "Other_Uppercase",
+     "P",
+     "Pahawh_Hmong",
+     "Palmyrene",
+     "Pattern_Syntax",
+     "Pattern_White_Space",
+     "Pau_Cin_Hau",
+     "Pc",
+     "Pd",
+     "Pe",
+     "Pf",
+     "Phags_Pa",
+     "Phoenician",
+     "Pi",
+     "Po",
+     "Prepended_Concatenation_Mark",
+     "PrintRanges",
+     "Properties",
+     "Ps",
+     "Psalter_Pahlavi",
+     "Punct",
+     "Quotation_Mark",
+     "Radical",
+     "Regional_Indicator",
+     "Rejang",
+     "ReplacementChar",
+     "Runic",
+     "S",
+     "STerm",
+     "Samaritan",
+     "Saurashtra",
+     "Sc",
+     "Scripts",
+     "Sentence_Terminal",
+     "Sharada",
+     "Shavian",
+     "Siddham",
+     "Sidetic",
+     "SignWriting",
+     "SimpleFold",
+     "Sinhala",
+     "Sk",
+     "Sm",
+     "So",
+     "Soft_Dotted",
+     "Sogdian",
+     "Sora_Sompeng",
+     "Soyombo",
+     "Space",
+     "Sundanese",
+     "Sunuwar",
+     "Syloti_Nagri",
+     "Symbol",
+     "Syriac",
+     "Tagalog",
+     "Tagbanwa",
+     "Tai_Le",
+     "Tai_Tham",
+     "Tai_Viet",
+     "Tai_Yo",
+     "Takri",
+     "Tamil",
+     "Tangsa",
+     "Tangut",
+     "Telugu",
+     "Terminal_Punctuation",
+     "Thaana",
+     "Thai",
+     "Tibetan",
+     "Tifinagh",
+     "Tirhuta",
+     "Title",
+     "TitleCase",
+     "To",
+     "ToTitle",
+     "Todhri",
+     "Tolong_Siki",
+     "Toto",
+     "Tulu_Tigalari",
+     "TurkishCase",
+     "Ugaritic",
+     "Unified_Ideograph",
+     "Upper",
+     "UpperCase",
+     "UpperLower",
+     "Vai",
+     "Variation_Selector",
+     "Version",
+     "Vithkuqi",
+     "Wancho",
+     "Warang_Citi",
+     "White_Space",
+     "Yezidi",
+     "Yi",
+     "Z",
+     "Zanabazar_Square",
+     "Zl",
+     "Zp",
+     "Zs"
+    ],
+    "internal-error": []
+   }
+  }
+ }
+}

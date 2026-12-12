@@ -1,8 +1,8 @@
 # ADR-012: インタープリター単体の配布（go-interpreter）
 
-- ステータス: **案**（2026-12-12。計画 [library-plan.md](../library-plan.md) の 3 節（2026-12-12 に採用）を決定の形に書いたもの。承認のあと `docs/adr/` に移す）
+- ステータス: **採用**（2026-12-12、田中さん「ADR-012 の案のとおりで実装を進めてください」。計画 [library-plan.md](../library-plan.md) の 3 節（2026-12-12 に採用）を決定の形に書いたもの）
 - 日付: 2026-12-12
-- 関係：計画は [library-plan.md](../library-plan.md)。言語に依存しない決めごとは PyVisualizer の [multilang-plan.md](../../../PyVisualizer/docs/multilang-plan.md) の 8 節と [ADR-019](../../../PyVisualizer/docs/adr/ADR-019-interpreter-library.md)、Java の例は JavaVisualizer の [ADR-017](../../../JavaVisualizer/docs/adr/ADR-017-interpreter-library.md)、C/C++ の例は CppVisualizer の [ADR-028](../../../CppVisualizer/docs/adr/ADR-028-interpreter-library.md)。値の表現は [ADR-002](../adr/ADR-002-values.md)、スライスは [ADR-006](../adr/ADR-006-slices-in-memory-view.md)・[ADR-011](../adr/ADR-011-stack-backing-store.md)、実行の流れは [ADR-008](../adr/ADR-008-execution-flows.md)、ゴルーチンとチャネルは [ADR-009](../adr/ADR-009-goroutines-channels.md)
+- 関係：計画は [library-plan.md](../library-plan.md)。言語に依存しない決めごとは PyVisualizer の [multilang-plan.md](../../../PyVisualizer/docs/multilang-plan.md) の 8 節と [ADR-019](../../../PyVisualizer/docs/adr/ADR-019-interpreter-library.md)、Java の例は JavaVisualizer の [ADR-017](../../../JavaVisualizer/docs/adr/ADR-017-interpreter-library.md)、C/C++ の例は CppVisualizer の [ADR-028](../../../CppVisualizer/docs/adr/ADR-028-interpreter-library.md)。値の表現は [ADR-002](ADR-002-values.md)、スライスは [ADR-006](ADR-006-slices-in-memory-view.md)・[ADR-011](ADR-011-stack-backing-store.md)、実行の流れは [ADR-008](ADR-008-execution-flows.md)、ゴルーチンとチャネルは [ADR-009](ADR-009-goroutines-channels.md)
 
 ## 背景
 
@@ -215,3 +215,11 @@ func main() {
 - 足すもの：`src/lib/`（表の層・値の JSON・版）、`scripts/build-lib.mjs`・`lib-releases.mjs`・`compare-lib-release.mjs`・`scripts/lib/unreleased.mjs`、`scripts/run.mjs` の書き直し、`lib/example.html`、`tests/library.test.js`、Known Limitations の一覧を取り出す道具（`tests/tools/`）と `tests/library-limits.json`、`docs/library.md`・`library.en.md`、README（日英）の 1 節、公開のワークフローの 1 行、わざと壊す確認（mutation）の通り、doctor の知らせ
 - `scripts/run.mjs` は既定の言語が英語になる。日本語の説明を見るテストには `--lang ja` を渡す
 - 進め方は人のセッション（計画の 7 節）。0.1.0 のあと、直すと決めた抜けはループの項目にできる
+
+## 追記（2026-12-12、実装で決めたこと）
+
+- **`new(int)` などの箱**（決定 5 の表になかった）：構造体・配列でない値を入れる箱は `{ "type": "cell", "class": "int", "id": 3, "region": "heap", "value": 0 }`。それを指すポインタは `{ "type": "pointer", "to": "int", "target": この箱, "path": "" }`。見せかけのアドレスでなく、ほかの箱と同じく `id` でつなぐ
+- **箱の `region`**：`&T{}`・`new(T)`・`make` の箱と、関数の外へ出るスライスの元の配列は `"heap"`、ADR-011 でスタックに置く元の配列は `"stack"`。変数そのものの配列・構造体（`arr := [3]int{…}`）は書かない
+- **`repr` のポインタ**：配列・構造体でないものを指すポインタは、見せかけのアドレス `0xc000010000`（どのポインタも同じ）。本物の `%v` のアドレスは実行ごとに違い、比べられないので、同じ文字列にした
+- **「メソッドが見つからない」の 2 か所**（決定 3 で実装のときに決めるとしたもの）：どちらも型の検査が先に止めるので、実行中には起きない（494 本の題材・テストのプログラムで 0 件）。種類は `other` のまま（`RuntimeError:other`）
+- **実行中の `Unsupported`**：実行中に見つけた「まだ対応していません」（`GoCompileError`・`GoSyntaxError` が評価の途中で出たもの）は、エンジンがそこまでのトレースと出力を付けて投げ直す（`duringRun`）。表の層は `runtime-error` の `Unsupported` にする

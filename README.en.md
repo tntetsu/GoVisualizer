@@ -1,6 +1,6 @@
 # GoVisualizer
 
-<!-- 反映済み: ADR-011 -->
+<!-- 反映済み: ADR-012 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — hosted on GitHub Pages
 
@@ -50,6 +50,31 @@ Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …),
 
 Not yet supported: clock time such as `time.Now`, `sync.RWMutex`, `sync.Once`, `context`, using a generic function as a value (`f := Max[int]`).
 
+## Using it as a library (go-interpreter)
+
+The same engine as the site is also shipped as a standalone Go interpreter (0.x; the trace format may change). It runs Go in the browser alone and returns the execution (the trace) at the level of each expression evaluation, so you can build it into your own visualizations, automatic grading, or analysis of learning logs. Panics and deadlocks come back as typed errors, and each event records which goroutine it belongs to.
+
+```js
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+
+const result = run(`package main
+
+import "fmt"
+
+func main() {
+	a := []int{1, 2, 3}
+	s := a[1:]
+	fmt.Println(s[2])
+}`);
+result.status;   // 'runtime-error' (program errors are not thrown; you get a status and an error)
+result.error;    // { type: 'RuntimeError:index', message: 'runtime error: index out of range [2] with length 2', line: 8, column: 14 }
+result.trace;    // an array of events (start and end of each expression and statement, with a copy of the variables)
+
+const dbg = createDebugger(result);   // stepping in the same "human" steps as the site
+```
+
+There is also a Node CLI (`node go-interpreter-cli-0.1.0.mjs main.go --trace out.json`). The API, trace format, goroutines, value JSON shapes (a slice points to the box of its underlying array), what is not handled (Known Limitations) and versioning are in [docs/library.en.md](docs/library.en.md); a minimal example is [lib/example.html](lib/example.html).
+
 ## Running locally
 
 The shared core (the `feature/interp-core` branch of JSInterpreter) and the screen (the `feature/multilang` branch of JSVisualizer) must be checked out in sibling directories.
@@ -80,6 +105,7 @@ npm run mutation:check   # mutation check: deliberately breaks the engine and ha
 | `tests/engine.test.js`, `tests/parse.test.js` | Unit tests of the engine and parser (including stopping with “not supported yet”) |
 | `tests/messages-en.test.js` | No Japanese left in English error messages |
 | `tests/adr-examples.test.js`, `tests/value-model.test.js` | User-visible examples of design decisions (ADRs) and how values are shown on screen |
+| `tests/library.test.js` | Imports the standalone interpreter in Node and in a browser and checks the promised API, value JSON shapes, the CLI and the Known Limitations examples |
 | `tests/ui-memory.test.js`, `tests/ui-flows.test.js`, `tests/ui-deep-recursion.test.js`, `tests/manual.test.js` | Slices and arrows, goroutine flows on screen (in a browser), deep recursion, images and links of the manual |
 | `tests/harness.test.js`, `tests/docs.test.js`, `tests/loop.test.js` | The harness (hooks, CI), documents, and the loop launcher |
 
