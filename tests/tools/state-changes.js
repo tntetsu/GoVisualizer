@@ -46,6 +46,24 @@ export function srepr(v, depth = 0) {
   return String(v);
 }
 
+/**
+ * i（呼んだ先から戻った最初のイベント）の前の before（同じ流れの、呼んだ先の最後のイベント）の呼んだ先のフレームを、パッケージの関数（errors.As・sort.Slice など）が呼んだか。
+ * フレームの loc は呼び出しの式の位置で、その位置の呼ばれる側の式の値が組み込み（builtin）の関数なら、パッケージの関数の中から呼ばれた。
+ * 本物（Delve）は、パッケージの関数の中から stepOut で戻った同じ行の途中で止まり、そこで変化を記録する（同じ行から次に呼ぶ関数があっても。
+ * 題材 86：errors.As が呼んだ As のあと、fmt.Println が呼ぶ Error より先に nf の変化）
+ */
+function calledByPackage(trace, i, before, depth) {
+  const callee = before.callStack[depth];
+  if (!callee?.loc) return false;
+  for (let k = i - 1; k >= 0; k--) {
+    const t = trace[k];
+    if (t.callStack.length < depth) return false;
+    if (t.callStack.length !== depth || t.phase !== 'exit') continue;
+    if (t.loc.line === callee.loc.line && t.loc.column === callee.loc.column && t.value?.__type__ === 'JSFunction') return t.value.builtin === true;
+  }
+  return false;
+}
+
 /** i（呼んだ先から戻った最初のイベント）のあと、同じフレームが別の行へ移る前に、同じ行から次の関数を呼ぶか */
 function callsAgainOnLine(trace, i) {
   const ev = trace[i], depth = ev.callDepth, line = ev.loc.line, id = ev.callStack.at(-1)?.callId;
@@ -106,7 +124,7 @@ export function stateChanges(trace, goroutines = trace.some(ev => ev.flow !== un
     const leaving = !next || next.callDepth < ev.callDepth;
     const newLine = ev.phase === 'enter' && lastLine.get(key) !== ev.loc.line;
     if (ev.phase === 'enter') lastLine.set(key, ev.loc.line);
-    if (before && before.callDepth > ev.callDepth && !callsAgainOnLine(trace, i)) returnedTo.add(key);
+    if (before && before.callDepth > ev.callDepth && (!callsAgainOnLine(trace, i) || calledByPackage(trace, i, before, ev.callStack.length))) returnedTo.add(key);
     const returned = returnedTo.has(key);
     if (returned) returnedTo.delete(key);
     if (!(first || leaving || newLine || returned)) continue;

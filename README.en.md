@@ -1,6 +1,6 @@
 # GoVisualizer
 
-<!-- 反映済み: ADR-012 -->
+<!-- 反映済み: ADR-014 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — hosted on GitHub Pages
 
@@ -46,7 +46,7 @@ Stepping (four granularities — expression, human, statement, function — forw
 
 Basic types (all integer types, `float64`, `string`, `rune`, `byte`, `bool`), `:=`, `var`, `const` (`iota`), `if`, `for` (including range `for`), `switch` (including type switches), arrays and slices (`append`, `copy`, `s[i:j]`), `map`s, structs and methods (value and pointer receivers, embedding), pointers, interfaces (including embedding), function values and closures, multiple return values and `error`, `defer` / `panic` / `recover`, `init`, generics (functions and types with type parameters; constraints `any`, `comparable`, `cmp.Ordered` and unions; the Call Stack shows names like `Max[int]`; ADR-007), goroutines and channels (`go`, buffered and unbuffered `chan`, send and receive, `close`, `range`, `select`; goroutines run one at a time in the same order as real Go with `GOMAXPROCS=1`, a deadlock is reported when all are waiting, and possible data races are recorded; ADR-009), iterators (ranging over functions; the loop body runs in a frame named `main-range1`, as in real Go; ADR-010).
 
-Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …), `strings` (including `Builder`), `strconv`, `sort`, `errors` (`Is`, `As`, `Unwrap`, `Join`), `bufio` (`Scanner`, `Reader`), `os` and `io` (standard input, `io.EOF`), `math`, `unicode`, `cmp`, `slices` (`Sort`, `SortFunc`, `Contains`, `Index`, `Max`, `Min`, `Reverse`, `Equal`, `BinarySearch`, `All`, `Values`, `Backward`, `Collect`, `Sorted`, `AppendSeq`), `maps` (`Keys`, `Values`, `All`, `Collect`, `Insert`, `Clone`, `Copy`, `DeleteFunc`, `Equal`), `iter` (`Seq`, `Seq2`, `Pull`, `Pull2`), `sync` (`WaitGroup`, `Mutex`), `time` (`Sleep`, `After`; a simulated clock), `runtime` (`Gosched`, `NumGoroutine`).
+Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …), `strings` (including `Builder`), `strconv`, `sort`, `errors` (`Is`, `As`, `Unwrap`, `Join`), `bufio` (`Scanner`, `Reader`), `os` and `io` (standard input, `io.EOF`), `math`, `unicode`, `cmp`, `slices` (`Sort`, `SortFunc`, `Contains`, `Index`, `Max`, `Min`, `Reverse`, `Equal`, `BinarySearch`, `All`, `Values`, `Backward`, `Collect`, `Sorted`, `AppendSeq`), `maps` (`Keys`, `Values`, `All`, `Collect`, `Insert`, `Clone`, `Copy`, `DeleteFunc`, `Equal`), `iter` (`Seq`, `Seq2`, `Pull`, `Pull2`), `sync` (`WaitGroup`, `Mutex`), `time` (`Sleep`, `After`; a simulated clock), `runtime` (`Gosched`, `NumGoroutine`), `container/heap` (`Init`, `Push`, `Pop`, `Remove`, `Fix`), `math/rand` and `math/rand/v2` (with a seed such as `rand.New(rand.NewSource(42))` or `rand.New(rand.NewPCG(1, 2))`, the same random sequence as Go; `Intn`, `IntN`, `N`, `Float64`, `Perm`, `Shuffle`, …).
 
 Not yet supported: clock time such as `time.Now`, `sync.RWMutex`, `sync.Once`, `context`, using a generic function with two or more type arguments as a value (`f := Pair[string, int]`; with one, `f := Max[int]` works).
 

@@ -1,9 +1,9 @@
 # ADR-013: 優先度つきキュー（container/heap）
 
-- ステータス: **案**（2026-12-12。田中さんの承認待ち。承認のあと docs/adr/ に移す）
+- ステータス: **採用**（2026-12-12、田中さん「ADR-013・ADR-014 の案のとおりで実装を進めてください」）
 - 日付: 2026-12-12
 - 台帳: XR-049（キュー・スタック・優先度つきキュー・集合・順序つきの対応表を各言語でそろえる）
-- 関係：見せ方は JavaVisualizer の [ADR-019](../../../JavaVisualizer/docs/adr/ADR-019-queues-and-stacks.md)（`PriorityQueue` をヒープの配列の順で見せる）にそろえる。並べ方を本物から写すやり方は `src/engine/gosort.js`（`sort.Sort`）と同じ。スライスの見せ方は [ADR-006](../adr/ADR-006-slices-in-memory-view.md)
+- 関係：見せ方は JavaVisualizer の [ADR-019](../../../JavaVisualizer/docs/adr/ADR-019-queues-and-stacks.md)（`PriorityQueue` をヒープの配列の順で見せる）にそろえる。並べ方を本物から写すやり方は `src/engine/gosort.js`（`sort.Sort`）と同じ。スライスの見せ方は [ADR-006](ADR-006-slices-in-memory-view.md)
 
 ## 背景
 
@@ -59,7 +59,7 @@ func main() {
 
 ### 2. 並べ方は本物から 1 行ずつ写す
 
-本物の `src/container/heap/heap.go`（`Init`・`Push`・`Pop`・`Remove`・`Fix` と、中の `up`・`down`）を、`gosort.js` と同じく 1 行ずつ写す（`src/engine/goheap.js`）。利用者の `Len`・`Less`・`Swap`・`Push`・`Pop` を呼ぶ順と回数が本物と同じになるので、メソッドの中の出力・数えた回数も本物とそろう。
+本物の `$GOROOT/src/container/heap/heap.go`（`Init`・`Push`・`Pop`・`Remove`・`Fix` と、中の `up`・`down`）を、`gosort.js` と同じく 1 行ずつ写す（`src/engine/goheap.js`）。利用者の `Len`・`Less`・`Swap`・`Push`・`Pop` を呼ぶ順と回数が本物と同じになるので、メソッドの中の出力・数えた回数も本物とそろう。
 
 ### 3. 見せ方：画面は変えない
 

@@ -4,6 +4,7 @@
  * 利用者の less・Less・Swap を呼ぶ順序と回数が本物と同じになるように、Go の src/sort/zsortfunc.go を 1 行ずつ写す
  * （less の中で数えた回数・安定でない並べ方の同じ値の並びも本物とそろう）。
  * data は { less(i, j) → bool, swap(i, j) }。
+ * Copyright The Go Authors. BSD-3-Clause（配布物の先頭の表示に載せる。ADR-014 の 5）。
  */
 
 const unknownHint = 0, increasingHint = 1, decreasingHint = 2;

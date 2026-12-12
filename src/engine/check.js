@@ -19,7 +19,7 @@ import { norm, encodeString } from './values.js';
 import { Rat, isRat } from './rat.js';
 import { GoCompileError, GoUnsupportedError, unsupportedSplit } from './errors.js';
 import { markStackSlices } from './escape.js';
-import { PACKAGES, CMP_ORDERED } from './packages.js';
+import { PACKAGES, CMP_ORDERED, RAND_INTTYPE } from './packages.js';
 import { STD_MEMBERS, STD_METHODS } from './std-names.js';
 
 // ── スコープ ───────────────────────────────────────────────────────────────────
@@ -38,6 +38,13 @@ class Env {
 }
 
 /** パッケージの型（strings.Builder）の小文字で始まるフィールドか（パッケージの外からは使えない）。t はポインタでもよい */
+/** import したパッケージの名前（パスの最後の要素。math/rand/v2 のように最後が v2・v3 … なら、その 1 つ前の rand） */
+function pkgName(path) {
+  const parts = path.split('/');
+  const last = parts.at(-1);
+  return parts.length > 1 && /^v[2-9]\d*$/.test(last) ? parts.at(-2) : last;
+}
+
 function unexportedPkgField(t, name) {
   const s = isPointer(t) ? under(t).elem : t;
   return s.kind === 'named' && s.name.includes('.') && !/^\p{Lu}/u.test(name);
@@ -234,7 +241,7 @@ class Checker {
         this.report(new GoUnsupportedError(`パッケージ "${spec.path}"`, spec.loc, `package "${spec.path}"`));
         continue;
       }
-      const name = spec.alias ?? spec.path.split('/').pop();
+      const name = spec.alias ?? pkgName(spec.path);
       if (name === '_') continue;   // import _ "strings"：名前を付けない（使わなくてもエラーにしない）
       if (this.imports.has(name)) {
         this.report(spec.alias
@@ -275,7 +282,7 @@ class Checker {
     for (const imp of this.imports.values()) {
       if (imp.used) continue;
       // 別名を付けたとき（パッケージの名前と違う名前）は、本物は別名も文面に入れる
-      if (imp.name !== imp.path.split('/').pop()) {
+      if (imp.name !== pkgName(imp.path)) {
         this.report(this.error(`import した "${imp.path}"（別名 ${imp.name}）を使っていません（使わないパッケージは import しません）`, imp.node, `"${imp.path}" imported as ${imp.name} and not used`));
       } else {
         this.report(this.error(`import した "${imp.path}" を使っていません（使わないパッケージは import しません）`, imp.node, `"${imp.path}" imported and not used`));
@@ -1411,7 +1418,7 @@ class Checker {
     const e = env.lookup(n.name) ?? (this.imports.get(n.name) ?? null);
     if (!e) {
       // パッケージを別名で import したのに、もとの名前で書いた（import str "strings" で strings.ToUpper）
-      const alias = [...this.imports.values()].find(i => i.path.split('/').pop() === n.name);
+      const alias = [...this.imports.values()].find(i => pkgName(i.path) === n.name);
       if (alias) throw this.error(`${n.name} が見つかりません（"${alias.path}" は別名 ${alias.name} で import しています。${alias.name}.… と書きます）`, n, `undefined: ${n.name}`);
       if (n.name === 'init') throw this.error('init 関数は、main の前に自動で呼ばれます。プログラムの中から呼んだり、値として使ったりはできません', n, 'undefined: init');
       throw this.error(`${n.name} が見つかりません（宣言していない名前です）`, n, `undefined: ${n.name}`);
@@ -2158,6 +2165,7 @@ class Checker {
   satisfyPkg(t, constraint, n) {
     if (constraint === 'ordered') this.satisfy(t, { name: 'E', constraint: CMP_ORDERED }, null, n, true);
     else if (constraint === 'comparable') this.satisfy(t, { name: 'E', constraint: COMPARABLE }, null, n, true);
+    else if (constraint === 'integer') this.satisfy(t, { name: 'Int', constraint: RAND_INTTYPE }, null, n, true);
   }
 
   /** 型引数 t が型パラメータ tp の制約を満たすか（型の和・comparable・メソッド。満たさなければ本物と同じ文面のエラー） */
@@ -2171,7 +2179,7 @@ class Checker {
       if (!hit) {
         const near = u.terms.find(tm => !tm.tilde && identical(under(t), tm.type));
         const set = termsString(u.terms);
-        const ja = cs === 'cmp.Ordered' ? '大小を比べられる型：整数・浮動小数点数・文字列' : `${set} のどれか`;
+        const ja = cs === 'cmp.Ordered' ? '大小を比べられる型：整数・浮動小数点数・文字列' : cs === 'rand.intType' ? '整数の型' : `${set} のどれか`;
         throw this.error(`${ts} は ${cs} の条件（${ja}）を満たしません${near ? `（${ts} のように ${typeString(near.type)} に名前を付けた型も入れるには、~${typeString(near.type)} と書きます）` : ''}`, n,
           `${ts} does not satisfy ${cs} (${near ? `possibly missing ~ for ${typeString(near.type)} in ${set}` : `${ts} missing in ${set}`})`);
       }
@@ -2753,7 +2761,7 @@ function runtimeValue(v, t) {
 /** 使えるパッケージの型の、本物にはあるがまだ扱わないメソッド（bufio.Reader の Peek など）：「ない」でなく「まだ対応していません」（ADR-012 の追記） */
 function stdMethodUnsupported(t, name, at) {
   const base = isPointer(t) ? under(t).elem : t;
-  const key = base && typeString(base);
+  const key = base && (base.stdKey ?? typeString(base));   // math/rand の型は、パッケージのパスで引く（rand.Rand が v1・v2 の 2 つある）
   if (STD_METHODS[key]?.includes(name)) throw new GoUnsupportedError(`${key} のメソッド ${name}`, at.loc, `method ${key}.${name}`);
 }
 

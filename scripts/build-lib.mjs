@@ -81,6 +81,9 @@ function banner(packages) {
     ' * The trace format may change in 0.x versions.',
     ' * Includes:',
     ...packages.map(p => ` *   ${p.name} (${p.license}) ${p.copyright}`),
+    // sort・container/heap・math/rand の動きは、本物の Go の標準ライブラリを写した（src/engine/gosort.js・goheap.js・gorand.js。ADR-014 の 5）
+    ' *   Parts of the Go standard library (sort, container/heap, math/rand, math/rand/v2),',
+    ' *   translated to JavaScript (BSD-3-Clause) Copyright 2009 The Go Authors. https://go.dev/LICENSE',
     ' */',
   ].join('\n');
 }

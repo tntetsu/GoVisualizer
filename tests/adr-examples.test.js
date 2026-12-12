@@ -284,3 +284,54 @@ test('ADR-012 例 3：型つきの nil は interface の形で value が null。
   assert.equal(typeName(raw.i), '*Point');
   assert.equal(typeName(raw.p), null);
 });
+
+// ── ADR-013：container/heap。利用者の Len・Less・Swap・Push・Pop を、本物と同じ順に呼ぶ ──
+const HEAP_PRE = '\ntype IntHeap []int\n\nfunc (h IntHeap) Len() int           { return len(h) }\nfunc (h IntHeap) Less(i, j int) bool { return h[i] < h[j] }\nfunc (h IntHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }\nfunc (h *IntHeap) Push(x any)        { *h = append(*h, x.(int)) }\nfunc (h *IntHeap) Pop() any {\n\told := *h\n\tn := len(old)\n\tx := old[n-1]\n\t*h = old[:n-1]\n\treturn x\n}\n';
+const heapProg = (body) => prog(body, { imports: ['container/heap', 'fmt'], pre: HEAP_PRE });
+
+test('ADR-013 例 1：Push のあとはヒープの配列の順 [1 2 8 5]、Pop で 1 2 5 8', () => {
+  const src = heapProg('\th := &IntHeap{5, 2, 8}\n\theap.Init(h)\n\theap.Push(h, 1)\n\tfmt.Println(*h)\n\tfor h.Len() > 0 {\n\t\tfmt.Print(heap.Pop(h), " ")\n\t}\n\tfmt.Println()');
+  assert.equal(stdout(src), '[1 2 8 5]\n1 2 5 8 \n');
+});
+
+test('ADR-013 例 2：heap.Push(h, 1) の中で、利用者の Push・Len・Less・Swap が本物と同じ順に main の上のフレームになる', () => {
+  const src = heapProg('\th := &IntHeap{2, 5, 8}\n\theap.Push(h, 1)\n\tfmt.Println(*h)');
+  const dbg = new GoDebugger(src);
+  const calls = [];
+  let last = null;
+  for (const ev of dbg.trace) {
+    const top = ev.callStack.at(-1);
+    if (ev.callStack.length === 2 && top.callId !== last) calls.push(top.name);
+    last = top?.callId;
+  }
+  assert.deepEqual(calls, ['(*IntHeap).Push', 'IntHeap.Len', 'IntHeap.Less', 'IntHeap.Swap', 'IntHeap.Less', 'IntHeap.Swap']);
+});
+
+test('ADR-013 例 3：空のヒープの heap.Pop は、利用者の Swap の中で添字の範囲の外の panic', () => {
+  const e = error(heapProg('\th := &IntHeap{}\n\tfmt.Println(heap.Pop(h))'));
+  assert.equal(e.cause.go.split('\n')[0], 'panic: runtime error: index out of range [0] with length 0');
+  assert.equal(e.partialTrace.at(-1).callStack.at(-1).name, 'IntHeap.Swap');
+});
+
+// ── ADR-014：math/rand・math/rand/v2。種を決めれば本物と同じ列、決めなければ実行のたびに違う ──
+test('ADR-014 例 1：rand.New(rand.NewSource(2026)) のさいころは 5 6 2、Perm(5) は [2 1 0 3 4]（何度実行しても同じ）', () => {
+  const src = prog('\tr := rand.New(rand.NewSource(2026))\n\tfmt.Println(r.Intn(6)+1, r.Intn(6)+1, r.Intn(6)+1)\n\tfmt.Println(r.Perm(5))', { imports: ['fmt', 'math/rand'] });
+  assert.equal(stdout(src), '5 6 2\n[2 1 0 3 4]\n');
+  assert.equal(stdout(src), '5 6 2\n[2 1 0 3 4]\n');
+});
+
+test('ADR-014 例 2：v2 の rand.New(rand.NewPCG(1, 2)) のさいころは 5 4 5', () => {
+  const src = prog('\tp := v2.New(v2.NewPCG(1, 2))\n\tfmt.Println(p.IntN(6)+1, p.IntN(6)+1, p.IntN(6)+1)', { imports: ['fmt', 'math/rand/v2'] }).replace('"math/rand/v2"', 'v2 "math/rand/v2"');
+  assert.equal(stdout(src), '5 4 5\n');
+});
+
+test('ADR-014 例 3：種を決めない rand.Intn・v2.IntN は実行のたびに違い、rand.Seed(42) は何もしない（同じ種なら Seed があってもなくても同じ）', () => {
+  const body = (seed) => `${seed}\tfmt.Println(rand.Intn(1000000), v2.IntN(1000000))`;
+  const src = (seed) => prog(body(seed), { imports: ['fmt', 'math/rand', 'math/rand/v2'] }).replace('"math/rand/v2"', 'v2 "math/rand/v2"');
+  const out = (code, opts) => Buffer.from(runGo(code, opts).stdout).toString();
+  const outs = new Set(Array.from({ length: 5 }, () => out(src(''))));
+  assert.ok(outs.size > 1, `5 回とも同じ：${[...outs]}`);
+  assert.equal(out(src(''), { randSeed: 7 }), out(src(''), { randSeed: 7 }));
+  assert.equal(out(src('\trand.Seed(42)\n'), { randSeed: 7 }), out(src(''), { randSeed: 7 }));
+  assert.notEqual(out(src(''), { randSeed: 7 }), out(src(''), { randSeed: 8 }));
+});

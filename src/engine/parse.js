@@ -57,12 +57,18 @@ const BIN_PREC = {
 class Converter {
   /**
    * @param {string} src 読む文字列（patchSemicolons で ; を足したもの）
-   * @param {number[]} inserted ; を足した位置（範囲を元のソースの位置に戻すため）
+   * @param {number[]} inserted 足した文字の位置（範囲を元のソースの位置に戻すため）
+   * @param {Set<number>} bare 変数のない for range の前に足した `_` の位置
+   * @param {string} source 元のソース（行・桁を数える）
    */
-  constructor(src, inserted = []) {
+  constructor(src, inserted = [], bare = new Set(), source = src) {
     this.src = src;
-    this.pm = positionMapper(src);
     this.inserted = inserted;
+    this.bare = bare;
+    this.textRange = new WeakMap();
+    // 行・桁は元のソースで数える（for range の前に足した `_ = ` の分、同じ行の後ろの桁がずれないように）
+    const base = positionMapper(source);
+    this.pm = { loc: (p) => base.loc(this.orig(p)), end: (p) => base.end(this.orig(p)) };
   }
 
   /** 読んだ文字列の位置 → 元のソースの位置 */
@@ -73,8 +79,14 @@ class Converter {
   }
 
   node(type, from, to, props = {}) {
-    return { type, ...props, loc: this.pm.loc(from), end: STATEMENT_TYPES.has(type) ? null : this.pm.end(to), range: [this.orig(from), this.orig(to)] };
+    const n = { type, ...props, loc: this.pm.loc(from), end: STATEMENT_TYPES.has(type) ? null : this.pm.end(to), range: [this.orig(from), this.orig(to)] };
+    this.textRange.set(n, [from, to]);
+    return n;
   }
+
+  /** ノードの、読んだ文字列での位置（range は元のソースの位置なので、式を組み直すときはこちらを使う） */
+  tfrom(e) { return this.textRange.get(e)[0]; }
+  tto(e) { return this.textRange.get(e)[1]; }
 
   text(n) { return this.src.slice(n.from, n.to); }
 
@@ -529,10 +541,6 @@ class Converter {
     const kids = this.kids(n);
     const body = this.block(kids[kids.length - 1]);
     const head = kids.length > 1 ? kids[0] : null;
-    // 変数のない for range X（bareRange）
-    if (head && bareRange(this.all(n)[1], this.src)) {
-      return this.node('ForOfStatement', n.from, n.to, { define: false, key: null, value: null, left: null, right: this.expr(head), body });
-    }
     if (!head) return this.node('ForStatement', n.from, n.to, { init: null, test: null, update: null, body });
     if (head.name === 'ForClause') {
       const all = this.all(head);
@@ -553,6 +561,8 @@ class Converter {
       const op = all.find(k => k.name === ':=' || k.name === '=');
       const lhs = all.slice(0, r).filter(k => /^[A-Z]/.test(k.name)).map(k => (k.name === 'DefName' ? this.ident(k) : this.expr(k)));
       const right = this.expr(all.slice(r + 1).find(k => /^[A-Z]/.test(k.name)));
+      // 変数のない for range X（range の前に `_ = ` を足して読んだもの。patchSemicolons）
+      if (this.bare.has(head.from)) return this.node('ForOfStatement', n.from, n.to, { define: false, key: null, value: null, left: null, right, body });
       const left = lhs.length ? this.node('RangeVars', head.from, op ? op.from : head.from, { vars: lhs }) : null;
       return this.node('ForOfStatement', n.from, n.to, { define: op?.name === ':=', key: lhs[0] ?? null, value: lhs[1] ?? null, left, right, body });
     }
@@ -653,7 +663,9 @@ class Converter {
       case 'Nil': return this.node('Identifier', n.from, n.to, { name: 'nil' });
       case 'ParenthesizedExpr': {
         const e = this.expr(k[0]);
-        return { ...e, loc: this.pm.loc(n.from), end: this.pm.end(n.to), range: [n.from, n.to], paren: true };
+        const p = { ...e, loc: this.pm.loc(n.from), end: this.pm.end(n.to), range: [this.orig(n.from), this.orig(n.to)], paren: true };
+        this.textRange.set(p, [n.from, n.to]);
+        return p;
       }
       case 'Conversion':
         // []byte(s) など：型を呼び出し先にした呼び出し（検査が変換と見なす）
@@ -774,7 +786,7 @@ class Converter {
         const op = items[i++].op;
         const right = binary(BIN_PREC[op] + 1);
         const type = op === '&&' || op === '||' ? 'LogicalExpression' : 'BinaryExpression';
-        left = this.node(type, left.range[0], right.range[1], { operator: op, left, right });
+        left = this.node(type, this.tfrom(left), this.tto(right), { operator: op, left, right });
       }
       return left;
     };
@@ -783,7 +795,7 @@ class Converter {
       if (it.k === 'unary') {
         i++;
         const arg = unary();
-        return this.node('UnaryExpression', it.from, arg.range[1], { operator: it.op, prefix: true, argument: arg });
+        return this.node('UnaryExpression', it.from, this.tto(arg), { operator: it.op, prefix: true, argument: arg });
       }
       i++;
       let e;
@@ -799,7 +811,7 @@ class Converter {
 
   /** 後置（呼び出し・セレクタ・添字・スライス・型アサーション）を被演算子 e に付ける */
   postfix(e, p) {
-    const from = e.range[0];
+    const from = this.tfrom(e);
     switch (p.kind) {
       case 'call': {
         const args = this.kids(p.node).map(a => (this.isTypeNode(a) ? this.type(a) : this.expr(a)));
@@ -829,19 +841,11 @@ function firstErrorPos(tree, text) {
   tree.iterate({
     enter(n) {
       if (pos !== null) return false;
-      if (n.type.isError && !bareRange(n.node, text)) { pos = n.from; return false; }
+      if (n.type.isError) { pos = n.from; return false; }
       return undefined;
     },
   });
   return pos;
-}
-
-/**
- * 変数のない `for range X {}`（Go 1.4 から書ける）：@lezer/go の文法にないので、range が誤りのノードになる。
- * for の直後の誤りのノードで、中身が range だけなら誤りとしない（forStmt が ForOfStatement にする）
- */
-function bareRange(node, text) {
-  return node?.parent?.name === 'ForStatement' && node.prevSibling?.name === 'for' && text.slice(node.from, node.to) === 'range';
 }
 
 /** かっこの対応を字句で調べ、閉じていないかっこ・余分な閉じかっこを見つける */
@@ -1068,25 +1072,32 @@ function lineStart(src, pos) {
 
 /**
  * `@lezer/go` が、行の終わりの true・false・生文字列（`…`）の後にセミコロンを自動で入れない（次の行が読めない）ので、
- * 読む前に、その字句の直後に ; を足す（docs/phase0-report.md 4 節）。行の終わりに足すので、行・桁は変わらない
- * @returns {{ text: string, inserted: number[] }} inserted は足した位置（足した後の文字列での位置）
+ * 読む前に、その字句の直後に ; を足す（docs/phase0-report.md 4 節）。行の終わりに足すので、行・桁は変わらない。
+ * 変数のない `for range X {}`（Go 1.22 から書ける）は @lezer/go の文法にないので、range の前に `_ = ` を足して読み、
+ * 足した `_` の位置を bare に入れる（forStmt が変数のない ForOfStatement にする）。
+ * 位置（行・桁）は、足した文字を除いた元のソースの位置に戻して数える（Converter の pm）
+ * @returns {{ text: string, inserted: number[], bare: Set<number> }} inserted は足した文字の位置（足した後の文字列での位置）
  */
 export function patchSemicolons(source) {
   const toks = tokenize(source);
   const at = [];
   for (let i = 1; i < toks.length; i++) {
     const t = toks[i], prev = toks[i - 1];
+    if (t.t === 'keyword' && t.v === 'range' && prev.t === 'keyword' && prev.v === 'for') at.push({ p: t.from, s: '_ = ' });
     if (t.t !== 'semi' || !t.auto) continue;
-    if ((prev.t === 'name' && (prev.v === 'true' || prev.v === 'false')) || (prev.t === 'string' && prev.v[0] === '`')) at.push(prev.to);
+    if ((prev.t === 'name' && (prev.v === 'true' || prev.v === 'false')) || (prev.t === 'string' && prev.v[0] === '`')) at.push({ p: prev.to, s: ';' });
   }
+  at.sort((a, b) => a.p - b.p);
   let text = '', last = 0;
   const inserted = [];
-  for (const p of at) {
-    text += `${source.slice(last, p)};`;
-    inserted.push(text.length - 1);
+  const bare = new Set();
+  for (const { p, s } of at) {
+    text += source.slice(last, p);
+    if (s !== ';') bare.add(text.length);
+    for (const c of s) { text += c; inserted.push(text.length - 1); }
     last = p;
   }
-  return { text: text + source.slice(last), inserted };
+  return { text: text + source.slice(last), inserted, bare };
 }
 
 /**
@@ -1104,7 +1115,7 @@ export function parse(source) {
       'invalid BOM in the middle of the file', { raw: true });
   }
   const src = source.startsWith('﻿') ? ` ${source.slice(1)}` : source;
-  const { text, inserted } = patchSemicolons(src);
+  const { text, inserted, bare } = patchSemicolons(src);
   const tree = goParser.parse(text);
   const errPos = firstErrorPos(tree, text);
   const orig = (p) => p - inserted.filter(q => q < p).length;
@@ -1120,7 +1131,7 @@ export function parse(source) {
     }
     throw syntaxError(src, pm, orig(errPos));
   }
-  const cv = new Converter(text, inserted);
+  const cv = new Converter(text, inserted, bare, src);
   const ast = cv.sourceFile(tree.topNode);
   ast.source = source;
   return ast;

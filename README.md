@@ -1,6 +1,6 @@
 # GoVisualizer
 
-<!-- 反映済み: ADR-012 -->
+<!-- 反映済み: ADR-014 -->
 
 > 🚀 **[Live Demo](https://tntetsu.github.io/GoVisualizer/)** — GitHub Pages でホスト中
 
@@ -46,7 +46,7 @@ Go の入門でいちばんつまずきやすいのは、スライスです。�
 
 基本の型（整数の各型・`float64`・`string`・`rune`・`byte`・`bool`）、`:=`・`var`・`const`（`iota`）、`if`・`for`（範囲 `for` を含む）・`switch`（型 `switch` を含む）、配列とスライス（`append`・`copy`・`s[i:j]`）、`map`、構造体とメソッド（値・ポインタのレシーバ、埋め込み）、ポインタ、インターフェース（埋め込みを含む）、関数の値とクロージャ、複数の戻り値と `error`、`defer`／`panic`／`recover`、`init`、ジェネリクス（型パラメータのある関数と型、制約 `any`・`comparable`・`cmp.Ordered`・型の和。コールスタックの名前は `Max[int]`。ADR-007）、ゴルーチンとチャネル（`go`・`chan`（バッファのあり・なし）・送受信・`close`・`range`・`select`。本物を `GOMAXPROCS=1` で動かしたときと同じ順に 1 つずつ動かし、全員が待つとデッドロック。データ競合の候補も記録する。ADR-009）、イテレーター（関数を `range` で回す。本体のフレームは本物と同じ `main-range1`。ADR-010）。
 
-標準ライブラリ：`fmt`（`Println`・`Printf`・`Sprintf`・`Errorf`・`Scan` など）、`strings`（`Builder` を含む）、`strconv`、`sort`、`errors`（`Is`・`As`・`Unwrap`・`Join`）、`bufio`（`Scanner`・`Reader`）、`os`・`io`（標準入力・`io.EOF`）、`math`、`unicode`、`cmp`、`slices`（`Sort`・`SortFunc`・`Contains`・`Index`・`Max`・`Min`・`Reverse`・`Equal`・`BinarySearch`・`All`・`Values`・`Backward`・`Collect`・`Sorted`・`AppendSeq`）、`maps`（`Keys`・`Values`・`All`・`Collect`・`Insert`・`Clone`・`Copy`・`DeleteFunc`・`Equal`）、`iter`（`Seq`・`Seq2`・`Pull`・`Pull2`）、`sync`（`WaitGroup`・`Mutex`）、`time`（`Sleep`・`After`。仮の時計）、`runtime`（`Gosched`・`NumGoroutine`）。
+標準ライブラリ：`fmt`（`Println`・`Printf`・`Sprintf`・`Errorf`・`Scan` など）、`strings`（`Builder` を含む）、`strconv`、`sort`、`errors`（`Is`・`As`・`Unwrap`・`Join`）、`bufio`（`Scanner`・`Reader`）、`os`・`io`（標準入力・`io.EOF`）、`math`、`unicode`、`cmp`、`slices`（`Sort`・`SortFunc`・`Contains`・`Index`・`Max`・`Min`・`Reverse`・`Equal`・`BinarySearch`・`All`・`Values`・`Backward`・`Collect`・`Sorted`・`AppendSeq`）、`maps`（`Keys`・`Values`・`All`・`Collect`・`Insert`・`Clone`・`Copy`・`DeleteFunc`・`Equal`）、`iter`（`Seq`・`Seq2`・`Pull`・`Pull2`）、`sync`（`WaitGroup`・`Mutex`）、`time`（`Sleep`・`After`。仮の時計）、`runtime`（`Gosched`・`NumGoroutine`）、`container/heap`（`Init`・`Push`・`Pop`・`Remove`・`Fix`）、`math/rand`・`math/rand/v2`（`rand.New(rand.NewSource(42))`・`rand.New(rand.NewPCG(1, 2))` のように種を決めれば、本物と同じ乱数の列。`Intn`・`IntN`・`N`・`Float64`・`Perm`・`Shuffle` など）。
 
 まだ使えないもの：`time.Now` などの時刻・`sync.RWMutex`・`sync.Once`・`context`、型引数を 2 つ以上書いた総称関数を値として使うこと（`f := Pair[string, int]`。1 つなら `f := Max[int]` と書ける）。
 

@@ -1,9 +1,9 @@
 # ADR-014: 種を決められる乱数（math/rand・math/rand/v2）
 
-- ステータス: **案**（2026-12-12。田中さんの承認待ち。承認のあと docs/adr/ に移す）
+- ステータス: **採用**（2026-12-12、田中さん「ADR-013・ADR-014 の案のとおりで実装を進めてください」）
 - 日付: 2026-12-12
 - 台帳: XR-051（種を決められる乱数を、Java（java.util.Random）と Go（math/rand）でも使えるようにする）
-- 関係：本物と同じ乱数の列にする方針は、PyVisualizer の ADR-013（`random` は CPython と同じメルセンヌ・ツイスター）と、C の `srand`・`rand`（glibc と同じ列）と同じ。`select` の選び方（決まった種の乱数。[ADR-009](../adr/ADR-009-goroutines-channels.md)）とは別のもの
+- 関係：本物と同じ乱数の列にする方針は、PyVisualizer の ADR-013（`random` は CPython と同じメルセンヌ・ツイスター）と、C の `srand`・`rand`（glibc と同じ列）と同じ。`select` の選び方（決まった種の乱数。[ADR-009](ADR-009-goroutines-channels.md)）とは別のもの
 
 ## 背景
 
@@ -50,7 +50,7 @@ func main() {
 
 ### 1. 本物と同じ乱数の列にする
 
-- **v1（`math/rand`）**：本物の乱数の作り方（`rngSource`。607 個の表 `rngCooked` を使う、遅れのあるフィボナッチ型の方法と、種から表を作る `seedrand`）と、取り出し方（`Int63`・`Int31`・`Int`・`Int63n`・`Int31n`・`Intn`・`Float64`・`Float32`・`Perm`・`Shuffle`・`Uint32`・`Uint64`）を、本物の `src/math/rand/` から 1 行ずつ写す（`src/engine/gorand.js`）。`Intn` は本物どおり `Int31n` の棄却法、`Perm` は `Intn`、`Shuffle` は本物どおり別の取り出し方（2^31 より小さい間は `int31n`、大きいところは `Int63n`）を使う
+- **v1（`math/rand`）**：本物の乱数の作り方（`rngSource`。607 個の表 `rngCooked` を使う、遅れのあるフィボナッチ型の方法と、種から表を作る `seedrand`）と、取り出し方（`Int63`・`Int31`・`Int`・`Int63n`・`Int31n`・`Intn`・`Float64`・`Float32`・`Perm`・`Shuffle`・`Uint32`・`Uint64`）を、本物の `$GOROOT/src/math/rand/` から 1 行ずつ写す（`src/engine/gorand.js`）。`Intn` は本物どおり `Int31n` の棄却法、`Perm` は `Intn`、`Shuffle` は本物どおり別の取り出し方（2^31 より小さい間は `int31n`、大きいところは `Int63n`）を使う
 - **v2（`math/rand/v2`）**：`PCG`（`NewPCG`）と、取り出し方（`Int`・`IntN`・`Int32N`・`Int64N`・`Uint32N`・`Uint64N`・`UintN`・`N`・`Float64`・`Float32`・`Perm`・`Shuffle`・`Uint32`・`Uint64`）を写す
 - 64 ビットの計算は BigInt で行い、本物と同じ桁あふれにする
 - 本物と比べるテストで、列が同じことを確かめる（種を決めたプログラムだけ）

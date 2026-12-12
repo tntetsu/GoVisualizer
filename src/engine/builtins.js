@@ -4,7 +4,7 @@
  * 引数は評価器の値（values.js）。...any の引数はインターフェースの値（{ t, v }）のスライス。
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
-import { ExitSignal, unsupportedSplit, unsupportedReader } from './errors.js';
+import { ExitSignal, unsupportedSplit, unsupportedReader, unsupportedRandSource } from './errors.js';
 import {
   T, ANY, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
 } from './types.js';
@@ -12,9 +12,13 @@ import {
   sliceElems, makeSlice, makeArray, box, decodeRune, runeToString, encodeString, decodeString, ptrStore, isGoIface, norm,
   isGoArray, isGoStruct, isGoPtr, copyValue, assignInPlace, makeStruct, ptrTo, ptrLoad, valuesEqual, makeMap, mapGet, mapSet, mapDelete,
 } from './values.js';
-import { BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, STRINGS_READER } from './packages.js';
+import {
+  BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, STRINGS_READER, RAND_RNGSOURCE, RAND_RAND, RAND_SOURCE, RAND_V2_PCG, RAND_V2_RAND,
+} from './packages.js';
 import { growCap, roundupsize } from './sizes.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
+import * as heap from './goheap.js';
+import { RngSource, RandV1, PCG, RandV2, globalRands } from './gorand.js';
 import { sprint, sprintln, sprintf, quoteString, implementsError } from './fmt.js';
 import { parseInt, parseUint, parseFloat, parseBool, formatFloat } from './strconv.js';
 import { GoPanic } from './errors.js';
@@ -935,6 +939,36 @@ export function callPackage(name, args, ctx) {
     case 'strings.Builder.String': case 'strings.Builder.Len': case 'strings.Builder.Cap': case 'strings.Builder.Reset': case 'strings.Builder.Grow':
       return builderMethod(name.slice('strings.Builder.'.length), args, ctx);
 
+    // ── math/rand・math/rand/v2（ADR-014） ──
+    case 'math/rand.NewSource': {
+      const st = makeStruct(RAND_RNGSOURCE);
+      randState.set(st, new RngSource(BigInt(args[0])));
+      return box(ptrTo(st), pointerTo(RAND_RNGSOURCE));
+    }
+    case 'math/rand.New': {
+      const r = makeStruct(RAND_RAND);
+      randState.set(r, new RandV1(randSource(args[0], RAND_RNGSOURCE, ctx)));
+      return ptrTo(r);
+    }
+    case 'math/rand/v2.NewPCG': {
+      const st = makeStruct(RAND_V2_PCG);
+      randState.set(st, new PCG(BigInt(args[0]), BigInt(args[1])));
+      return ptrTo(st);
+    }
+    case 'math/rand/v2.New': {
+      const r = makeStruct(RAND_V2_RAND);
+      randState.set(r, new RandV2(randSource(args[0], RAND_V2_PCG, ctx)));
+      return ptrTo(r);
+    }
+    case 'math/rand.Seed': return undefined;   // Go 1.24 から何もしない（本物の randseednop）
+    case 'math/rand.rngSource.Int63': return norm(randOf(args[0], ctx).int63());
+    case 'math/rand.rngSource.Uint64': return norm(randOf(args[0], ctx).uint64());
+    case 'math/rand.rngSource.Seed': randOf(args[0], ctx).seed(BigInt(args[1])); return undefined;
+    case 'math/rand.Rand.Seed': randOf(args[0], ctx).seed(BigInt(args[1])); return undefined;
+    case 'math/rand/v2.PCG.Seed': randOf(args[0], ctx).seed(BigInt(args[1]), BigInt(args[2])); return undefined;
+    case 'math/rand/v2.PCG.Uint64': return norm(randOf(args[0], ctx).uint64());
+    case 'math/rand/v2.N': return randN(globalRand(ctx).v2, 'N', args[0], ctx);
+
     // ── bufio ──
     case 'bufio.NewScanner': {
       const sc = makeStruct(BUFIO_SCANNER);
@@ -1153,6 +1187,12 @@ export function callPackage(name, args, ctx) {
       else if (n > 1) pdqsort(data, 0, n, bitsLen(n));
       return undefined;
     }
+    // ── container/heap（ADR-013。並べ方は本物の写し goheap.js） ──
+    case 'container/heap.Init': heap.init(heapData(args[0], ctx)); return undefined;
+    case 'container/heap.Push': heap.push(heapData(args[0], ctx), args[1]); return undefined;
+    case 'container/heap.Pop': return heap.pop(heapData(args[0], ctx));
+    case 'container/heap.Remove': return heap.remove(heapData(args[0], ctx), Number(args[1]));
+    case 'container/heap.Fix': heap.fix(heapData(args[0], ctx), Number(args[1])); return undefined;
     case 'sort.IsSorted': {
       // 本物と同じく、後ろから Less(i, i-1) を調べる
       const iv = args[0];
@@ -1194,7 +1234,94 @@ export function callPackage(name, args, ctx) {
     case 'unicode.ToUpper': return String.fromCodePoint(Number(args[0])).toUpperCase().codePointAt(0);
     case 'unicode.ToLower': return String.fromCodePoint(Number(args[0])).toLowerCase().codePointAt(0);
   }
+  if (name.startsWith('math/rand.Rand.')) return randMethod(randOf(args[0], ctx), name.slice('math/rand.Rand.'.length), args.slice(1), ctx, 1);
+  if (name.startsWith('math/rand/v2.Rand.')) return randMethod(randOf(args[0], ctx), name.slice('math/rand/v2.Rand.'.length), args.slice(1), ctx, 2);
+  if (name.startsWith('math/rand/v2.')) return randMethod(globalRand(ctx).v2, name.slice('math/rand/v2.'.length), args, ctx, 2);
+  if (name.startsWith('math/rand.')) return randMethod(globalRand(ctx).v1, name.slice('math/rand.'.length), args, ctx, 1);
   throw ctx.panic('other', `${name} はまだ対応していません`, `${name} is not supported yet`);
+}
+
+// ── math/rand・math/rand/v2（ADR-014）：乱数の状態は箱の外（randState）に持ち、画面にも値の JSON にも出さない ──
+
+const randState = new WeakMap();
+
+/** *rand.Rand・*rand.PCG などの指す箱の乱数。rand.New で作っていない（ゼロ値の）箱は、本物と同じく nil の参照の panic */
+function randOf(p, ctx) {
+  const st = p === null ? undefined : randState.get(ptrLoad(p));
+  if (!st) throw ctx.panic('nil', 'rand.New・rand.NewSource・rand.NewPCG で作っていない乱数は使えません（中身が nil です）', 'invalid memory address or nil pointer dereference');
+  return st;
+}
+
+/** rand.New(src) の src：rand.NewSource（v2 は rand.NewPCG）で作ったものだけ。自分で書いた Source は「まだ対応していません」 */
+function randSource(iv, t, ctx) {
+  if (iv === null) throw ctx.panic('nil', 'rand.New に nil を渡しました', 'invalid memory address or nil pointer dereference');
+  if (iv.t !== pointerTo(t) && !(isPointer(iv.t) && under(iv.t).elem === t)) throw unsupportedRandSource(ctx.loc);
+  return randOf(iv.v, ctx);
+}
+
+/** 種を決めない関数の乱数（実行ごとの種 rt.randSeed から、最初に使うときに作る） */
+const globalRand = (ctx) => (ctx.rt.globalRands ??= globalRands(ctx.rt.randSeed));
+
+/** 本物と同じ panic("invalid argument to Intn")（値は文字列） */
+const randArgPanic = (method, ctx) => ctx.stringPanic(`rand の ${method} には 1 以上の数を渡します`, `invalid argument to ${method}`);
+
+function randN(r, method, n, ctx) {
+  const b = BigInt(n);
+  if (b <= 0n) throw randArgPanic(method, ctx);
+  return norm(r.uint64n(b));
+}
+
+/** v1・v2 の取り出し方のメソッド（パッケージの関数も、同じ名前のメソッドを種を決めない乱数で呼ぶ） */
+function randMethod(r, m, args, ctx, v) {
+  const n = () => BigInt(args[0]);
+  const positive = (method) => { if (n() <= 0n) throw randArgPanic(method, ctx); return n(); };
+  const perm = (count) => {
+    if (count < 0) throw ctx.panic('other', 'make の長さが負の数です（Perm に負の数を渡しました）', 'makeslice: len out of range');
+    const xs = r.perm(count);
+    const arr = makeArray(arrayOf(T.int, xs.length), xs);
+    arr.__g.backing = true;
+    return makeSlice(sliceOf(T.int), arr, 0, xs.length, xs.length);
+  };
+  const shuffle = () => {
+    if (n() < 0n) throw randArgPanic('Shuffle', ctx);
+    r.shuffle(Number(args[0]), (i, j) => { ctx.callFunc(args[1], [i, j]); });
+    return undefined;
+  };
+  if (v === 1) {
+    switch (m) {
+      case 'Int63': return norm(r.int63());
+      case 'Uint32': return norm(r.uint32());
+      case 'Uint64': return norm(r.uint64());
+      case 'Int31': return norm(r.int31());
+      case 'Int': return norm(r.int());
+      case 'Int63n': return norm(r.int63n(positive('Int63n')));
+      case 'Int31n': return norm(r.int31n(positive('Int31n')));
+      case 'Intn': return norm(r.intn(positive('Intn')));
+      case 'Float64': return r.float64();
+      case 'Float32': return r.float32();
+      case 'Perm': return perm(Number(args[0]));
+      case 'Shuffle': return shuffle();
+    }
+  } else {
+    switch (m) {
+      case 'Int64': return norm(r.int64());
+      case 'Uint32': return norm(r.uint32());
+      case 'Uint64': return norm(r.uint64());
+      case 'Int32': return norm(r.int32());
+      case 'Int': return norm(r.int());
+      case 'Uint': return norm(r.uint());
+      case 'Int64N': case 'Int32N': case 'IntN': return randN(r, m, args[0], ctx);
+      case 'Uint64N': case 'Uint32N': case 'UintN': {
+        if (n() === 0n) throw randArgPanic(m, ctx);
+        return norm(r.uint64n(n()));
+      }
+      case 'Float64': return r.float64();
+      case 'Float32': return r.float32();
+      case 'Perm': return perm(Number(args[0]));
+      case 'Shuffle': return shuffle();
+    }
+  }
+  throw ctx.panic('other', `rand.${m} はまだ対応していません`, `rand.${m} is not supported yet`);
 }
 
 /** sort.Interface の値の Less・Swap を、並べ方（gosort.js）に渡す形にする */
@@ -1202,6 +1329,18 @@ function ifaceData(iv, ctx) {
   return {
     less: (i, j) => ctx.callIfaceMethod(iv, 'Less', [i, j]),
     swap: (i, j) => { ctx.callIfaceMethod(iv, 'Swap', [i, j]); },
+  };
+}
+
+/** heap.Interface の値のメソッドを、goheap.js に渡す形にする（どれも利用者のメソッドを呼ぶ） */
+function heapData(iv, ctx) {
+  if (iv === null) throw ctx.panic('nil', 'nil の heap.Interface は使えません', 'invalid memory address or nil pointer dereference');
+  return {
+    len: () => Number(ctx.callIfaceMethod(iv, 'Len', [])),
+    less: (i, j) => ctx.callIfaceMethod(iv, 'Less', [i, j]),
+    swap: (i, j) => { ctx.callIfaceMethod(iv, 'Swap', [i, j]); },
+    push: (x) => { ctx.callIfaceMethod(iv, 'Push', [x]); },
+    pop: () => ctx.callIfaceMethod(iv, 'Pop', []) ?? null,
   };
 }
 

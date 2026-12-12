@@ -18,8 +18,8 @@ const SORT_INTERFACE = named('sort.Interface', ifaceOf([
 const lessFunc = f([T.int, T.int], [T.bool]);
 
 /** パッケージの型に、評価器の中で動くメソッド（native：builtins.js の名前）を足す */
-function nativeMethods(t, list, ptrRecv) {
-  for (const [name, type] of list) t.methods.set(name, { name, type, ptrRecv, native: `${t.name}.${name}` });
+function nativeMethods(t, list, ptrRecv, key = t.name) {
+  for (const [name, type] of list) t.methods.set(name, { name, type, ptrRecv, native: `${key}.${name}` });
 }
 const SORT_METHODS = [['Len', f([], [T.int])], ['Less', f([T.int, T.int], [T.bool])], ['Swap', f([T.int, T.int], [])]];
 
@@ -32,6 +32,15 @@ const SORT_SLICES = [['IntSlice', T.int], ['StringSlice', T.string], ['Float64Sl
   nativeMethods(t, SORT_METHODS, false);
   return [name, { isType: true, type: t }];
 });
+
+/** heap.Interface（sort.Interface に Push・Pop を足したインターフェース。ADR-013） */
+const HEAP_INTERFACE = named('heap.Interface', ifaceOf([
+  { name: 'Len', type: f([], [T.int]) },
+  { name: 'Less', type: f([T.int, T.int], [T.bool]) },
+  { name: 'Swap', type: f([T.int, T.int], []) },
+  { name: 'Push', type: f([ANY], []) },
+  { name: 'Pop', type: f([], [ANY]) },
+]));
 
 /** fmt.Stringer（String を持つインターフェース） */
 const FMT_STRINGER = named('fmt.Stringer', ifaceOf([{ name: 'String', type: f([], [T.string]) }]));
@@ -108,6 +117,42 @@ nativeMethods(SYNC_MUTEX, [['Lock', f([], [])], ['Unlock', f([], [])]], true);
  * time（ADR-009 の 2。仮の時計）：time.Duration（int64 のナノ秒。String などのメソッドは評価器の中で動く）、
  * time.Time（time.After が送る値。中身は仮の時計の時刻だけ。time.Now などはまだ）
  */
+/**
+ * math/rand・math/rand/v2（ADR-014）：中身（乱数の状態）を見せない箱。動きは builtins.js と gorand.js。
+ * v1 と v2 は同じ名前 rand.Rand なので、native の名前はパッケージのパスで分ける（math/rand.Rand.Int・math/rand/v2.Rand.Int）
+ */
+const RAND_INTFN = (name, t) => [name, f([], [t])];
+const RAND_NFN = (name, t) => [name, f([t], [t])];
+const SHUFFLE_SIG = f([T.int, f([T.int, T.int], [])], []);
+const RAND_V1_METHODS = [
+  RAND_INTFN('Int63', T.int64), RAND_INTFN('Uint32', T.uint32), RAND_INTFN('Uint64', T.uint64), RAND_INTFN('Int31', T.int32), RAND_INTFN('Int', T.int),
+  RAND_NFN('Int63n', T.int64), RAND_NFN('Int31n', T.int32), RAND_NFN('Intn', T.int),
+  RAND_INTFN('Float64', T.float64), RAND_INTFN('Float32', T.float32), ['Perm', f([T.int], [sliceOf(T.int)])], ['Shuffle', SHUFFLE_SIG],
+];
+export const RAND_SOURCE = named('rand.Source', ifaceOf([{ name: 'Int63', type: f([], [T.int64]) }, { name: 'Seed', type: f([T.int64], []) }]));
+/** rand.NewSource の返す値の中身（本物は *rand.rngSource） */
+export const RAND_RNGSOURCE = named('rand.rngSource', structOf([]));
+nativeMethods(RAND_RNGSOURCE, [['Int63', f([], [T.int64])], ['Seed', f([T.int64], [])], ['Uint64', f([], [T.uint64])]], true, 'math/rand.rngSource');
+export const RAND_RAND = named('rand.Rand', structOf([]));
+nativeMethods(RAND_RAND, [['Seed', f([T.int64], [])], ...RAND_V1_METHODS], true, 'math/rand.Rand');
+const RAND_V2_METHODS = [
+  RAND_INTFN('Int64', T.int64), RAND_INTFN('Uint32', T.uint32), RAND_INTFN('Uint64', T.uint64), RAND_INTFN('Int32', T.int32), RAND_INTFN('Int', T.int),
+  RAND_INTFN('Uint', T.uint), RAND_NFN('Int64N', T.int64), RAND_NFN('Uint64N', T.uint64), RAND_NFN('Int32N', T.int32), RAND_NFN('Uint32N', T.uint32),
+  RAND_NFN('IntN', T.int), RAND_NFN('UintN', T.uint),
+  RAND_INTFN('Float64', T.float64), RAND_INTFN('Float32', T.float32), ['Perm', f([T.int], [sliceOf(T.int)])], ['Shuffle', SHUFFLE_SIG],
+];
+export const RAND_V2_SOURCE = named('rand.Source', ifaceOf([{ name: 'Uint64', type: f([], [T.uint64]) }]));
+export const RAND_V2_PCG = named('rand.PCG', structOf([]));
+nativeMethods(RAND_V2_PCG, [['Seed', f([T.uint64, T.uint64], [])], ['Uint64', f([], [T.uint64])]], true, 'math/rand/v2.PCG');
+export const RAND_V2_RAND = named('rand.Rand', structOf([]));
+nativeMethods(RAND_V2_RAND, RAND_V2_METHODS, true, 'math/rand/v2.Rand');
+// 本物の名前の一覧（std-names.js の STD_METHODS）を引く名前
+RAND_RAND.stdKey = 'math/rand.Rand';
+RAND_V2_RAND.stdKey = 'math/rand/v2.Rand';
+RAND_V2_PCG.stdKey = 'math/rand/v2.PCG';
+/** パッケージの関数（種を決めない。本物の globalRand のメソッドと同じ形） */
+const randFuncs = (list) => Object.fromEntries(list.map(([name, type]) => [name, { type }]));
+
 export const TIME_DURATION = named('time.Duration', T.int64);
 nativeMethods(TIME_DURATION, [
   ['String', f([], [T.string])], ['Seconds', f([], [T.float64])], ['Minutes', f([], [T.float64])], ['Hours', f([], [T.float64])],
@@ -121,6 +166,11 @@ const dur = (value) => ({ const: true, kind: 'int', type: TIME_DURATION, value }
 export const CMP_ORDERED = named('cmp.Ordered', Object.assign(ifaceOf([]), {
   terms: ['int', 'int8', 'int16', 'int32', 'int64', 'uint', 'uint8', 'uint16', 'uint32', 'uint64', 'uintptr', 'float32', 'float64', 'string']
     .map(n => ({ tilde: true, type: T[n] })),
+}));
+
+/** math/rand/v2 の N の制約（本物は rand.intType。整数の型の集まり。ADR-014） */
+export const RAND_INTTYPE = named('rand.intType', Object.assign(ifaceOf([]), {
+  terms: ['int', 'int8', 'int16', 'int32', 'int64', 'uint', 'uint8', 'uint16', 'uint32', 'uint64', 'uintptr'].map(n => ({ tilde: true, type: T[n] })),
 }));
 
 /**
@@ -308,6 +358,23 @@ export const PACKAGES = {
     EOF: { pkgVar: true, type: ERROR },
     Reader: { isType: true, type: IO_READER },
   },
+  'math/rand': {
+    Source: { isType: true, type: RAND_SOURCE },
+    Rand: { isType: true, type: RAND_RAND },
+    New: { type: f([RAND_SOURCE], [pointerTo(RAND_RAND)]) },
+    NewSource: { type: f([T.int64], [RAND_SOURCE]) },
+    Seed: { type: f([T.int64], []) },
+    ...randFuncs(RAND_V1_METHODS),
+  },
+  'math/rand/v2': {
+    Source: { isType: true, type: RAND_V2_SOURCE },
+    Rand: { isType: true, type: RAND_V2_RAND },
+    PCG: { isType: true, type: RAND_V2_PCG },
+    New: { type: f([RAND_V2_SOURCE], [pointerTo(RAND_V2_RAND)]) },
+    NewPCG: { type: f([T.uint64, T.uint64], [pointerTo(RAND_V2_PCG)]) },
+    N: gen('T', 'integer', (t) => f([t], [t])),
+    ...randFuncs(RAND_V2_METHODS),
+  },
   sort: {
     Ints: { type: f([sliceOf(T.int)], []) },
     Strings: { type: f([sliceOf(T.string)], []) },
@@ -320,6 +387,15 @@ export const PACKAGES = {
     Reverse: { type: f([SORT_INTERFACE], [SORT_INTERFACE]) },
     Interface: { isType: true, type: SORT_INTERFACE },
     ...Object.fromEntries(SORT_SLICES),
+  },
+  // container/heap（ADR-013）：並べ方は goheap.js（本物の写し）
+  'container/heap': {
+    Interface: { isType: true, type: HEAP_INTERFACE },
+    Init: { type: f([HEAP_INTERFACE], []) },
+    Push: { type: f([HEAP_INTERFACE, ANY], []) },
+    Pop: { type: f([HEAP_INTERFACE], [ANY]) },
+    Remove: { type: f([HEAP_INTERFACE, T.int], [ANY]) },
+    Fix: { type: f([HEAP_INTERFACE, T.int], []) },
   },
   unicode: {
     IsUpper: { type: f([T.rune], [T.bool]) },

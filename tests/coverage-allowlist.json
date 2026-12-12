@@ -3,6 +3,10 @@
     {
       "code": "throw ctx.panic('other', `${name} はまだ対応していません`, `${name} is not supported yet`);",
       "why": "検査（packages.js の表）が、表にないパッケージの関数を先にコンパイルエラーにする（守りの行）"
+    },
+    {
+      "code": "throw ctx.panic('other', `rand.${m} はまだ対応していません`, `rand.${m} is not supported yet`);",
+      "why": "rand のメソッド・関数の名前は packages.js の表と同じで、上の case ですべて扱っている（守りの行）"
     }
   ],
   "src/engine/check.js": [

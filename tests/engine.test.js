@@ -14,6 +14,7 @@ import { Rat } from '../src/engine/rat.js';
 import { roundupsize } from '../src/engine/sizes.js';
 import { drive, Scheduler, BLOCK, GOSCHED } from '../src/engine/trampoline.js';
 import { serializeEvent } from './tools/trace-serialize.js';
+import { RngSource, RandV1 } from '../src/engine/gorand.js';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 const main = (body, pre = '', imports = '') => `package main\n${imports}\n${pre}\nfunc main() {\n${body}\n}\n`;
@@ -608,4 +609,103 @@ test('ゼロ値の strconv.NumError の Error()：Err が nil なので、本物
   const e = runFail('package main\n\nimport "strconv"\n\nfunc main() {\n\tvar z strconv.NumError\n\t_ = z.Error()\n}\n');
   assert.equal(e.cause.kind, 'nil');
   assert.match(e.cause.go, /^panic: runtime error: invalid memory address or nil pointer dereference/);
+});
+
+// ── container/heap（ADR-013） ──
+const HEAP = 'type H []int\n\nfunc (h H) Len() int           { return len(h) }\nfunc (h H) Less(i, j int) bool { return h[i] < h[j] }\nfunc (h H) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }\nfunc (h *H) Push(x any)        { *h = append(*h, x.(int)) }\nfunc (h *H) Pop() any {\n\told := *h\n\tx := old[len(old)-1]\n\t*h = old[:len(old)-1]\n\treturn x\n}\n';
+const heapOut = (body) => Buffer.from(runGo(main(body, HEAP, 'import (\n\t"container/heap"\n\t"fmt"\n)')).stdout).toString();
+
+test('container/heap：Init・Push・Pop・Remove・Fix は本物と同じ並び（goheap.js の上り・下り）', () => {
+  assert.equal(heapOut('\th := &H{9, 4, 7, 1, 8, 2}\n\theap.Init(h)\n\tfmt.Println(*h)\n\theap.Push(h, 0)\n\tfmt.Println(*h)\n\tfmt.Println(heap.Pop(h), *h)'),
+    '[1 4 2 9 8 7]\n[0 4 1 9 8 7 2]\n0 [1 4 2 9 8 7]\n');
+  assert.equal(heapOut('\th := &H{1, 3, 2, 7, 4, 5, 6}\n\tfmt.Println(heap.Remove(h, 1), *h)\n\tfmt.Println(heap.Remove(h, 5), *h)\n\t(*h)[0] = 10\n\theap.Fix(h, 0)\n\tfmt.Println(*h)\n\t(*h)[4] = 0\n\theap.Fix(h, 4)\n\tfmt.Println(*h)'),
+    '3 [1 4 2 7 6 5]\n5 [1 4 2 7 6]\n[2 4 10 7 6]\n[0 2 10 7 4]\n');
+});
+
+test('container/heap：nil の heap.Interface は nil の参照の panic', () => {
+  const e = runFail(main('\tvar h heap.Interface\n\theap.Init(h)', '', 'import "container/heap"'));
+  assert.equal(e.cause.kind, 'nil');
+});
+
+test('&[]int{…}・&map[K]V{…} のポインタから、スライス・map の値を書き換えられる（*p = append(*p, …)）', () => {
+  const src = main('\tp := &[]int{1}\n\t*p = append(*p, 2)\n\tm := &map[string]int{"a": 1}\n\t(*m)["b"] = 2\n\t*m = map[string]int{"c": 3}\n\tfmt.Println(*p, len(*m))', '', 'import "fmt"');
+  assert.equal(Buffer.from(runGo(src).stdout).toString(), '[1 2] 1\n');
+});
+
+test('変数のない for range X：中身が x[…] で始まっても読める。同じ行の後ろの桁は、range の前に足した文字の分ずれない', () => {
+  assert.equal(Buffer.from(runGo(main('\tx := []int{0}\n\tfor range 3 {\n\t\tx[0]++\n\t}\n\tfmt.Println(x)', '', 'import "fmt"')).stdout).toString(), '[3]\n');
+  const e = fail(main('\tfor range 3 { y := 1 }', '', ''));
+  assert.deepEqual([e.loc.line, e.loc.column], [5, 16]);
+  // 組み直した式（呼び出し・二項演算）の位置も、足した文字の分ずれない（行の終わりの true の後の ; も同じ。0.1.1 までは 1 桁ずれていた）
+  const r = runFail(main('\tok := true\n\tfor range 1 {\n\t}\n\tvar m map[string]int\n\tm["x"] = len("ab") + 1\n\t_ = ok', '', ''));
+  assert.deepEqual([r.cause.loc.line, r.cause.loc.column], [9, 2]);
+  const dbg = new GoDebugger(main('\tok := true\n\tfor range 1 {\n\t}\n\tn := len("ab") + 1\n\t_, _ = ok, n', '', ''));
+  const bin = dbg.trace.find(ev => ev.nodeType === 'BinaryExpression');
+  assert.deepEqual([bin.loc.line, bin.loc.column], [8, 7]);
+});
+
+// ── math/rand・math/rand/v2（ADR-014） ──
+const RAND_IMPORTS = 'import (\n\t"fmt"\n\t"math/rand"\n\tv2 "math/rand/v2"\n)';
+// 2 つの import を使ったことにする（どちらかを使わない題材がコンパイルエラーにならないように）
+const RAND_USE = 'var _, _ = rand.Int, v2.Int\n';
+const randOut = (body, opts) => Buffer.from(runGo(main(body, RAND_USE, RAND_IMPORTS), opts).stdout).toString();
+
+test('math/rand：種を決めない関数は、randSeed が同じなら同じ列、違えば違う列（実行ごとの種）', () => {
+  const body = '\tfmt.Println(rand.Intn(1000000), rand.Int63(), rand.Float64(), v2.IntN(1000000), v2.Uint64(), rand.Perm(5), v2.Perm(5))';
+  assert.equal(randOut(body, { randSeed: 1 }), randOut(body, { randSeed: 1 }));
+  assert.notEqual(randOut(body, { randSeed: 1 }), randOut(body, { randSeed: 2 }));
+});
+
+test('math/rand の小文字の int31n（Shuffle が使う）：棄却が起きやすい n = 3<<29 で、本物（同じ式を Go で書いたもの）と同じ列', () => {
+  // 本物の Shuffle では i+1 が 2^31 近くまで大きくないと棄却が起きないので、取り出し方を直接比べる（期待値は go1.27.4 で求めた）
+  const r = new RandV1(new RngSource(1n));
+  assert.deepEqual(Array.from({ length: 12 }, () => Number(r.int31nFast(3n << 29n))),
+    [973873560, 1514795915, 1070348885, 704988044, 683926560, 1106205988, 105715818, 829808020, 1310458883, 345096121, 755199955, 455858408]);
+});
+
+test('math/rand/v2 の rand.N：整数の型（名前を付けた型・time.Duration も）で、その型の値を返す。範囲は 0 以上 n 未満', () => {
+  const out = Buffer.from(runGo(main('\tfor range 50 {\n\t\td, s, b, u := rand.N(5*time.Second), rand.N(Score(10)), rand.N(int8(3)), rand.N(uint(7))\n\t\tif d < 0 || d >= 5*time.Second || s < 0 || s >= 10 || b < 0 || b >= 3 || u >= 7 {\n\t\t\tfmt.Println("外", d, s, b, u)\n\t\t}\n\t}\n\tfmt.Printf("%T %T %T %T\\n", rand.N(time.Second), rand.N(Score(2)), rand.N(int8(3)), rand.N(10))',
+    'type Score int\n', 'import (\n\t"fmt"\n\t"math/rand/v2"\n\t"time"\n)'), { randSeed: 3 }).stdout).toString();
+  assert.equal(out, 'time.Duration main.Score int8 int\n');
+});
+
+test('math/rand：0 以下の引数は本物と同じ文字列の panic（Intn・Int63n・Int31n・v2 の IntN・Uint64N・N・Shuffle）。Perm の負は makeslice', () => {
+  for (const [call, msg] of [['rand.Intn(0)', 'Intn'], ['rand.Int63n(-1)', 'Int63n'], ['rand.Int31n(0)', 'Int31n'], ['v2.IntN(0)', 'IntN'], ['v2.Int64N(0)', 'Int64N'],
+    ['v2.Int32N(-3)', 'Int32N'], ['v2.Uint64N(0)', 'Uint64N'], ['v2.Uint32N(0)', 'Uint32N'], ['v2.UintN(0)', 'UintN'], ['v2.N(0)', 'N'],
+    ['rand.Shuffle(-1, func(i, j int) {})', 'Shuffle'], ['v2.Shuffle(-1, func(i, j int) {})', 'Shuffle']]) {
+    const e = runFail(main(`\tfmt.Println(1)\n\t${call}`, RAND_USE, RAND_IMPORTS));
+    assert.equal(e.cause.go.split('\n')[0], `panic: invalid argument to ${msg}`, call);
+    assert.equal(e.cause.value.v, `invalid argument to ${msg}`);
+  }
+  const e = runFail(main('\tfmt.Println(1)\n\trand.Perm(-1)', RAND_USE, RAND_IMPORTS));
+  assert.match(e.cause.go, /makeslice: len out of range/);
+  assert.equal(randOut('\tfmt.Println(v2.Uint64N(1), v2.UintN(1), rand.Int63n(1), rand.Intn(1<<40) < 1<<40)'), '0 0 0 true\n');
+});
+
+test('math/rand：ゼロ値の rand.Rand・nil の Source は nil の参照の panic。自分で書いた Source は「まだ対応していません」', () => {
+  for (const body of ['\tvar r rand.Rand\n\tfmt.Println(r.Intn(3))', '\tvar r v2.Rand\n\tfmt.Println(r.IntN(3))', '\tvar p v2.PCG\n\tfmt.Println(p.Uint64())',
+    '\tvar s rand.Source\n\tfmt.Println(rand.New(s).Intn(3))']) {
+    assert.equal(runFail(main(body, RAND_USE, RAND_IMPORTS)).cause.kind, 'nil', body);
+  }
+  const pre = RAND_USE + 'type My struct{}\n\nfunc (My) Int63() int64 { return 1 }\nfunc (My) Seed(int64)    {}\n';
+  const e = runFail(main('\tfmt.Println(rand.New(My{}).Intn(3), v2.IntN(1))', pre, RAND_IMPORTS));
+  assert.equal(e.unsupported, true);
+  assert.equal(e.go, 'custom rand.Source not supported yet');
+  assert.match(e.message, /rand\.New に、rand\.NewSource・rand\.NewPCG 以外の Source/);
+});
+
+test('math/rand：*rand.Rand は中身を見せない箱（値の JSON・画面とも rand.Rand。v1 と v2 は別の型）。ChaCha8・NormFloat64・r.N は「まだ対応していません」', () => {
+  assert.equal(randOut('\tr := rand.New(rand.NewSource(1))\n\tp := v2.New(v2.NewPCG(1, 2))\n\tfmt.Printf("%T %T %T\\n", r, p, rand.NewSource(1))'), '*rand.Rand *rand.Rand *rand.rngSource\n');
+  assert.match(fail(main('\tfmt.Println(v2.NewChaCha8([32]byte{}))', RAND_USE, RAND_IMPORTS)).message, /v2\.NewChaCha8 はまだ対応していません|rand\/v2\.NewChaCha8 はまだ対応していません|NewChaCha8 はまだ対応していません/);
+  assert.match(fail(main('\tfmt.Println(rand.NormFloat64(), v2.N(1))', RAND_USE, RAND_IMPORTS)).message, /NormFloat64 はまだ対応していません/);
+  assert.match(fail(main('\tr := v2.New(v2.NewPCG(1, 2))\n\tfmt.Println(r.N(10), rand.Intn(1))', RAND_USE, RAND_IMPORTS)).message, /math\/rand\/v2\.Rand のメソッド N はまだ対応していません/);
+});
+
+test('import の名前：math/rand/v2 は rand（/v2 の前の要素）。別名なしで v2.… と書くと、本物と同じ undefined と、名前の説明', () => {
+  const e = fail(main('\tfmt.Println(v2.IntN(3))', 'var _ = rand.IntN\n', 'import (\n\t"fmt"\n\t"math/rand/v2"\n)'));
+  assert.equal(e.go, 'undefined: v2');
+  const e2 = fail(main('\tfmt.Println(rand.IntN(3))', 'var _ = r.IntN\n', 'import (\n\t"fmt"\n\tr "math/rand/v2"\n)'));
+  assert.match(e2.message, /"math\/rand\/v2" は別名 r で import しています/);
+  const e3 = fail(main('\tfmt.Println(1)', '', 'import (\n\t"fmt"\n\t"math/rand/v2"\n)'));
+  assert.equal(e3.go, '"math/rand/v2" imported and not used');
 });

@@ -463,6 +463,32 @@
      "generic": true
     }
    ],
+   "container/heap": [
+    {
+     "name": "Fix",
+     "kind": "func"
+    },
+    {
+     "name": "Init",
+     "kind": "func"
+    },
+    {
+     "name": "Interface",
+     "kind": "type"
+    },
+    {
+     "name": "Pop",
+     "kind": "func"
+    },
+    {
+     "name": "Push",
+     "kind": "func"
+    },
+    {
+     "name": "Remove",
+     "kind": "func"
+    }
+   ],
    "errors": [
     {
      "name": "As",
@@ -1359,6 +1385,455 @@
     {
      "name": "Yn",
      "kind": "func"
+    }
+   ],
+   "math/rand": [
+    {
+     "name": "ExpFloat64",
+     "kind": "func"
+    },
+    {
+     "name": "Float32",
+     "kind": "func"
+    },
+    {
+     "name": "Float64",
+     "kind": "func"
+    },
+    {
+     "name": "Int",
+     "kind": "func"
+    },
+    {
+     "name": "Int31",
+     "kind": "func"
+    },
+    {
+     "name": "Int31n",
+     "kind": "func"
+    },
+    {
+     "name": "Int63",
+     "kind": "func"
+    },
+    {
+     "name": "Int63n",
+     "kind": "func"
+    },
+    {
+     "name": "Intn",
+     "kind": "func"
+    },
+    {
+     "name": "New",
+     "kind": "func"
+    },
+    {
+     "name": "NewSource",
+     "kind": "func"
+    },
+    {
+     "name": "NewZipf",
+     "kind": "func"
+    },
+    {
+     "name": "NormFloat64",
+     "kind": "func"
+    },
+    {
+     "name": "Perm",
+     "kind": "func"
+    },
+    {
+     "name": "Rand",
+     "kind": "type"
+    },
+    {
+     "name": "Read",
+     "kind": "func"
+    },
+    {
+     "name": "Seed",
+     "kind": "func"
+    },
+    {
+     "name": "Shuffle",
+     "kind": "func"
+    },
+    {
+     "name": "Source",
+     "kind": "type"
+    },
+    {
+     "name": "Source64",
+     "kind": "type"
+    },
+    {
+     "name": "Uint32",
+     "kind": "func"
+    },
+    {
+     "name": "Uint64",
+     "kind": "func"
+    },
+    {
+     "name": "Zipf",
+     "kind": "type"
+    },
+    {
+     "name": "ExpFloat64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Float32",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Float64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int31",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int31n",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int63",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int63n",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Intn",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "NormFloat64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Perm",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Seed",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Shuffle",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint32",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint64",
+     "kind": "method",
+     "recv": "Zipf"
+    }
+   ],
+   "math/rand/v2": [
+    {
+     "name": "ChaCha8",
+     "kind": "type"
+    },
+    {
+     "name": "ExpFloat64",
+     "kind": "func"
+    },
+    {
+     "name": "Float32",
+     "kind": "func"
+    },
+    {
+     "name": "Float64",
+     "kind": "func"
+    },
+    {
+     "name": "Int",
+     "kind": "func"
+    },
+    {
+     "name": "Int32",
+     "kind": "func"
+    },
+    {
+     "name": "Int32N",
+     "kind": "func"
+    },
+    {
+     "name": "Int64",
+     "kind": "func"
+    },
+    {
+     "name": "Int64N",
+     "kind": "func"
+    },
+    {
+     "name": "IntN",
+     "kind": "func"
+    },
+    {
+     "name": "N",
+     "kind": "func",
+     "generic": true
+    },
+    {
+     "name": "New",
+     "kind": "func"
+    },
+    {
+     "name": "NewChaCha8",
+     "kind": "func"
+    },
+    {
+     "name": "NewPCG",
+     "kind": "func"
+    },
+    {
+     "name": "NewZipf",
+     "kind": "func"
+    },
+    {
+     "name": "NormFloat64",
+     "kind": "func"
+    },
+    {
+     "name": "PCG",
+     "kind": "type"
+    },
+    {
+     "name": "Perm",
+     "kind": "func"
+    },
+    {
+     "name": "Rand",
+     "kind": "type"
+    },
+    {
+     "name": "Shuffle",
+     "kind": "func"
+    },
+    {
+     "name": "Source",
+     "kind": "type"
+    },
+    {
+     "name": "Uint",
+     "kind": "func"
+    },
+    {
+     "name": "Uint32",
+     "kind": "func"
+    },
+    {
+     "name": "Uint32N",
+     "kind": "func"
+    },
+    {
+     "name": "Uint64",
+     "kind": "func"
+    },
+    {
+     "name": "Uint64N",
+     "kind": "func"
+    },
+    {
+     "name": "UintN",
+     "kind": "func"
+    },
+    {
+     "name": "Zipf",
+     "kind": "type"
+    },
+    {
+     "name": "AppendBinary",
+     "kind": "method",
+     "recv": "ChaCha8"
+    },
+    {
+     "name": "MarshalBinary",
+     "kind": "method",
+     "recv": "ChaCha8"
+    },
+    {
+     "name": "Read",
+     "kind": "method",
+     "recv": "ChaCha8"
+    },
+    {
+     "name": "Seed",
+     "kind": "method",
+     "recv": "ChaCha8"
+    },
+    {
+     "name": "Uint64",
+     "kind": "method",
+     "recv": "ChaCha8"
+    },
+    {
+     "name": "UnmarshalBinary",
+     "kind": "method",
+     "recv": "ChaCha8"
+    },
+    {
+     "name": "AppendBinary",
+     "kind": "method",
+     "recv": "PCG"
+    },
+    {
+     "name": "MarshalBinary",
+     "kind": "method",
+     "recv": "PCG"
+    },
+    {
+     "name": "Seed",
+     "kind": "method",
+     "recv": "PCG"
+    },
+    {
+     "name": "Uint64",
+     "kind": "method",
+     "recv": "PCG"
+    },
+    {
+     "name": "UnmarshalBinary",
+     "kind": "method",
+     "recv": "PCG"
+    },
+    {
+     "name": "ExpFloat64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Float32",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Float64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int32",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int32N",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Int64N",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "IntN",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "N",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "NormFloat64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Perm",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Shuffle",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint32",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint32N",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint64",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint64N",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "UintN",
+     "kind": "method",
+     "recv": "Rand"
+    },
+    {
+     "name": "Uint64",
+     "kind": "method",
+     "recv": "Zipf"
     }
    ],
    "os": [
@@ -5426,7 +5901,7 @@
    "compress/gzip": "unsupported",
    "compress/lzw": "unsupported",
    "compress/zlib": "unsupported",
-   "container/heap": "unsupported",
+   "container/heap": "supported",
    "container/list": "unsupported",
    "container/ring": "unsupported",
    "context": "unsupported",
@@ -5529,8 +6004,8 @@
    "math/big": "unsupported",
    "math/bits": "unsupported",
    "math/cmplx": "unsupported",
-   "math/rand": "unsupported",
-   "math/rand/v2": "unsupported",
+   "math/rand": "supported",
+   "math/rand/v2": "supported",
    "mime": "unsupported",
    "mime/multipart": "unsupported",
    "mime/quotedprintable": "unsupported",
@@ -5671,6 +6146,19 @@
     "unsupported": [
      "Or"
     ],
+    "undeclared": [],
+    "internal-error": []
+   },
+   "container/heap": {
+    "supported": [
+     "Fix",
+     "Init",
+     "Interface",
+     "Pop",
+     "Push",
+     "Remove"
+    ],
+    "unsupported": [],
     "undeclared": [],
     "internal-error": []
    },
@@ -5931,6 +6419,121 @@
      "Y0",
      "Y1",
      "Yn"
+    ],
+    "undeclared": [],
+    "internal-error": []
+   },
+   "math/rand": {
+    "supported": [
+     "Float32",
+     "Float64",
+     "Int",
+     "Int31",
+     "Int31n",
+     "Int63",
+     "Int63n",
+     "Intn",
+     "New",
+     "NewSource",
+     "Perm",
+     "Rand",
+     "Seed",
+     "Shuffle",
+     "Source",
+     "Uint32",
+     "Uint64",
+     "Rand.Float32",
+     "Rand.Float64",
+     "Rand.Int",
+     "Rand.Int31",
+     "Rand.Int31n",
+     "Rand.Int63",
+     "Rand.Int63n",
+     "Rand.Intn",
+     "Rand.Perm",
+     "Rand.Seed",
+     "Rand.Shuffle",
+     "Rand.Uint32",
+     "Rand.Uint64"
+    ],
+    "unsupported": [
+     "ExpFloat64",
+     "NewZipf",
+     "NormFloat64",
+     "Read",
+     "Source64",
+     "Zipf",
+     "Rand.ExpFloat64",
+     "Rand.NormFloat64",
+     "Rand.Read",
+     "Zipf.Uint64"
+    ],
+    "undeclared": [],
+    "internal-error": []
+   },
+   "math/rand/v2": {
+    "supported": [
+     "Float32",
+     "Float64",
+     "Int",
+     "Int32",
+     "Int32N",
+     "Int64",
+     "Int64N",
+     "IntN",
+     "N",
+     "New",
+     "NewPCG",
+     "PCG",
+     "Perm",
+     "Rand",
+     "Shuffle",
+     "Source",
+     "Uint",
+     "Uint32",
+     "Uint32N",
+     "Uint64",
+     "Uint64N",
+     "UintN",
+     "PCG.Seed",
+     "PCG.Uint64",
+     "Rand.Float32",
+     "Rand.Float64",
+     "Rand.Int",
+     "Rand.Int32",
+     "Rand.Int32N",
+     "Rand.Int64",
+     "Rand.Int64N",
+     "Rand.IntN",
+     "Rand.Perm",
+     "Rand.Shuffle",
+     "Rand.Uint",
+     "Rand.Uint32",
+     "Rand.Uint32N",
+     "Rand.Uint64",
+     "Rand.Uint64N",
+     "Rand.UintN"
+    ],
+    "unsupported": [
+     "ChaCha8",
+     "ExpFloat64",
+     "NewChaCha8",
+     "NewZipf",
+     "NormFloat64",
+     "Zipf",
+     "ChaCha8.AppendBinary",
+     "ChaCha8.MarshalBinary",
+     "ChaCha8.Read",
+     "ChaCha8.Seed",
+     "ChaCha8.Uint64",
+     "ChaCha8.UnmarshalBinary",
+     "PCG.AppendBinary",
+     "PCG.MarshalBinary",
+     "PCG.UnmarshalBinary",
+     "Rand.ExpFloat64",
+     "Rand.N",
+     "Rand.NormFloat64",
+     "Zipf.Uint64"
     ],
     "undeclared": [],
     "internal-error": []

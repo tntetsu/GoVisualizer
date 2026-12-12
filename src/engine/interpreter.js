@@ -112,7 +112,7 @@ export class GoScope extends Scope {
   }
 }
 
-export function createRuntime(recorder, ast, { stdin = '', optimize = true } = {}) {
+export function createRuntime(recorder, ast, { stdin = '', optimize = true, randSeed = null } = {}) {
   resetIds();
   resetAddrs();
   const decoder = new TextDecoder('utf-8');
@@ -130,6 +130,8 @@ export function createRuntime(recorder, ast, { stdin = '', optimize = true } = {
     // 最適化あり（go run と同じ）。false は、最適化を切った本物（Delve で比べるときの -gcflags='all=-N -l'）と同じく、
     // スライスの元の配列をスタックに置かない（ADR-011 の論点 4）
     optimize,
+    // 種を決めない rand の関数の種（ADR-014。渡されなければ実行ごとに違う種）
+    randSeed: randSeed === null ? BigInt(Math.floor(Math.random() * 2 ** 53)) : BigInt(randSeed),
     /** スタックの入れ物を使った append の場所（main の 1 回の呼び出しで 1 回だけ。ADR-011） */
     stackBufUsed: new Set(),
     /** Go の文字列（バイトの列）を出力する */
@@ -599,8 +601,11 @@ function* unary(node, env, rt, d, cd) {
     if (node.heapLiteral) {
       // &T{…}：ヒープに作る箱（メモリのビューでヒープの側に描く）
       const v = yield evaluate(node.argument, env, rt, d, cd);
-      if (v?.__g) v.__g.heap = true;
-      return ptrTo(v);
+      if (isGoArray(v) || isGoStruct(v)) { v.__g.heap = true; return ptrTo(v); }
+      // &[]int{…}・&map[K]V{…}：スライス・マップの値を入れる箱（new と同じ形）
+      const cell = makeArray(arrayOf(node.argument.litType, 1), [v]);
+      cell.__g.cell = true;
+      return ptrTo(cell, 0);
     }
     return (yield place(node.argument, env, rt, d, cd)).ptr();
   }
@@ -1558,6 +1563,12 @@ function pkgCtx(node, rt, d, cd) {
     // 動的な型 t のメソッド（errors.Is が Is・Unwrap の形を調べる）
     findMethod: (t, name) => findMethod(t, name),
     panic: (kind, ja, en) => runtimePanic(kind, ja, en, node?.loc),
+    // panic("invalid argument to Intn") のような、値が文字列のパニック（rand。ADR-014）
+    stringPanic: (ja, en) => {
+      const p = new GoPanic('custom', ja, node?.loc, `panic: ${en}`);
+      p.value = box(en, T.string);
+      return p;
+    },
     // runtime error: の付かないパニック（値は error。sort.Slice の reflect: call of Swapper …）
     errorPanic: (ja, en) => {
       const p = new GoPanic('custom', ja, node?.loc, `panic: ${en}`);

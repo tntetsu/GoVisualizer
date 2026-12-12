@@ -77,6 +77,9 @@ test('ADR-012 決定 1・8：配布物は 1 つのファイルで、外のモジ
   assert.match(head, new RegExp(`go-interpreter ${VERSION.replace(/\./g, '\\.')} — a Go interpreter`));
   assert.match(head, /MIT License\. Copyright \(c\) 2026 Tetsuo Tanaka/);
   assert.match(head, /may change in 0\.x/);
+  // Go の標準ライブラリから写した部分（gosort.js・goheap.js・gorand.js）のライセンス（ADR-014 の 5）
+  assert.match(head, /Go standard library \(sort, container\/heap, math\/rand, math\/rand\/v2\)/);
+  assert.match(head, /\(BSD-3-Clause\) Copyright 2009 The Go Authors/);
 });
 
 test('ADR-012 決定 8：配布物を読み込んでも、BigInt.prototype（利用者のページのグローバル）を変えない', () => {
@@ -124,7 +127,7 @@ for (const [where, L] of [['配布物', () => dist], ['ソース', () => source]
       [P('\tx := 1\n\tif x > 0\n\t{\n\t}'), 'syntax-error', [], { type: 'SyntaxError', message: 'syntax error: unexpected newline, expected { after if clause', line: 5, column: 10 },
         'if の { は、if と同じ行に書きます（Go では、行の終わりに ; が自動で入ります）'],
       [P('\tx := 1'), 'syntax-error', [], { type: 'CompileError', message: 'declared and not used: x', line: 4, column: 2 }, '変数 x を宣言しましたが、使っていません（Go では、使わない変数はエラーです）'],
-      [P('\tfmt.Println(rand.Intn(3))', ['fmt', 'math/rand']), 'syntax-error', [], { type: 'Unsupported', message: 'package "math/rand" not supported yet', line: 5, column: 2 }, null],
+      [P('\tfmt.Println(regexp.MustCompile("a"))', ['fmt', 'regexp']), 'syntax-error', [], { type: 'Unsupported', message: 'package "regexp" not supported yet', line: 5, column: 2 }, null],
       [P('\tfmt.Println(1)', ['fmt']), 'ok', ['1'], null, null],
     ];
     for (const [src, status, output, error, ja] of cases) {

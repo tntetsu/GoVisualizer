@@ -30,15 +30,16 @@ export const GO_NODE_CATEGORIES = Object.freeze({
  * Go のソースを実行してトレースを作る。
  * @param {string} source
  * @param {{ maxSteps?: number, stdin?: string, shareSnapshots?: boolean }} [options]  shareSnapshots：変わっていない写しを前のイベントと共有する。trackWrites：書き込みを数えて外側のフレームを写さずに済ませる（どちらも既定。false は比べるテストに使う）。
+ *   randSeed：種を決めない rand の関数の種（ADR-014。省くと実行ごとに違う種。テストと画面の比べは固定する）
  *   optimize：最適化あり（go run と同じ。既定）。false は最適化を切った本物（Delve で比べるときの作り方）と同じく、スライスの元の配列をスタックに置かない（ADR-011）
  * @returns {{ ast, trace, consoleLogs, exitCode, stdout: number[], stderr: string }}
  * @throws {GoSyntaxError|GoCompileError|ExecutionError}  ExecutionError はパニック（cause が GoPanic、exitCode は 2）
  */
-export function runGo(source, { maxSteps = 100_000, stdin = '', shareSnapshots = true, trackWrites = true, optimize = true } = {}) {
+export function runGo(source, { maxSteps = 100_000, stdin = '', shareSnapshots = true, trackWrites = true, optimize = true, randSeed = null } = {}) {
   const ast = parse(source);
   check(ast);
   const recorder = createRecorder(maxSteps, { share: shareSnapshots, trackWrites });
-  const rt = createRuntime(recorder, ast, { stdin, optimize });
+  const rt = createRuntime(recorder, ast, { stdin, optimize, randSeed });
   try {
     execute(ast, rt);
   } catch (e) {
@@ -74,7 +75,7 @@ export class GoDebugger extends TraceDebugger {
 
   constructor(source, options = {}) {
     const maxSteps = options.maxSteps ?? 100_000;
-    const { ast, trace, consoleLogs, exitCode } = runGo(source, { maxSteps, stdin: options.stdin ?? '' });
+    const { ast, trace, consoleLogs, exitCode } = runGo(source, { maxSteps, stdin: options.stdin ?? '', randSeed: options.randSeed ?? null });
     super({ source, trace, ast, consoleLogs, maxSteps });
     this.exitCode = exitCode;
   }
