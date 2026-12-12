@@ -62,8 +62,8 @@
    残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
 16. **台帳の XR-044〜046（12-11）：3 件とも直した。push・公開済み**（XR-046 35faf1e・XR-045 8ca9fd0・XR-044 は [ADR-011](adr/ADR-011-stack-backing-store.md)。最後の公開 run 48722017098）。細目は [handoff-history.md](handoff-history.md) の 12-11 の節
 17. **インタープリター単体（go-interpreter）**：0.1.0・0.1.1 は Release・公開済み（12-12。細目は [library.md](library.md) の変更の記録・[ADR-012](adr/ADR-012-interpreter-library.md)。最後の公開 run 48935538761）。f75787c・PyVisualizer 4f02104 は push 済み。
-   **0.1.2 は実装・コミット済み（d666936。push 前）**：[ADR-013](adr/ADR-013-container-heap.md)（container/heap）・[ADR-014](adr/ADR-014-math-rand.md)（math/rand・v2。列は本物と一致）。途中で直した抜け：`&[]int{…}` への `*p = …` の内部エラー、`for range 3 { x[0]++ }` の構文エラー、行の終わりの true のあとの式の位置のずれ（test:dom で 40_generics・43_select の表示が正しくなった。意図した違い）。状態の比べの道具に「パッケージの関数が呼んだ関数から戻った停止」を足した。coverage:check・test:dom・mutation:check は通った。0.1.1 と比べて 1010 件のうち 44 件が違う（新しい題材と位置の直し。すべて意図した変化）。台帳 a61f467（XR-049 に Go の分、XR-051 は done。push していない）。
-   次：田中さんの許可を取って、push（c4657d0・db08e39・d666936 と引継ぎ）・Release `go-interpreter-v0.1.2`・公開。台帳 a61f467 の push も尋ねる
+   **0.1.2 も Release・公開済み**（田中さん「push して、Release を作って、公開してください」。7bae000 まで push・CI 成功 run 48953171164、Release `go-interpreter-v0.1.2`、公開 run 48958533508 で lib/ に 0.1.0〜0.1.2、最新の写しは 0.1.2）：[ADR-013](adr/ADR-013-container-heap.md)（container/heap）・[ADR-014](adr/ADR-014-math-rand.md)（math/rand・v2。列は本物と一致）と、途中で直した抜け（`&[]int{…}` への代入・変数のない for range・行の終わりの true のあとの式の位置。test:dom の 40_generics・43_select は意図した違い）。0.1.1 と比べて 1010 件のうち 44 件が違う（すべて意図した変化）。台帳 a61f467（XR-049 に Go の分、XR-051 は done）も push した。
+   残り：この引継ぎのコミットは push していない。container/list は別の項目（台帳には未登録）
 
 ### 利用者とのやり取りで決まっていること
 
