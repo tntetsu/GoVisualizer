@@ -175,6 +175,14 @@ const MUTATIONS = [
     ['新しいサンプルのページのエラーを見ない', 'scripts/lib/siblings.mjs', 'export const addedOk = (record) => !record.pageerrors;', 'export const addedOk = (record) => true;'],
     ['--all を受け付けない', 'scripts/lib/siblings.mjs', "    else if (a === '--all') opts.all = true;\n", ''],
   ].map(([name, file, from, to]) => ({ name: `画面の比べ：${name}`, file, from, to, test: 'tests/siblings.test.js' })),
+  // 0.1.0 で見つけた抜けの直し（ADR-012 の追記。0.1.1）
+  ...[
+    ['本物にある名前を「ない」と言う（std-names の一覧を見ない）', 'src/engine/check.js', '        if (!m && STD_MEMBERS[e.path]?.includes(name)) throw new GoUnsupportedError', '        if (false) throw new GoUnsupportedError'],
+    ['本物にある型のメソッドを「ない」と言う', 'src/engine/check.js', '  if (STD_METHODS[key]?.includes(name)) throw', '  if (false) throw'],
+    ['誤りの文の中で読んだ変数を、使ったことにしない', 'src/engine/check.js', "if (v?.kind === 'var') v.used = true; }", '}'],
+    ['総称関数への添字を型引数と読まない（f := Max[int] が添字の誤りになる。XR-055）', 'src/engine/check.js', "if (n.object.type === 'Identifier' && env.lookup(n.object.name)?.generic && env.lookup(n.object.name).kind === 'func') {", 'if (false) {'],
+    ['ゼロ値の NumError の Error() で panic しない（内部エラーになる）', 'src/engine/builtins.js', '      if (e.Err === null) throw ctx.panic(', '      if (false) throw ctx.panic('],
+  ].map(([name, file, from, to]) => ({ name: `エンジン：${name}`, file, from, to, test: 'tests/engine.test.js' })),
   // インタープリター単体（ADR-012）。CppVisualizer の「ライブラリ：」の写し
   ...[
     ['エラーメッセージの既定の言語を日本語にする（決定 3）', 'src/lib/go-interpreter.js', "lang = 'en' } = {}) {", "lang = 'ja' } = {}) {"],

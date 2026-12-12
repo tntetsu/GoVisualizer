@@ -48,14 +48,14 @@ Go の入門でいちばんつまずきやすいのは、スライスです。�
 
 標準ライブラリ：`fmt`（`Println`・`Printf`・`Sprintf`・`Errorf`・`Scan` など）、`strings`（`Builder` を含む）、`strconv`、`sort`、`errors`（`Is`・`As`・`Unwrap`・`Join`）、`bufio`（`Scanner`・`Reader`）、`os`・`io`（標準入力・`io.EOF`）、`math`、`unicode`、`cmp`、`slices`（`Sort`・`SortFunc`・`Contains`・`Index`・`Max`・`Min`・`Reverse`・`Equal`・`BinarySearch`・`All`・`Values`・`Backward`・`Collect`・`Sorted`・`AppendSeq`）、`maps`（`Keys`・`Values`・`All`・`Collect`・`Insert`・`Clone`・`Copy`・`DeleteFunc`・`Equal`）、`iter`（`Seq`・`Seq2`・`Pull`・`Pull2`）、`sync`（`WaitGroup`・`Mutex`）、`time`（`Sleep`・`After`。仮の時計）、`runtime`（`Gosched`・`NumGoroutine`）。
 
-まだ使えないもの：`time.Now` などの時刻・`sync.RWMutex`・`sync.Once`・`context`、総称関数を値として使うこと（`f := Max[int]`）。
+まだ使えないもの：`time.Now` などの時刻・`sync.RWMutex`・`sync.Once`・`context`、型引数を 2 つ以上書いた総称関数を値として使うこと（`f := Pair[string, int]`。1 つなら `f := Max[int]` と書ける）。
 
 ## ライブラリとして使う（go-interpreter）
 
 画面と同じエンジンを、Go のインタープリター単体としても配っている（0.x。トレースの形式は変わりうる）。ブラウザだけで Go を実行し、実行の過程（トレース）を式の評価の単位で受け取れるので、自分の可視化・自動採点・学習ログの分析に組み込める。panic・デッドロックは種類つきのエラーで返し、ゴルーチンはイベントごとにどの流れのものかを持つ。
 
 ```js
-import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.1.js';
 
 const result = run(`package main
 
@@ -73,7 +73,7 @@ result.trace;    // イベントの配列（式・文の評価の始めと終わ
 const dbg = createDebugger(result);   // 画面と同じ「人」の単位のステップ実行
 ```
 
-Node の CLI（`node go-interpreter-cli-0.1.0.mjs main.go --trace out.json`）もある。API・トレースの形式・ゴルーチン・値の JSON の形（スライスは元の配列の箱と位置）・扱えないもの（Known Limitations）・版の付け方は [docs/library.md](docs/library.md)、最小の利用例は [lib/example.html](lib/example.html)。
+Node の CLI（`node go-interpreter-cli-0.1.1.mjs main.go --trace out.json`）もある。API・トレースの形式・ゴルーチン・値の JSON の形（スライスは元の配列の箱と位置）・扱えないもの（Known Limitations）・版の付け方は [docs/library.md](docs/library.md)、最小の利用例は [lib/example.html](lib/example.html)。
 
 ## 動かし方
 

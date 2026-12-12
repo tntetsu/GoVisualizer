@@ -17,7 +17,7 @@ One ES module with no other dependencies (the shared core and `@lezer/go` are bu
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.1.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 Download `go-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/GoVisualizer/releases) (tag `go-interpreter-vX.Y.Z`) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './go-interpreter-0.1.0.js';
+import { run } from './go-interpreter-0.1.1.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 `go-interpreter-cli-X.Y.Z.mjs` in the Release (one file with the library bundled in).
 
 ```bash
-node go-interpreter-cli-0.1.0.mjs main.go                    # print the output
-node go-interpreter-cli-0.1.0.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
-node go-interpreter-cli-0.1.0.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
+node go-interpreter-cli-0.1.1.mjs main.go                    # print the output
+node go-interpreter-cli-0.1.1.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
+node go-interpreter-cli-0.1.1.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
 ```
 
 | Option | Meaning |
@@ -83,7 +83,7 @@ Only the following exports are promised. The engine's internals (the internal va
 | `repr(value)` | The value as Go's `%v` writes it (`[1 2 3]`, `map[a:1]`, `{1 2}`, `&{1 2}`, `<nil>`). Never calls user code (`String()`, `Error()`) |
 | `typeName(value)` | The value's type name (`[]int`, `map[string]int`, `*Point`, the dynamic type inside an interface). `null` for numbers, strings, bools and nil, whose type the value alone does not tell |
 | `traceToJSON(trace, options?)` | Converts the whole trace into a JSON-ready form (for storing learning logs) |
-| `VERSION` | The version (`'0.1.0'`) |
+| `VERSION` | The version (`'0.1.1'`) |
 | `BUILD` | Build information `{ version, core, coreCommit, commit, source }` (the shared core's tag and commit, the GoVisualizer commit) |
 
 ### run(source, options?)
@@ -310,17 +310,10 @@ The following examples work with the real go (go1.27.4) but not in this interpre
 | `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`, `bytes`, `regexp`, `encoding/json`, `context`, `sync/atomic`, … Only 17 packages can be used ("Standard package count" below) | Unsupported |
 | `import "sync"\n\nfunc main() {\n\tvar once sync.Once\n\tonce.Do(func() {})\n}` | `sync.Once`, `sync.RWMutex`, `sync.Map`, … (`WaitGroup` and `Mutex` can be used) | Unsupported |
 | `import "io"\n\nfunc main() {\n\tvar w io.Writer\n\t_ = w\n}` | `io.Writer` and other types of usable packages that are not supported yet | Unsupported |
-
-**Misleading messages** (names that exist in Go are reported as missing; gaps in 0.1.0. A learner may take them for their own mistake: even though the result is `CompileError`, these examples work with the real go):
-
-| Example | What | Result |
-|---|---|---|
-| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | Functions of usable packages that are not supported yet (`strings.Cut`, `math.Exp`, `slices.Insert`, `time.Now`, `fmt.Fprintln`, …; the 717 names in "Standard package count" below) | CompileError (`undefined: strings.Cut`) |
-| `import "os"\n\nfunc main() {\n\tprintln(len(os.Args))\n}` | `os.Args` | CompileError (`undefined: os.Args`) |
-| `c := complex(1, 2)\nprintln(real(c))` | The built-ins `complex`, `real`, `imag` | CompileError (`undefined: complex`) |
-| `import "fmt"\n\nfunc main() {\n\tvar n int\n\tfmt.Sscan("3", &n)\n}` | A variable used as an argument of a function not supported yet | CompileError (`declared and not used: n`; since `fmt.Sscan` is unknown, `n` is not counted as used) |
-| `func Max[T int \| float64](a, b T) T {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n\nfunc main() {\n\tf := Max[int]\n\tprintln(f(1, 2))\n}` | Using a generic function with explicit type arguments as a value (ledger XR-055) | CompileError (`cannot use generic function Max without instantiation`) |
-| `import "strconv"\n\nfunc main() {\n\tvar e strconv.NumError\n\t_ = e.Error()\n}` | `Error()` of a zero `strconv.NumError` (real Go panics with a nil dereference) | internal-error |
+| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | Functions, types, constants, variables and methods of usable packages that are not there yet (`strings.Cut`, `math.Exp`, `slices.Insert`, `time.Now`, `fmt.Fprintln`, `os.Args`, `Peek` of `bufio.Reader`, …; see "Standard package count" below) | Unsupported |
+| `c := complex(1, 2)\nprintln(real(c))` | The built-in functions `complex`, `real` and `imag` | Unsupported |
+| `func P[K comparable, V any](k K, v V) {}\n\nfunc main() {\n\th := P[string, int]\n\th("a", 1)\n}` | Using a generic function with two or more type arguments as a value without calling it (with one, `f := Max[int]` works; 0.1.1) | Unsupported |
+| `import "cmp"\n\nfunc main() {\n\tf := cmp.Compare[int]\n\tprintln(f(1, 2))\n}` | Using a generic function of a package as a value without calling it | Unsupported |
 
 Also not handled: file input/output, own packages and multiple files, `go.mod`, `cgo`, `unsafe`, `reflect`, and the choice among several ready `case`s of a `select` (random in Go; a fixed-seed random choice in the engine). The full supported range is the same as in the [README](../README.en.md).
 
@@ -331,10 +324,12 @@ We took the standard packages and their exported names from the real go (`go lis
 | Target | Taken from Go with | Usable | Says "not supported yet" | Says the name is missing (misleading) |
 |---|---|---|---|---|
 | Standard packages (180, excluding `internal` and `vendor`) | `go list std` | 17 | 163 | — |
-| Functions, types, constants and variables of usable packages | `go/doc` | 160 | 75 | 717 |
-| Methods of types of usable packages | `go/doc` | 49 | 143 | 72 (and 1 engine error) |
+| Functions, types, constants and variables of usable packages | `go/doc` | 160 | 792 | 0 |
+| Methods of types of usable packages | `go/doc` | 50 | 215 | 0 |
 
-The usable packages are `bufio`, `cmp`, `errors`, `fmt`, `io`, `iter`, `maps`, `math`, `os`, `runtime`, `slices`, `sort`, `strconv`, `strings`, `sync`, `time` and `unicode` (each only partly). Most of the names reported as missing are the character tables of `unicode` (297), `os` (105), `time` (107) and `math` (70).
+The usable packages are `bufio`, `cmp`, `errors`, `fmt`, `io`, `iter`, `maps`, `math`, `os`, `runtime`, `slices`, `sort`, `strconv`, `strings`, `sync`, `time` and `unicode` (each only partly).
+
+In 0.1.0, 717 names (and 72 methods) that exist in Go were reported as missing (`undefined: strings.Cut`). A learner may take that for their own mistake, so 0.1.1 gives the engine the list of real names (`src/engine/std-names.js`, written by `library-limits.mjs extract`) and reports them as not supported yet ([ADR-012](adr/ADR-012-interpreter-library.md), addendum).
 
 ### Execution
 
@@ -363,6 +358,7 @@ Old versions are not fixed (a bug fix is a new PATCH). The contents of a version
 | Version | Date | Changes |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | First version. Shared core `multilang-core-2026.12.08` |
+| 0.1.1 | 2026-12-12 | Names that exist in Go (`strings.Cut`, `os.Args`, the built-in `complex`, …) are `Unsupported` instead of missing. `f := Max[int]` (a generic function value with one type argument) works (ledger XR-055). `Error()` of a zero `strconv.NumError` panics with a nil dereference as in Go instead of an internal error. Variables read in a statement with an error are no longer reported as unused |
 
 ## For maintainers (steps inside this repository)
 

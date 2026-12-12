@@ -512,6 +512,14 @@ test('ADR-012 決定 10：標準パッケージの数え上げ（tests/library-l
   }
 });
 
+test('ADR-012 の追記：エンジンの本物の名前の一覧（src/engine/std-names.js）は、go から取り出した名前（tests/library-limits.json）と同じ。本物にある名前を「ない」と言わない', async () => {
+  const { STD_MEMBERS, STD_METHODS } = await import('../src/engine/std-names.js');
+  const { stdNames } = await import('./tools/library-limits.mjs');
+  const { names, classified } = JSON.parse(read('tests/library-limits.json'));
+  assert.deepEqual({ members: STD_MEMBERS, methods: STD_METHODS }, stdNames(names), 'node tests/tools/library-limits.mjs std-names で書き直す');
+  for (const [path, g] of Object.entries(classified.members)) assert.deepEqual(g.undeclared, [], `${path}：本物にある名前を「ない」と言う`);
+});
+
 /** Known Limitations の例（表の 1 つ目の欄のコード）をプログラムにする */
 function exampleProgram(code) {
   if (code.startsWith('package ')) return code;

@@ -24,7 +24,17 @@ test('まだ対応しない形は「まだ対応していません」と説明�
   assert.match(fail(main('\tx := 1\n\tp := new(x)\n\t_ = p')).message, /new\(式\).*まだ対応していません/);   // Go 1.26 から
   assert.match(fail(main('\tvar r strings.Replacer\n\t_ = r', '', 'import "strings"')).message, /型 strings\.Replacer はまだ対応していません/);
   // time は仮の時計の分だけ（P7-005）。time.Now はまだ。context は対応しない（ADR-009 の 2）
-  assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /パッケージ time に Now はありません/);
+  // 本物にある名前は「ない」と言わず「まだ対応していません」（src/engine/std-names.js。ADR-012 の追記）
+  assert.match(fail(main('\tt := time.Now()\n\t_ = t', '', 'import "time"')).message, /time\.Now はまだ対応していません/);
+  assert.match(fail(main('\tt := time.Nowx()\n\t_ = t', '', 'import "time"')).message, /パッケージ time に Nowx はありません/);
+  assert.match(fail(main('\tr := bufio.NewReader(os.Stdin)\n\tr.Peek(1)', '', 'import (\n\t"bufio"\n\t"os"\n)')).message, /bufio\.Reader のメソッド Peek はまだ対応していません/);
+  assert.match(fail(main('\tc := complex(1, 2)\n\t_ = c')).message, /組み込みの関数 complex（複素数） はまだ対応していません/);
+  // まだない関数の引数に使った変数を「使っていない」と先に言わない
+  const sscan = fail(main('\tvar n int\n\tfmt.Sscan("3", &n)', '', 'import "fmt"'));
+  assert.equal(sscan.go, 'fmt.Sscan not supported yet');
+  // 型引数を 2 つ以上書いた総称関数の値・パッケージの総称関数の値（本物は通す。台帳 XR-055）
+  assert.match(fail('package main\n\nfunc P[K comparable, V any](k K, v V) {}\n\nfunc main() {\n\th := P[string, int]\n\t_ = h\n}\n').message, /型引数を 2 つ以上書いた総称関数.*まだ対応していません/);
+  assert.match(fail(main('\tf := cmp.Compare[int]\n\t_ = f', '', 'import "cmp"')).message, /パッケージの総称関数を、呼び出さずに値として使うこと はまだ対応していません/);
   assert.match(fail(main('\tc := context.Background()\n\t_ = c', '', 'import "context"')).message, /パッケージ "context" はまだ対応していません/);
   // 未対応のパッケージ・型を引数に持つ関数の中で使った import を「使っていない」と先に言わない（台帳 XR-045）
   const io3 = 'import (\n\t"bufio"\n\t"fmt"\n\t"os"\n\n\t"example.com/x/textbox"\n)';
@@ -581,4 +591,21 @@ test('チャネル（XR-027）：受信の次のイベントの comm に、受�
   // time.After の受信には送り手がいないので comm を付けない
   assert.deepEqual(comms.map(c => [c.sendLine, c.recvLine]), [[12, 17], [13, 19], [14, 22], [15, 24]]);
   assert.ok(comms.every(c => c.sendFlow === 2 && c.recvFlow === 1 && c.before), JSON.stringify(comms));
+});
+
+test('型引数を 1 つ書いた総称関数の値 f := Max[int]（台帳 XR-055）：その型の写しを関数の値にする。コールスタックの名前は Max[int]', () => {
+  const src = 'package main\n\nfunc Max[T int | float64](a, b T) T {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n\nfunc main() {\n\tf := Max[float64]\n\tprintln(f(1.5, 2))\n}\n';
+  const r = runGo(src);
+  assert.equal(r.stderr, '+2.000000e+000\n');
+  assert.ok(r.trace.some(ev => ev.callStack.at(-1)?.name === 'Max[float64]'));
+  assert.match(fail(src.replace('Max[float64]', 'Max[string]')).go, /^string does not satisfy int \| float64/);
+  assert.equal(fail(src.replace('Max[float64]', 'Max[1]')).go, '1 is not a type');
+  // 型引数の一部だけを書いた値（代入の先の型から残りを決める形は本物で通ることがある）は「まだ」
+  assert.match(fail('package main\n\nfunc P[K comparable, V any](k K, v V) {}\n\nfunc main() {\n\th := P[string]\n\t_ = h\n}\n').message, /型引数の一部だけを書いた総称関数の値 はまだ対応していません/);
+});
+
+test('ゼロ値の strconv.NumError の Error()：Err が nil なので、本物と同じく nil の参照の panic（内部エラーにしない。ADR-012 の追記）', () => {
+  const e = runFail('package main\n\nimport "strconv"\n\nfunc main() {\n\tvar z strconv.NumError\n\t_ = z.Error()\n}\n');
+  assert.equal(e.cause.kind, 'nil');
+  assert.match(e.cause.go, /^panic: runtime error: invalid memory address or nil pointer dereference/);
 });

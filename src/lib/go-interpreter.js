@@ -1,7 +1,7 @@
 /**
  * go-interpreter.js — インタープリター単体の配布物（go-interpreter）の入口と表の層（ADR-012）
  *
- *   import { run } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+ *   import { run } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.1.js';
  *   const result = run(source);
  *   result.status   // 'ok'・'syntax-error'・'runtime-error'・'step-limit'・'internal-error'
  *   result.output   // 出力の行

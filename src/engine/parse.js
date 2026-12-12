@@ -1110,7 +1110,16 @@ export function parse(source) {
   const orig = (p) => p - inserted.filter(q => q < p).length;
   const nl = newlineError(tree, tokenize(text), pm, orig);
   if (nl && (errPos === null || orig(errPos) >= sourceOffset(source, nl.loc))) throw nl;
-  if (errPos !== null) throw syntaxError(src, pm, orig(errPos));
+  if (errPos !== null) {
+    // 型引数を 2 つ以上書いた総称関数の値（f := Pair[string, int]・slices.Max[[]int]）：本物は通すが、@lezer/go は後ろに ( が来るものとして読み、誤りにする（台帳 XR-055）
+    let at = null;
+    tree.iterate({ from: errPos, to: errPos, enter(n) { if (!at && n.type.isError && n.from === errPos) at = n.node; } });
+    const prev = at?.prevSibling;
+    if (prev?.name === 'ParameterizedExpr' && at.parent?.name === 'CallExpr') {
+      throw new GoUnsupportedError('型引数を 2 つ以上書いた総称関数・パッケージの総称関数を、呼び出さずに値として使うこと', pm.loc(orig(prev.from)), 'generic function value with type arguments of this form');
+    }
+    throw syntaxError(src, pm, orig(errPos));
+  }
   const cv = new Converter(text, inserted);
   const ast = cv.sourceFile(tree.topNode);
   ast.source = source;

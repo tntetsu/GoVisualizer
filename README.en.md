@@ -48,14 +48,14 @@ Basic types (all integer types, `float64`, `string`, `rune`, `byte`, `bool`), `:
 
 Standard library: `fmt` (`Println`, `Printf`, `Sprintf`, `Errorf`, `Scan`, …), `strings` (including `Builder`), `strconv`, `sort`, `errors` (`Is`, `As`, `Unwrap`, `Join`), `bufio` (`Scanner`, `Reader`), `os` and `io` (standard input, `io.EOF`), `math`, `unicode`, `cmp`, `slices` (`Sort`, `SortFunc`, `Contains`, `Index`, `Max`, `Min`, `Reverse`, `Equal`, `BinarySearch`, `All`, `Values`, `Backward`, `Collect`, `Sorted`, `AppendSeq`), `maps` (`Keys`, `Values`, `All`, `Collect`, `Insert`, `Clone`, `Copy`, `DeleteFunc`, `Equal`), `iter` (`Seq`, `Seq2`, `Pull`, `Pull2`), `sync` (`WaitGroup`, `Mutex`), `time` (`Sleep`, `After`; a simulated clock), `runtime` (`Gosched`, `NumGoroutine`).
 
-Not yet supported: clock time such as `time.Now`, `sync.RWMutex`, `sync.Once`, `context`, using a generic function as a value (`f := Max[int]`).
+Not yet supported: clock time such as `time.Now`, `sync.RWMutex`, `sync.Once`, `context`, using a generic function with two or more type arguments as a value (`f := Pair[string, int]`; with one, `f := Max[int]` works).
 
 ## Using it as a library (go-interpreter)
 
 The same engine as the site is also shipped as a standalone Go interpreter (0.x; the trace format may change). It runs Go in the browser alone and returns the execution (the trace) at the level of each expression evaluation, so you can build it into your own visualizations, automatic grading, or analysis of learning logs. Panics and deadlocks come back as typed errors, and each event records which goroutine it belongs to.
 
 ```js
-import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.1.js';
 
 const result = run(`package main
 
@@ -73,7 +73,7 @@ result.trace;    // an array of events (start and end of each expression and sta
 const dbg = createDebugger(result);   // stepping in the same "human" steps as the site
 ```
 
-There is also a Node CLI (`node go-interpreter-cli-0.1.0.mjs main.go --trace out.json`). The API, trace format, goroutines, value JSON shapes (a slice points to the box of its underlying array), what is not handled (Known Limitations) and versioning are in [docs/library.en.md](docs/library.en.md); a minimal example is [lib/example.html](lib/example.html).
+There is also a Node CLI (`node go-interpreter-cli-0.1.1.mjs main.go --trace out.json`). The API, trace format, goroutines, value JSON shapes (a slice points to the box of its underlying array), what is not handled (Known Limitations) and versioning are in [docs/library.en.md](docs/library.en.md); a minimal example is [lib/example.html](lib/example.html).
 
 ## Running locally
 

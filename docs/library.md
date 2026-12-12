@@ -17,7 +17,7 @@ GoVisualizer のエンジンを、画面とは別に「Go のインタープリ�
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.0.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.1.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 [GitHub の Release](https://github.com/tntetsu/GoVisualizer/releases)（タグ `go-interpreter-vX.Y.Z`）から `go-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './go-interpreter-0.1.0.js';
+import { run } from './go-interpreter-0.1.1.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 Release の `go-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node go-interpreter-cli-0.1.0.mjs main.go                    # 出力を表示する
-node go-interpreter-cli-0.1.0.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
-node go-interpreter-cli-0.1.0.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
+node go-interpreter-cli-0.1.1.mjs main.go                    # 出力を表示する
+node go-interpreter-cli-0.1.1.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
+node go-interpreter-cli-0.1.1.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -83,7 +83,7 @@ node go-interpreter-cli-0.1.0.mjs main.go --trace out.json   # トレースを J
 | `repr(value)` | 値の Go の `%v` の書き方（`[1 2 3]`・`map[a:1]`・`{1 2}`・`&{1 2}`・`<nil>`）。利用者のコード（`String()`・`Error()`）を呼ばない |
 | `typeName(value)` | 値の型の名前（`[]int`・`map[string]int`・`*Point`・インターフェースの中の動的な型）。値だけでは型の決まらない数・文字列・bool・nil は `null` |
 | `traceToJSON(trace, options?)` | トレース全体を JSON にできる形にする（学習ログの保存用） |
-| `VERSION` | 版（`'0.1.0'`） |
+| `VERSION` | 版（`'0.1.1'`） |
 | `BUILD` | 作ったときの情報 `{ version, core, coreCommit, commit, source }`（共通コアのタグとコミット、GoVisualizer のコミット） |
 
 ### run(source, options?)
@@ -310,17 +310,10 @@ func main() {
 | `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`・`bytes`・`regexp`・`encoding/json`・`context`・`sync/atomic` など。使えるのは 17 個（下の「標準パッケージの数え上げ」） | Unsupported |
 | `import "sync"\n\nfunc main() {\n\tvar once sync.Once\n\tonce.Do(func() {})\n}` | `sync.Once`・`sync.RWMutex`・`sync.Map` など（使えるのは `WaitGroup`・`Mutex`） | Unsupported |
 | `import "io"\n\nfunc main() {\n\tvar w io.Writer\n\t_ = w\n}` | `io.Writer` など、使えるパッケージのまだない型 | Unsupported |
-
-**文面がずれているもの**（本物にある名前を「ない」と言う。0.1.0 の抜け。学習者が自分の誤りだと思いうるので、`CompileError` でも、この表の書き方なら本物では通る）：
-
-| 例 | もの | 結果 |
-|---|---|---|
-| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | 使えるパッケージのまだない関数（`strings.Cut`・`math.Exp`・`slices.Insert`・`time.Now`・`fmt.Fprintln` など。下の「標準パッケージの数え上げ」の 717 個） | CompileError（`undefined: strings.Cut`） |
-| `import "os"\n\nfunc main() {\n\tprintln(len(os.Args))\n}` | `os.Args` | CompileError（`undefined: os.Args`） |
-| `c := complex(1, 2)\nprintln(real(c))` | 組み込みの関数 `complex`・`real`・`imag` | CompileError（`undefined: complex`） |
-| `import "fmt"\n\nfunc main() {\n\tvar n int\n\tfmt.Sscan("3", &n)\n}` | まだない関数の引数に使った変数 | CompileError（`declared and not used: n`。`fmt.Sscan` を知らないので、`n` を使ったことにしない） |
-| `func Max[T int \| float64](a, b T) T {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n\nfunc main() {\n\tf := Max[int]\n\tprintln(f(1, 2))\n}` | 型引数を書いた総称関数を値にすること（台帳 XR-055） | CompileError（`cannot use generic function Max without instantiation`） |
-| `import "strconv"\n\nfunc main() {\n\tvar e strconv.NumError\n\t_ = e.Error()\n}` | ゼロ値の `strconv.NumError` の `Error()`（本物は nil の参照の panic） | internal-error |
+| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | 使えるパッケージのまだない関数・型・定数・変数・メソッド（`strings.Cut`・`math.Exp`・`slices.Insert`・`time.Now`・`fmt.Fprintln`・`os.Args`・`bufio.Reader` の `Peek` など。下の「標準パッケージの数え上げ」） | Unsupported |
+| `c := complex(1, 2)\nprintln(real(c))` | 組み込みの関数 `complex`・`real`・`imag` | Unsupported |
+| `func P[K comparable, V any](k K, v V) {}\n\nfunc main() {\n\th := P[string, int]\n\th("a", 1)\n}` | 型引数を 2 つ以上書いた総称関数を、呼び出さずに値として使うこと（1 つなら `f := Max[int]` と書ける。0.1.1） | Unsupported |
+| `import "cmp"\n\nfunc main() {\n\tf := cmp.Compare[int]\n\tprintln(f(1, 2))\n}` | パッケージの総称関数を、呼び出さずに値として使うこと | Unsupported |
 
 ほかに、ファイルの読み書き・自作のパッケージと複数のファイル・`go.mod`・`cgo`・`unsafe`・`reflect`、`select` で準備のできた `case` が複数あるときの選び方（本物は乱数。エンジンは決まった種の乱数）も扱わない。使える範囲の全体は [README](../README.md) と同じ。
 
@@ -331,10 +324,10 @@ func main() {
 | 対象 | 本物から取る方法 | 使える | 「まだ対応していません」と言う | 「ない」と言う（文面がずれている） |
 |---|---|---|---|---|
 | 標準パッケージ（`internal`・`vendor` を除く 180 個） | `go list std` | 17 | 163 | — |
-| 使えるパッケージの関数・型・定数・変数 | `go/doc` | 160 | 75 | 717 |
-| 使えるパッケージの型のメソッド | `go/doc` | 49 | 143 | 72（ほかにエンジンの誤り 1） |
+| 使えるパッケージの関数・型・定数・変数 | `go/doc` | 160 | 792 | 0 |
+| 使えるパッケージの型のメソッド | `go/doc` | 50 | 215 | 0 |
 
-使えるパッケージは `bufio`・`cmp`・`errors`・`fmt`・`io`・`iter`・`maps`・`math`・`os`・`runtime`・`slices`・`sort`・`strconv`・`strings`・`sync`・`time`・`unicode` の 17 個（どれも一部の名前だけ）。「ない」と言う名前の多くは、`unicode` の文字の表（297）・`os`（105）・`time`（107）・`math`（70）。
+使えるパッケージは `bufio`・`cmp`・`errors`・`fmt`・`io`・`iter`・`maps`・`math`・`os`・`runtime`・`slices`・`sort`・`strconv`・`strings`・`sync`・`time`・`unicode` の 17 個（どれも一部の名前だけ）。0.1.0 では、本物にある名前のうち 717 個（メソッドは 72 個）を「ない」（`undefined: strings.Cut`）と言っていた。学習者が自分の誤りだと思うので、0.1.1 で本物の名前の一覧（`src/engine/std-names.js`。`library-limits.mjs extract` が書く）をエンジンに持たせ、「まだ対応していません」と言うようにした（[ADR-012](adr/ADR-012-interpreter-library.md) の追記）。
 
 ### 実行
 
@@ -363,6 +356,7 @@ func main() {
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | 最初の版。共通コア `multilang-core-2026.12.08` |
+| 0.1.1 | 2026-12-12 | 本物にある名前（`strings.Cut`・`os.Args`・組み込みの `complex` など）を「ない」でなく `Unsupported` にした。`f := Max[int]`（型引数を 1 つ書いた総称関数の値）を扱う（台帳 XR-055）。ゼロ値の `strconv.NumError` の `Error()` を、内部エラーでなく本物と同じ nil の参照の panic にした。誤りの文の中で読んだ変数を「使っていない」と言わない |
 
 ## 作る人へ（このリポジトリの中の手順）
 

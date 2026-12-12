@@ -223,3 +223,14 @@ func main() {
 - **`repr` のポインタ**：配列・構造体でないものを指すポインタは、見せかけのアドレス `0xc000010000`（どのポインタも同じ）。本物の `%v` のアドレスは実行ごとに違い、比べられないので、同じ文字列にした
 - **「メソッドが見つからない」の 2 か所**（決定 3 で実装のときに決めるとしたもの）：どちらも型の検査が先に止めるので、実行中には起きない（494 本の題材・テストのプログラムで 0 件）。種類は `other` のまま（`RuntimeError:other`）
 - **実行中の `Unsupported`**：実行中に見つけた「まだ対応していません」（`GoCompileError`・`GoSyntaxError` が評価の途中で出たもの）は、エンジンがそこまでのトレースと出力を付けて投げ直す（`duringRun`）。表の層は `runtime-error` の `Unsupported` にする
+
+## 追記（2026-12-12、0.1.1：0.1.0 で見つけた抜けを直した）
+
+田中さん「見つけた抜けを直して」（12-12）。値の JSON の形・API は変えないので PATCH（決定の版の付け方）。
+
+- **本物にある名前を「ない」と言わない**：使えるパッケージの、本物の go にある名前の一覧（`src/engine/std-names.js`。`tests/tools/library-limits.mjs extract` が go から書く。手で直さない）をエンジンに持たせ、検査が知らない名前がそこにあれば `undefined: strings.Cut` でなく「`strings.Cut` はまだ対応していません」（`Unsupported`）と言う。型のメソッド（`bufio.Reader` の `Peek`）も同じ。CppVisualizer の ADR-030 と同じ考え方。`tests/library.test.js` が、一覧と go から取り出した名前が同じこと、「ない」と言う名前が 0 個であることを確かめる
+- **組み込みの `complex`・`real`・`imag`**：同じく「まだ対応していません」（型 `complex64`・`complex128` と同じ）
+- **誤りの文の中で読んだ変数**：検査が文の途中で止まったとき、その文の中で読んだ変数を「使った」に数える（`fmt.Sscan("3", &n)` で `declared and not used: n` と先に言わない。本物の types2 も誤りのあとの式を調べる）。代入の左の名前は数えない（本物と同じく `declared and not used` も出す）
+- **`f := Max[int]`（台帳 XR-055）**：型引数を 1 つ書いた総称関数の値を扱う。`@lezer/go` は `Max[int]` を添字の式と読むので、検査が、総称関数への添字を型引数と読み直し、その型の写しを関数の値にする。型引数を 2 つ以上書いた形（`Pair[string, int]`）は `@lezer/go` が後ろに `(` が来るものとして読んで誤りにするので、「まだ対応していません」とする。パッケージの総称関数の値（`cmp.Compare[int]`）も「まだ対応していません」
+- **ゼロ値の `strconv.NumError` の `Error()`**：内部エラーでなく、本物と同じ nil の参照の panic（`RuntimeError:nil`）
+- 台帳 XR-049（`container/heap`）・XR-051（`math/rand`）は、パッケージを足す仕事なので 0.1.1 には入れない（Known Limitations のまま）

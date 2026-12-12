@@ -4,6 +4,7 @@
  *
  *   node tests/tools/library-limits.mjs extract    # go のある手元でだけ：go list std と go/doc（tests/tools/stdnames）で名前を取り出し、
  *                                                  # 本物で通ることを go build で確かめてから、振り分けて tests/library-limits.json に書く
+ *                                                  # 本物の名前の一覧 src/engine/std-names.js も書き直す
  *   node tests/tools/library-limits.mjs classify   # 名前はそのまま、今のエンジンで振り分け直して書く（エンジンを変えたとき）
  *
  * 振り分け（1 つの名前ごとに、小さなプログラムをエンジンに渡して、返る答えで決める）：
@@ -103,16 +104,51 @@ function extract() {
   return { go: execFileSync('go', ['env', 'GOVERSION'], { encoding: 'utf8' }).trim(), packages, members };
 }
 
+/**
+ * エンジンが持つ本物の名前の一覧（src/engine/std-names.js）の中身。使えるパッケージの、本物にある名前すべて。
+ * エンジンは、知らない名前がここにあれば「ない」でなく「まだ対応していません」と言う（ADR-012 の追記）
+ */
+export function stdNames(names) {
+  const members = {}, methods = {};
+  for (const [path, list] of Object.entries(names.members)) {
+    members[path] = list.filter(n => n.kind !== 'method').map(n => n.name).sort();
+    for (const n of list.filter(x => x.kind === 'method')) (methods[`${path}.${n.recv}`] ??= []).push(n.name);
+  }
+  for (const k of Object.keys(methods)) methods[k].sort();
+  return { members, methods };
+}
+
+const STD_NAMES = join(ROOT, 'src/engine/std-names.js');
+
+function writeStdNames(names) {
+  const { members, methods } = stdNames(names);
+  const obj = (o) => `{\n${Object.entries(o).map(([k, v]) => `  '${k}': ${JSON.stringify(v).replace(/"/g, "'").replace(/','/g, "', '")},`).join('\n')}\n}`;
+  writeFileSync(STD_NAMES, `/**
+ * std-names.js — 使える標準パッケージの、本物の go にある名前（${names.go}）。tests/tools/library-limits.mjs extract が書く（手で直さない）
+ *
+ * 検査は、パッケージの知らない名前がここにあれば「ない」（undefined: strings.Cut）でなく「まだ対応していません」と言う。
+ * 本物にある名前を「ない」と言うと、学習者が自分の誤りだと思うため（ADR-012 の追記。CppVisualizer の ADR-030 と同じ考え方）
+ */
+
+/** パッケージ → 関数・型・定数・変数の名前 */
+export const STD_MEMBERS = ${obj(members)};
+
+/** パッケージ.型 → メソッドの名前 */
+export const STD_METHODS = ${obj(methods)};
+`);
+}
+
 function write(names) {
   writeFileSync(OUT, `${JSON.stringify({ names, classified: classify(names) }, null, 1)}\n`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
   const cmd = process.argv[2];
-  if (cmd === 'extract') write(extract());
+  if (cmd === 'extract') { const names = extract(); writeStdNames(names); write(names); }
   else if (cmd === 'classify') write(JSON.parse(readFileSync(OUT, 'utf8')).names);
+  else if (cmd === 'std-names') writeStdNames(JSON.parse(readFileSync(OUT, 'utf8')).names);
   else {
-    console.error('使い方：node tests/tools/library-limits.mjs extract | classify');
+    console.error('使い方：node tests/tools/library-limits.mjs extract | classify | std-names');
     process.exit(2);
   }
   const { classified } = JSON.parse(readFileSync(OUT, 'utf8'));

@@ -352,6 +352,7 @@ function* _eval(node, env, rt, depth, callDepth) {
     }
 
     case 'MemberExpression': {
+      if (node.genericValue) return fnValue(node.genericValue.ref.decl, rt);   // f := Max[int]（台帳 XR-055）
       if (node.pkgVar) return pkgVarValue(node.pkgVar, rt);
       if (node.pkgFuncValue) return pkgFuncValue(node.pkgFuncValue, rt);
       if (node.pkgMember) return node.constValue;

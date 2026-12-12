@@ -991,6 +991,8 @@ export function callPackage(name, args, ctx) {
     case 'strconv.Quote': return quoteString(args[0]);
     case 'strconv.NumError.Error': {
       const e = ptrLoad(args[0]).fields;
+      // Err が nil（ゼロ値の NumError）：本物は e.Err.Error() で nil の参照の panic
+      if (e.Err === null) throw ctx.panic('nil', 'Err が nil の strconv.NumError の Error() を呼びました（Err の Error() を呼べません）', 'invalid memory address or nil pointer dereference');
       return `strconv.${e.Func}: parsing ${quoteString(e.Num)}: ${errorMessage(e.Err, ctx)}`;
     }
     case 'strconv.NumError.Unwrap': return ptrLoad(args[0]).fields.Err;

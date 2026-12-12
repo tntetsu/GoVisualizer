@@ -20,6 +20,7 @@ import { Rat, isRat } from './rat.js';
 import { GoCompileError, GoUnsupportedError, unsupportedSplit } from './errors.js';
 import { markStackSlices } from './escape.js';
 import { PACKAGES, CMP_ORDERED } from './packages.js';
+import { STD_MEMBERS, STD_METHODS } from './std-names.js';
 
 // ── スコープ ───────────────────────────────────────────────────────────────────
 
@@ -81,6 +82,8 @@ function universe() {
   for (const b of BUILTIN_NAMES) u.names.set(b, { kind: 'builtin', name: b });
   u.names.set('comparable', { kind: 'type', name: 'comparable', type: COMPARABLE });
   for (const c of ['complex64', 'complex128']) u.names.set(c, { kind: 'type', name: c, type: null, unsupported: true });
+  // 複素数の組み込みの関数：本物にある名前なので「ない」と言わず「まだ対応していません」（ADR-012 の追記）
+  for (const b of ['complex', 'real', 'imag']) u.names.set(b, { kind: 'builtin', name: b, unsupported: true });
   return u;
 }
 
@@ -200,9 +203,10 @@ class Checker {
     }
   }
 
-  /** node の中のセレクタ（str.ToLower）・型（str.Builder）の import を使ったことにする。名前だけの str は数えない（本物と同じ） */
+  /** node の中のセレクタ（str.ToLower）・型（str.Builder）の import と、読んだ変数を使ったことにする。名前だけの str は数えない（本物と同じ） */
   useImports(node, env) {
     const seen = new Set();
+    let lhs = null;
     const use = name => {
       if (env?.lookup(name)) return;   // ローカルの変数などが同じ名前を隠している
       const imp = this.imports.get(name);
@@ -214,6 +218,9 @@ class Checker {
       if (Array.isArray(n)) { n.forEach(walk); return; }
       if (n.type === 'MemberExpression' && !n.computed && n.object?.type === 'Identifier') use(n.object.name);
       if (n.type === 'TypeExpr' && n.kind === 'qualified') use(n.name.split('.')[0]);
+      // 誤りの文の中で読んだ変数も、使ったことにする（fmt.Sscan("3", &n) の n。本物も、誤りのあとの式を調べて数える）。代入の左の名前だけは数えない
+      if (n.type === 'Identifier' && n !== lhs) { const v = env?.lookup(n.name); if (v?.kind === 'var') v.used = true; }
+      if (n.type === 'AssignmentExpression' && n.left?.type === 'Identifier') lhs = n.left;
       for (const [k, v] of Object.entries(n)) if (k !== 'ref' && k !== 'loc' && k !== 'sig') walk(v);
     };
     walk(node);
@@ -1427,9 +1434,12 @@ class Checker {
         if (!e.type) this.resolveTypeDecl(e.decl, env);
         return { mode: 'type', type: e.type };
       case 'func':
+        if (e.generic && n.typeArgs?.length) return this.genericValue(n, e, env);
         if (e.generic) throw this.error(`総称関数 ${n.name} は、型引数が決まらないので値としては使えません（呼び出すか、${n.name}[int] のように型引数を書きます）`, n, `cannot use generic function ${n.name} without instantiation`);
         return { mode: 'value', type: e.type };
-      case 'builtin': return { mode: 'builtin', type: null };
+      case 'builtin':
+        if (e.unsupported) throw new GoUnsupportedError(`組み込みの関数 ${n.name}（複素数）`, n.loc, `builtin ${n.name} (complex numbers)`);
+        return { mode: 'builtin', type: null };
       case 'nil': return { mode: 'nil', type: U.nil };
       // セレクタの外の fmt は、本物（types2）と同じく「使った」と数えない（x := fmt だけなら imported and not used も出る）
       case 'pkg': return { mode: 'pkg', type: null };
@@ -1655,7 +1665,8 @@ class Checker {
         e.used = true;
         n.object.ref = e;
         const m = PACKAGES[e.path][name];
-        if (!m) throw this.error(`パッケージ ${e.name} に ${name} はありません（まだ対応していない関数かもしれません）`, n.property, `undefined: ${e.name}.${name}`);
+        if (!m && STD_MEMBERS[e.path]?.includes(name)) throw new GoUnsupportedError(`${e.name}.${name}`, n.property.loc, `${e.name}.${name}`);
+        if (!m) throw this.error(`パッケージ ${e.name} に ${name} はありません`, n.property, `undefined: ${e.name}.${name}`);
         n.pkgMember = `${e.path}.${name}`;
         if (m.isType) return { mode: 'type', type: m.type };
         if (m.pkgVar) { n.pkgVar = n.pkgMember; return { mode: 'value', type: m.type }; }   // os.Stdin
@@ -1680,6 +1691,7 @@ class Checker {
       if (isPointer(t) && isPointer(under(t).elem)) {
         throw this.error(`${exprString(n)} は使えません（ポインタのポインタ）`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
       }
+      stdMethodUnsupported(t, name, n.property);
       throw this.error(`${typeString(t)} には ${name} というフィールドもメソッドもありません`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
     }
     if (m.kind === 'field') {
@@ -1736,6 +1748,7 @@ class Checker {
       throw this.error(`${name} はフィールドです。型 ${typeString(t)} から取り出せるのはメソッドだけです（フィールドは値から取り出します）`, n, `operand for field selector ${name} must be value of type ${typeString(t)}`);
     }
     if (!m || m.kind !== 'method') {
+      stdMethodUnsupported(t, name, n.property);
       throw this.error(`${typeString(t)} には ${name} というメソッドがありません`, n.property, `${exprString(n)} undefined (type ${typeString(t)} has no field or method ${name})`);
     }
     if (m.ptrRecv && !isPointer(t) && !isPointer(this.typeAt(t, m.path))) {
@@ -1764,6 +1777,22 @@ class Checker {
   }
 
   index(n, env, opts) {
+    // 型引数を 1 つ書いた総称関数の値 f := Max[int]：@lezer/go は添字の式と読むので、添字を型として読み直す（台帳 XR-055）
+    if (n.object.type === 'Identifier' && env.lookup(n.object.name)?.generic && env.lookup(n.object.name).kind === 'func') {
+      const te = exprAsType(n.property);
+      if (!te) throw this.error(`${exprString(n.property)} は型ではありません（総称関数の [ ] の中には型引数を書きます）`, n.property, `${exprString(n.property)} is not a type`);
+      n.object.typeArgs = [te];
+      const r = this.genericValue(n.object, env.lookup(n.object.name), env);
+      n.genericValue = n.object;
+      return r;
+    }
+    // パッケージの総称関数の値 f := cmp.Compare[int]：まだ扱わない（本物は通すので「ない」とは言わない）
+    if (n.object.type === 'MemberExpression' && !n.object.computed && n.object.object.type === 'Identifier') {
+      const e = env.lookup(n.object.object.name) ?? this.imports.get(n.object.object.name);
+      if (e?.kind === 'pkg' && PACKAGES[e.path][n.object.property.name]?.generic) {
+        throw new GoUnsupportedError('型引数を書いたパッケージの総称関数を、呼び出さずに値として使うこと', n.loc, 'generic function value of a package with type arguments');
+      }
+    }
     const x = this.expr(n.object, env);
     this.single(x, n.object);
     let t = x.type;
@@ -2034,6 +2063,22 @@ class Checker {
     return this.callResult(inst.sig.type);
   }
 
+  /**
+   * 型引数をすべて書いた総称関数の値 f := Max[int]（台帳 XR-055）：その型の写しを、ふつうの関数の値として使う。
+   * 型引数の一部だけを書いて、残りを代入の先の型から決める形（Go 1.21）は、まだ扱わない
+   */
+  genericValue(n, e, env) {
+    const d = e.decl, tps = d.tparams;
+    const name = `${n.name}[${n.typeArgs.map(te => typeExprString(te)).join(', ')}]`;
+    // 型引数は添字の式から読んだ 1 つだけ（2 つ以上はパーサーが「まだ」にする）
+    if (n.typeArgs.length < tps.length) throw new GoUnsupportedError('型引数の一部だけを書いた総称関数の値', n.loc, 'generic function value with partial type arguments');
+    const targs = n.typeArgs.map(te => this.resolveType(te, env));
+    tps.forEach((tp, i) => this.satisfy(targs[i], tp, n, n.typeArgs[i]));
+    const inst = this.instantiate(d, targs);
+    n.ref = { kind: 'func', name, type: inst.sig.type, decl: inst };
+    return { mode: 'value', type: inst.sig.type };
+  }
+
   /** パッケージの総称関数の呼び出し slices.Sort(xs)・cmp.Compare(a, b)：引数から型引数を決め、決まった型の関数として検査する */
   pkgGenericCall(n, f, env) {
     const m = f.pkgGeneric, name = f.pkgName;
@@ -2239,6 +2284,7 @@ class Checker {
     if (!imp) throw this.error(`パッケージ ${pkgName} が見つかりません（import していません）`, te, `undefined: ${pkgName}`);
     imp.used = true;
     const m = PACKAGES[imp.path][member];
+    if (!m && STD_MEMBERS[imp.path]?.includes(member)) throw new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
     if (!m) throw this.error(`${te.name} が見つかりません（${pkgName} パッケージにはありません）`, te, `undefined: ${te.name}`);
     const g = m.genericType;
     if (!g) throw m.generic ? new GoUnsupportedError('パッケージの総称関数', te.loc, 'generic functions of packages') : new GoUnsupportedError(`型 ${te.name}`, te.loc, `type ${te.name}`);
@@ -2704,6 +2750,26 @@ function runtimeValue(v, t) {
  */
 /** 構文木の写し（総称関数の本体を型引数ごとに写す）。同じノードを 2 か所から指すとき（values と declarations）は、写しでも同じノード */
 /** 型に型パラメータが残っているか（総称関数の本体を型パラメータのまま検査するときの Pair[K, V]） */
+/** 使えるパッケージの型の、本物にはあるがまだ扱わないメソッド（bufio.Reader の Peek など）：「ない」でなく「まだ対応していません」（ADR-012 の追記） */
+function stdMethodUnsupported(t, name, at) {
+  const base = isPointer(t) ? under(t).elem : t;
+  const key = base && typeString(base);
+  if (STD_METHODS[key]?.includes(name)) throw new GoUnsupportedError(`${key} のメソッド ${name}`, at.loc, `method ${key}.${name}`);
+}
+
+/** 添字の式として読んだ型（Max[int] の int・Max[*Point] の *Point・Max[pkg.T]）を、型の式にする。型と読めなければ null */
+function exprAsType(e) {
+  const te = (kind, extra) => ({ type: 'TypeExpr', kind, loc: e.loc, end: e.end, range: e.range, ...extra });
+  if (e.type === 'TypeExpr') return e;
+  if (e.type === 'Identifier' && !e.typeArgs) return te('name', { name: e.name });
+  if (e.type === 'MemberExpression' && !e.computed && e.object.type === 'Identifier') return te('qualified', { name: `${e.object.name}.${e.property.name}` });
+  if (e.type === 'UnaryExpression' && e.operator === '*') {
+    const elem = exprAsType(e.argument);
+    return elem && te('pointer', { elem });
+  }
+  return null;
+}
+
 function hasTypeParam(t, seen = new Set()) {
   if (!t || typeof t !== 'object' || seen.has(t)) return false;
   seen.add(t);
