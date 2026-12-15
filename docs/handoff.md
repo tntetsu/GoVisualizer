@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-08。Phase 2〜8 は済み、Phase 5 まで公開。タグの上げの依頼は CLAUDE.md の決まりで進める）
+## 0. 最新（2026-12-15。Phase 2〜8 は済み、Phase 5 まで公開。タグの上げの依頼は CLAUDE.md の決まりで進める）
 
 ### 今の状態
 
@@ -55,8 +55,7 @@
 9. **XR-034（わざと壊す確認を変わった通りだけに）・10. XR-036・XR-035 の写し：済み、push 済み**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節）
 11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み、すべて push 済み・CI 成功**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）
 12. **ループの指示の「落ちたものだけを流し直す」（XR-032）：済み**（12-08、田中さん「台帳 XR-032 を進めてください」）。[prompt.md](loops/prompt.md) の 4 を、直したら通っていた確認も流し直し、コミットの前に `harness-stamp.mjs check`・`mutation-check.mjs --status` が ok かを確かめる形に（JSInterpreter の LOOP-001 と同じ直し）。記録は [LOOP-002](loops/LOOP-002-stale-stamp-after-fix.md)。確かめは次のループの起動で
-13. **12-08 の済み（すべて push 済み・CI 成功）**：エンジン・共通コアのタグの上げ（XR-037。今は共通コア `multilang-core-2026.12.08`・エンジン `multilang-lezer-2026.12.08.3`）、[HAR-020](harness/HAR-020-uncommitted-sibling-har.md)〜[HAR-023](harness/HAR-023-tag-listing-misjudged.md)（Cpp-HAR-039〜041 の写し・写し戻し）、[LOOP-003](loops/LOOP-003-outside-script.md)（XR-041）。細目は [handoff-history.md](handoff-history.md) の 12-08 の節。残り：次に画面の作業ブランチにタグを付けるときに `check-siblings --all`（このリポジトリからはまだ流していない）
-14. **CLAUDE.md に「共通コア・JS のエンジンのタグを上げる依頼」の決まりを足した**（12-08、田中さん「その文面で入れてください」。4 つのリポジトリで同じ文面。CI のファイル名だけ ci.yml に）。push は依頼元（jsinterpreter-lezer）のセッションが行う。a3397d6 は依頼元が push した（決まりの最初の 1 回。文書だけなので CI なし）
+13. **12-08 の済み（すべて push 済み・CI 成功）**：エンジン・共通コアのタグの上げ（XR-037。その後の上げは 19）、[HAR-020](harness/HAR-020-uncommitted-sibling-har.md)〜[HAR-023](harness/HAR-023-tag-listing-misjudged.md)（Cpp-HAR-039〜041 の写し・写し戻し）、[LOOP-003](loops/LOOP-003-outside-script.md)（XR-041）。細目は [handoff-history.md](handoff-history.md) の 12-08 の節。残り：次に画面の作業ブランチにタグを付けるときに `check-siblings --all`（このリポジトリからはまだ流していない）
 15. **RsVisualizer の段階 S0（種まき）を、このセッションで進めた**（12-08、田中さん「rsvisualizer-start-plan.md に沿って、段階 S0 を進めてください」）。
    作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
    残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
@@ -69,6 +68,7 @@
    **push・Release・公開済み**（田中さん「push して、Release を作って、公開してください」。50e97e7 まで push・CI 成功 run 48975453485、Release `go-interpreter-v0.1.3`、公開 run 48977369857 で lib/ に 0.1.0〜0.1.3、最新の写しは 0.1.3）。0.1.2 と比べて 1022 件のうち 12 件が違う（新しい題材だけ）。
    台帳 XR-059 は done（agentic-coding-notes のセッションの 6ec5cd6、push 済み）。Release・公開の 1 文を c9506e3 で足した。c9506e3 と引継ぎ c0f38a6 も push 済み（田中さん「2 つとも push してください」）
    見つけた別の課題：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（list と関係なく前から。ADR-015 の末尾）
+19. **共通コア・JS のエンジンのタグを `multilang-core-2026.12.15`（81c7ef2）・`multilang-lezer-2026.12.15`（7621bec）に上げた**（12-15、JSInterpreter の feature/js-lezer のセッションの依頼。台帳 XR-060。CLAUDE.md の決まりで進めた）。古い共通コアと新しい共通コアで 511 本 × 日英の 1022 件の止まり方・出力・エラー・トレースがすべて同じ。`coverage:check` と `test:dom`（39 本・2769 件が同じ。新しいタグだけのきれいな作業ツリーで）は通った。先に CppVisualizer の HAR-042 を [HAR-024](harness/HAR-024-siblings-stale-worktrees.md) として写した（a10cc65。田中さん「写してから上げる」）。2 つともコミットだけで、**push はまだ**（依頼元が田中さんの許可を取って行い、CI の結果を返す）。台帳 XR-037 の 1 行もコミットだけ。残ること：負荷の重いとき、`124_time_sleep_main_wait.go` の本物の出力の順が揺れ、揺れた結果が `tests/.cache` に残って次も落ちる（きれいな作業ツリーで 1 回。キャッシュを外すと 4 回とも通った）。まだ直していない
 
 ### 利用者とのやり取りで決まっていること
 

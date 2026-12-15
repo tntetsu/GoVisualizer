@@ -21,6 +21,10 @@
 
 ## 2026-12-08（タグの上げ・Cpp-HAR-039〜041・XR-041 の細目と、共通化（XR-030）の細目。CLAUDE.md の決まりのセッションで、引継ぎを 80 行に収めるために移した）
 
+（12-15 に引継ぎから移した）
+
+14. **CLAUDE.md に「共通コア・JS のエンジンのタグを上げる依頼」の決まりを足した**（12-08、田中さん「その文面で入れてください」。4 つのリポジトリで同じ文面。CI のファイル名だけ ci.yml に）。push は依頼元（jsinterpreter-lezer）のセッションが行う。a3397d6 は依頼元が push した（決まりの最初の 1 回。文書だけなので CI なし）
+
 4. **共通化（XR-030）：共通コア・画面・Go は済み、push 済み**（12-04、田中さん「push して、共通化（XR-030）を進めてください」。論点 4 つはすべて推奨の案）
    - 共通コア（`../JSInterpreter-core`、eba4244・タグ multilang-core-2026.12.04）：ADR-019、コアの trampoline.js（`drive`・`Trampoline`・`CONTINUE`/`PAUSE`）・write-tracking.js（`TrackingRecorder`・`TrackedMap`・`noteHeapWrite`・`invalidate`・`createSeen`/`afterSnapshot`）、core.test.js に 10 件
    - 画面（`../JSVisualizer-multilang`、159af26・タグ multilang-2026.12.04.6）：画面の tree-walk.js（明示的なスタック）で trace-builder の `#computeCost`・絞り込み、呼び出しツリー・再帰ツリーの配置を直した（XR-021）。
