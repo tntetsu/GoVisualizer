@@ -175,6 +175,8 @@ const MUTATIONS = [
     ['印の対象にエンジンと一覧を入れない（エンジンを変えても印が古くならない）', 'scripts/harness-stamp.mjs', '  const { repo, paths, also = [] } = TARGETS[name];', '  const { repo, paths } = TARGETS[name]; const also = [];'],
     ['前のタグにあるサンプルも「新しい」に入れる（比べずに通してしまう）', 'scripts/lib/siblings.mjs', '  return { both: now.filter(s => had.has(s)), added: now.filter(s => !had.has(s)) };', '  return { both: now.filter(s => had.has(s)), added: now };'],
     ['新しいサンプルのページのエラーを見ない', 'scripts/lib/siblings.mjs', 'export const addedOk = (record) => !record.pageerrors;', 'export const addedOk = (record) => true;'],
+    ['前の回の残りの作業ツリーを、作ったプロセスが生きていても片付ける（ほかのセッションが流している最中の作業ツリーを消す。HAR-024）', 'scripts/lib/siblings.mjs', '    return m[1] ? !alive(Number(m[1])) : ageMs(dir) > 3 * 60 * 60 * 1000;', '    return true;'],
+    ['起動のときに前の回の残りを片付けない（HAR-024）', 'scripts/check-siblings.mjs', '  const stale = staleSiblingDirs([...listed.keys(), ...inTmp], isAlive, ageMs);', '  const stale = [];'],
     ['--all を受け付けない', 'scripts/lib/siblings.mjs', "    else if (a === '--all') opts.all = true;\n", ''],
   ].map(([name, file, from, to]) => ({ name: `画面の比べ：${name}`, file, from, to, test: 'tests/siblings.test.js' })),
   // 0.1.0 で見つけた抜けの直し（ADR-012 の追記。0.1.1）

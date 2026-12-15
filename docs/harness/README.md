@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-041 -->
+<!-- 反映済み: Cpp-HAR-042 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -67,6 +67,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [021](HAR-021-siblings-accepted-diffs.md) | 画面のタグの前の兄弟の画面の比べが、まったく同じときだけ印を書き、意図した違いを認める道がなかった。JS 版の比べる相手にも今のエンジンを入れていたので、エンジンを置き換えた違いが見えなかった。Go の画面は比べていなかった（Cpp-HAR-039 の写し。台帳 XR-038） | `check-siblings.mjs`（6 つの言語・認めた違いの一覧・`--accept`・JS の相手のエンジン・前のタグにないサンプル）・`scripts/lib/siblings.mjs`・`scripts/siblings-accepted.json`・`harness-stamp.mjs`（印の対象の `also`）・`commit-gate.py` の文言・`tests/siblings.test.js`・`mutation-check.mjs` に 7 通り。`js-dom-compare.mjs`・`site-dom-compare.mjs` を消した | 済み |
 | [022](HAR-022-pinned-push.md) | 共有のリポジトリで、push の許可を取ったあとに別のセッションが足したコミットまで出ていった（CppVisualizer の push で、こちらの台帳のコミット 37c160b が出た。Cpp-HAR-040 の写し） | `command-guard.py`（`unpinned_branch_push`：ブランチの push は確かめたコミットを名指しした形だけを通す。タグは通す）・CLAUDE.md・`tests/harness.test.js`（タグの判定はテストの中で作ったリポジトリで）・`mutation-check.mjs` に 2 通り | 済み |
 | [023](HAR-023-tag-listing-misjudged.md) | 画面の作業ブランチのタグの一覧を見るだけのコマンド（`git -C JSVisualizer-multilang tag --sort=-creatordate`）を、hook（`commit-gate.py`）がタグを作る形と取り違えて止めた | `commit-gate.py`（`tag_creates`：タグの名前があり、一覧の形の選択肢がないときだけタグを作る形とみなす。選択肢の値は名前とみなさない）・`tests/harness.test.js`・`mutation-check.mjs` に 2 通り | 済み |
+| [024](HAR-024-siblings-stale-worktrees.md) | 画面の比べ（`check-siblings`）が SIGKILL で止められると、一時的な作業ツリーが兄弟のリポジトリに登録されたまま残る（CppVisualizer で起きた。Cpp-HAR-042 の写し） | `check-siblings.mjs` が作業ツリーの名前にプロセスの番号を入れ、起動のときに前の回の残りを片付ける（`lib/siblings.mjs` の `staleSiblingDirs`）・`tests/siblings.test.js`・`mutation-check.mjs` に 2 通り | 済み |
 
 ## エージェントが使う道具
 
