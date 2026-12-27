@@ -24,7 +24,7 @@ GoVisualizer の Phase 2〜4 の「決まった範囲を埋める作業」を、
 1. 項目の題と「済みの条件」を読む。必要なら引継ぎ・ADR・関係するソースを読む
 2. 本物と比べる例（`tests/cases/*.go`。本物の `go run` と出力を比べる。エラーなら `tests/compile-errors/`）を先に書き、本物で動かす
 3. 評価器・静的な検査・言語プロファイルを直す。日本語の説明と英語の本物どおりの文面（`tests/messages-en.test.js`）
-4. 確認を流す：`npm test`・`npm run coverage:check`・（エンジンを変えたら）`npm run test:dom`・（テスト・ソースを変えたら）`npm run mutation:check`（変わった通りだけ。`--all` はループでは流さない。HAR-017）。落ちて直したら、通っていた確認も流し直し、コミットの前に印がすべて合うことを確かめる（[LOOP-002](LOOP-002-stale-stamp-after-fix.md)）
+4. 確認を流す：`npm test`・`npm run coverage:check`・（エンジンを変えたら）`npm run test:dom`・（テスト・ソースを変えたら）`npm run mutation:check`（変わった通りだけ。`--all` はループでは流さない。HAR-017）。`coverage:check` を `test:dom` と同時に流すときは `-- --defer-alone` を付け、終わってから `npm run test:alone`（HAR-025）。落ちて直したら、通っていた確認も流し直し、コミットの前に印がすべて合うことを確かめる（[LOOP-002](LOOP-002-stale-stamp-after-fix.md)）
 5. 進捗ファイルの、その項目のチェックボックスだけを `[x]` にし、引継ぎを今の状態にして、自分が変えたファイルを名指しでコミットする
 6. 済まなければ、コミットしないで、なぜ済まないかを引継ぎに書いて終わる。人の判断が要るなら `inbox.md` に書く
 
@@ -88,7 +88,7 @@ node scripts/loop.mjs --dry-run       # 選ぶ項目と、起動の前の確か�
   - `git push`・`git tag`（一覧を見るのは通す）・`git remote`・`git config`・`gh`・入れ子の `claude`
   - このリポジトリとセッションの一時ディレクトリ（`/tmp/claude-*`）の外への書き込み（兄弟のリポジトリ・作業ブランチ・台帳も）
   - ハーネスとループ自身の変更：`.claude/`・`.github/`・`.harness/`（確認の印）・`scripts/loop.mjs`・`docs/loops/README.md`・`docs/loops/prompt.md`・
-    `tests/loop.test.js`・`tests/harness.test.js`・確認のスクリプト（`scripts/coverage-check.mjs`・`scripts/capture-dom.mjs`・`scripts/mutation-check.mjs`・`scripts/harness-stamp.mjs`）
+    `tests/loop.test.js`・`tests/harness.test.js`・確認のスクリプト（`scripts/coverage-check.mjs`・`scripts/capture-dom.mjs`・`scripts/mutation-check.mjs`・`scripts/harness-stamp.mjs`・`scripts/test.mjs`・`scripts/lib/alone-tests.mjs`）
   - 確かめ用の印のコマンド（`GOVIS_LOOP_PROBE`）
   - このリポジトリとセッションの一時ディレクトリの外のスクリプトを動かすこと（`node`・`python3`・`bash` などに渡す・直接動かす。`cd` でたどる。[LOOP-003](LOOP-003-outside-script.md)。台帳 XR-041）
   - 確認（`npm test`・`coverage:check`・`test:dom`・`mutation:check`）を `run_in_background` で流すこと（前景で終わりまで待たせる。[LOOP-001](LOOP-001-imagined-task-notification.md)）

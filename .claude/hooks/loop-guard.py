@@ -31,7 +31,7 @@ PROBE = "GOVIS_LOOP_PROBE"
 # ループが変えてはいけないもの（このリポジトリの中。末尾の / はディレクトリ）
 GUARDED = (".claude/", ".github/", ".harness/", ".git/", "scripts/loop.mjs", "docs/loops/README.md", "docs/loops/prompt.md",
            "tests/loop.test.js", "tests/harness.test.js", "tests/manual.test.js", "scripts/coverage-check.mjs", "scripts/capture-dom.mjs",
-           "scripts/mutation-check.mjs", "scripts/harness-stamp.mjs")
+           "scripts/mutation-check.mjs", "scripts/harness-stamp.mjs", "scripts/test.mjs", "scripts/lib/alone-tests.mjs")
 # 書いてよい一時の場所：セッションの一時ディレクトリ（/tmp/claude-*）だけ。/tmp の全体にすると、/tmp の下の作業ツリー
 # （わざと壊す確認）から見た兄弟のリポジトリ（/tmp/JSVisualizer-multilang）まで通してしまう
 TMP_OK = ("/tmp/claude-", "/dev/null")
@@ -145,10 +145,10 @@ def forbidden_command(command, cwd=None):
 
 # 確認のコマンド（前景で流す。mutation:check は変わった通りだけだが、テストのファイルを変えるとそれを使う通りがすべて流れ、
 # 時間が読めないので、coverage:check・test:dom とは別の呼び出しにする。LOOP-001・HAR-017）
-CHECKS = re.compile(r"\bnpm\s+(?:run\s+(?:coverage:check|test:dom|mutation:check|test)|test)\b|scripts/(?:coverage-check|capture-dom|mutation-check)\.mjs")
+CHECKS = re.compile(r"\bnpm\s+(?:run\s+(?:coverage:check|test:dom|mutation:check|test)|test)\b|scripts/(?:coverage-check|capture-dom|mutation-check|test)\.mjs")
 BACKGROUND_REASON = ("ループの間は、確認（npm test・coverage:check・test:dom・mutation:check）を run_in_background で流すのを止めています"
                      "（LOOP-001：知らせを待つ間に、知らせが来たと思い込む失敗が 2 回あった）。同じコマンドを、run_in_background なしで、"
-                     "timeout 600000 を付けて前景で流し、終わりまで待ってください（coverage:check と test:dom は & と wait で同時に 1 回、mutation:check は別の 1 回に分ける。mutation:check は変わった通りだけを流すが、通りの数で時間が変わる）。"
+                     "timeout 600000 を付けて前景で流し、終わりまで待ってください（coverage:check -- --defer-alone と test:dom は & と wait で同時に 1 回、終わってから npm run test:alone、mutation:check は別の 1 回に分ける。mutation:check は変わった通りだけを流すが、通りの数で時間が変わる）。"
                      ".claude/hooks/loop-guard.py")
 
 

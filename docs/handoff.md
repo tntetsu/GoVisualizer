@@ -63,10 +63,12 @@
 19. **共通コア・JS のエンジンのタグを `multilang-core-2026.12.15`（81c7ef2）・`multilang-lezer-2026.12.15`（7621bec）に上げた**（12-15、JSInterpreter の feature/js-lezer のセッションの依頼。台帳 XR-060。CLAUDE.md の決まりで進めた）。古い共通コアと新しい共通コアで 511 本 × 日英の 1022 件の止まり方・出力・エラー・トレースがすべて同じ。`coverage:check` と `test:dom`（39 本・2769 件が同じ。新しいタグだけのきれいな作業ツリーで）は通った。先に CppVisualizer の HAR-042 を [HAR-024](harness/HAR-024-siblings-stale-worktrees.md) として写した（a10cc65。田中さん「写してから上げる」）。52156d2 まで push 済み・CI 成功（run 49484527681。依頼元が push した）。台帳 XR-037 の 1 行（145a119）も push 済み。画面の新しいタグ `multilang-2026.12.15`（JS の入力欄だけ）には上げていない（急がない。Go の画面は 39 本とも同じ）。負荷の重いときの `124_time_sleep_main_wait.go` の揺れは 12-27 に直した（[HAR-015](harness/HAR-015-anyorder-missed-by-loop.md) の追記）
 20. **XR-064（`slices.Clone`）：済み。go-interpreter 0.1.4 を Release・公開済み**（12-27。細目は [handoff-history.md](handoff-history.md) の 12-27 の節）
 21. **`tests/library.test.js` の遅さ・JS のエンジンのタグ `multilang-lezer-2026.12.27`：済み、push 済み・CI 成功**（12-27。1c66f01・bb81c9d、run 52122563037。細目は [handoff-history.md](handoff-history.md) の 12-27 の節）。CI のテストの手順は 8 分 5 秒・6 分 34 秒で、前（4 分半〜7 分半）より速くはなっていない（手元では速くなった）
-22. **`slices` の 9 個（`IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc`）：実装して、コミットした（まだ push していない）。go-interpreter 0.1.5（版の番号だけ。Release はまだ）**（12-27、田中さん「slices の 9 個を進めてください」）。
+22. **`slices` の 9 個（`IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc`）：実装して、コミットした（8330384。23 とまとめて push する）。go-interpreter 0.1.5（版の番号だけ。Release はまだ）**（12-27、田中さん「slices の 9 個を進めてください」）。
    interpreter.js の `slicesStd`・check.js の `inferSlice`（型の推論）・escape.js・題材 172〜176・compile-errors 286〜301・わざと壊す確認（mutation）7 個。前からの誤りも 3 つ直した：要素を指すポインタ（`&s[0]`）から `copy`・`clear`・`append` の書き込みが見えない（values.js の `storeElem`）・負の数の切り出し（`checkSliceBounds`）・`slices` の引数の型が合わないときの文面。
    `coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（53 通り）は通った（12-28。途中でセッションが落ちたので、1 つずつ流し直した）。次：push・Release・公開は田中さんの確認を取る。`slices` の残り 15 個（`Grow`・`Clip`・`Replace`・`Repeat`・`Chunk`・`IsSorted`・`SortStableFunc` など）はまだ
-23. **CppVisualizer の HAR-043（深い再帰の画面のテストを単独で流す。台帳 XR-066）：まだ写していない。次にする**（12-28）。`slices` を先にコミットするため、反映済みの印だけ 43 に上げた（田中さんが決めた）。写すときの注意は台帳 XR-066（`docs/loops/prompt.md` と `loop-guard.py` も合わせる）
+23. **CppVisualizer の HAR-043 を [HAR-025](harness/HAR-025-deep-recursion-alone.md) として写した（深い再帰の画面のテストを単独で流す。台帳 XR-066）。コミットした**（12-28）。3 つの確認を新しい形で同時に流し、`test:alone` も通った（空きメモリの最小 約 1.6 GB）。
+   push は、8330384 とまとめて行うことを田中さんが許可した（「2 つのコミットをまとめて push してください」）。CI の結果を見る。
+   次：台帳 XR-066 の GoVisualizer の行を「済み」にする → CI の後に、0.1.5 の Release・公開を田中さんに確認する。ループの指示（`--defer-alone`・`test:alone`）の確かめは次の起動で
 
 ### 利用者とのやり取りで決まっていること
 

@@ -17,7 +17,7 @@ import { join, resolve } from 'node:path';
 export const MAX_ATTEMPTS = 3;
 export const PROBE = 'GOVIS_LOOP_PROBE';
 const STAMP_PATHS = {   // その印が確かめる対象（scripts/harness-stamp.mjs の TARGETS のうち、このリポジトリの分）
-  coverage: ['src/', 'tests/', 'samples/', 'scripts/coverage-check.mjs', 'package.json'],
+  coverage: ['src/', 'tests/', 'samples/', 'scripts/coverage-check.mjs', 'scripts/test.mjs', 'scripts/lib/alone-tests.mjs', 'package.json'],
   'test-dom': ['src/', 'samples/', 'scripts/build.mjs'],
   // わざと壊す確認（mutation）の印は通りごとなので、ここには入れず mutationOk で確かめる（HAR-017。Cpp-HAR-036）
 };

@@ -332,7 +332,8 @@ test('ループの hook：リポジトリの外とハーネス・ループの仕
   for (const f of [join(P, 'JSVisualizer-multilang/src/app.js'), join(P, 'agentic-coding-notes/cross-repo/XR-099-x.md'), join(ROOT, '.claude/settings.json'),
     join(ROOT, '.claude/hooks/loop-guard.py'), join(ROOT, '.github/workflows/ci.yml'), join(ROOT, '.harness/coverage.json'), join(ROOT, 'scripts/loop.mjs'),
     join(ROOT, 'docs/loops/prompt.md'), join(ROOT, 'docs/loops/README.md'), join(ROOT, 'tests/harness.test.js'), join(ROOT, 'tests/loop.test.js'), join(ROOT, 'tests/manual.test.js'),
-    join(ROOT, 'scripts/mutation-check.mjs'), join(ROOT, 'scripts/coverage-check.mjs'), join(ROOT, 'scripts/harness-stamp.mjs'), '/home/x/a.txt']) {
+    join(ROOT, 'scripts/mutation-check.mjs'), join(ROOT, 'scripts/coverage-check.mjs'), join(ROOT, 'scripts/harness-stamp.mjs'),
+    join(ROOT, 'scripts/test.mjs'), join(ROOT, 'scripts/lib/alone-tests.mjs'), '/home/x/a.txt']) {
     assert.equal(guard('Write', { file_path: f }), 'deny', f);
   }
   for (const f of [join(ROOT, 'src/engine/check.js'), join(ROOT, 'tests/cases/40_x.go'), join(ROOT, 'docs/progress.md'), join(ROOT, 'docs/loops/inbox.md'),
@@ -352,7 +353,8 @@ test('ループの hook：確認を run_in_background で流すのを止め、�
   const bg = (command, env) => guard('Bash', { command, run_in_background: true }, env);
   // 0078 の回が実際に流した形
   const real = 'D=/tmp/claude-1000/s/1/scratchpad; npm run coverage:check > $D/cov.log 2>&1 & npm run test:dom > $D/dom.log 2>&1 & npm run mutation:check > $D/mut.log 2>&1 & wait';
-  for (const c of [real, 'npm test > /tmp/claude-1/t.log 2>&1', 'npm run mutation:check', 'npm run test:dom', 'node scripts/coverage-check.mjs']) {
+  for (const c of [real, 'npm test > /tmp/claude-1/t.log 2>&1', 'npm run mutation:check', 'npm run test:dom', 'node scripts/coverage-check.mjs',
+    'npm run test:alone', 'node scripts/test.mjs --alone']) {
     assert.equal(bg(c), 'deny', c);
     assert.equal(sh(c), null, `前景なら通す：${c}`);
     assert.equal(bg(c, {}), null, `人とのセッションでは止めない：${c}`);

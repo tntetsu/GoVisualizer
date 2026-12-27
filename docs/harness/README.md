@@ -9,8 +9,6 @@ Cpp-HAR-001〜030 のうち、画面の道具に付いたもの（Cpp-HAR-004 �
 
 Cpp-HAR-034・035（2026-12-05）は、こちらの HAR-009・010 を正の CppVisualizer に戻したもの（台帳 XR-022・XR-023）。Cpp-HAR-041（2026-12-08）は、こちらの HAR-023 を戻したもの（台帳 XR-042）。こちらにはもうあるので、写すものはない。
 
-Cpp-HAR-043（2026-12-28。深い再帰の画面のテストを単独で流す）は、読んで、こちらにも要ると決めた。**まだ写していない**（台帳 XR-066 で写す）。確認の済んだ `slices` のコミットを先にするため、印だけ先に上げた（田中さん「slices を先にコミットしてください」）。
-
 ## ルールと、それを強制している仕組み
 
 CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組みを足したら、ここと CLAUDE.md の該当の行を直す。
@@ -70,6 +68,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | [022](HAR-022-pinned-push.md) | 共有のリポジトリで、push の許可を取ったあとに別のセッションが足したコミットまで出ていった（CppVisualizer の push で、こちらの台帳のコミット 37c160b が出た。Cpp-HAR-040 の写し） | `command-guard.py`（`unpinned_branch_push`：ブランチの push は確かめたコミットを名指しした形だけを通す。タグは通す）・CLAUDE.md・`tests/harness.test.js`（タグの判定はテストの中で作ったリポジトリで）・`mutation-check.mjs` に 2 通り | 済み |
 | [023](HAR-023-tag-listing-misjudged.md) | 画面の作業ブランチのタグの一覧を見るだけのコマンド（`git -C JSVisualizer-multilang tag --sort=-creatordate`）を、hook（`commit-gate.py`）がタグを作る形と取り違えて止めた | `commit-gate.py`（`tag_creates`：タグの名前があり、一覧の形の選択肢がないときだけタグを作る形とみなす。選択肢の値は名前とみなさない）・`tests/harness.test.js`・`mutation-check.mjs` に 2 通り | 済み |
 | [024](HAR-024-siblings-stale-worktrees.md) | 画面の比べ（`check-siblings`）が SIGKILL で止められると、一時的な作業ツリーが兄弟のリポジトリに登録されたまま残る（CppVisualizer で起きた。Cpp-HAR-042 の写し） | `check-siblings.mjs` が作業ツリーの名前にプロセスの番号を入れ、起動のときに前の回の残りを片付ける（`lib/siblings.mjs` の `staleSiblingDirs`）・`tests/siblings.test.js`・`mutation-check.mjs` に 2 通り | 済み |
+| [025](HAR-025-deep-recursion-alone.md) | 3 つの確認を同時に流すと、深い再帰の画面のテストがメモリ不足で時間切れになる（CppVisualizer で起きた。Cpp-HAR-043 の写し。台帳 XR-066） | `scripts/lib/alone-tests.mjs`（単独で流すテストの一覧）・`scripts/test.mjs`・`--defer-alone`（後回し。`npm run test:alone` を流すまでコミットの印が付かない）・ループの指示と `loop-guard.py` | 済み |
 
 ## エージェントが使う道具
 
@@ -77,6 +76,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 |---|---|
 | 全テスト | `npm test` |
 | カバレッジの抜け | `npm run coverage:check`（通ると印を書く） |
+| 単独で流すテスト（深い再帰の画面） | `npm run test:alone`（`coverage:check`・`mutation:check` を `-- --defer-alone` で流したあとに。HAR-025） |
 | 環境の点検 | `npm run doctor`（go・dlv・兄弟の worktree のタグ・Chromium・hooks） |
 | わざと壊す確認（mutation） | `npm run mutation:check`（前に通ってから変わった通りだけ）・`-- --all`（全部。高々 1 日 1 回、人の手で）・`-- 名前の一部`（見つけた通りを印に足す） |
 | 印の確認 | `node scripts/harness-stamp.mjs check coverage｜test-dom｜siblings`・`node scripts/mutation-check.mjs --status [ファイル…]`（わざと壊す確認は通りごと） |
