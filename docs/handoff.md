@@ -65,7 +65,9 @@
    interpreter.js の `cloneSlice`・escape.js・題材 171・compile-errors 285・わざと壊す確認（mutation）4 個（206c6e9）。CI が題材 124 の揺れで落ちたので直した（e366c7a。HAR-015 の追記）。
    e366c7a まで push 済み・CI 成功（run 52108021826）、Release `go-interpreter-v0.1.4`、公開 run 52108895259（公開版で `slices.Clone` が動くのを確かめた）。0.1.3 との違いは 1026 件のうち 4 件（171 と 285 だけ）。
    台帳 XR-064 は done（agentic-coding-notes 13777a8）。引継ぎ 61f83d1 とともに push 済み（田中さん「2 つとも push してください」）。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ
-   見つけた別の課題：`tests/library.test.js` が手元で約 8 分かかる（全題材を回す 2 つのテストで 450 秒。題材では `03_slices.go` が約半分）。変更の前と後で題材の実行時間は同じなので、XR-064 のせいではない。縮め方はまだ考えていない
+21. **`tests/library.test.js` の遅さ：直した。push は田中さんの確認待ち**（12-27、田中さん「library.test.js の遅さを直してください」）。このファイルは約 8 分 → 49 秒、`coverage:check` は 10 分以上 → 191 秒（単独で流したとき。わざと壊す確認（mutation）と同時だと 439 秒）。
+   原因：全題材 513 本を 3 つのテストが別々に、1 つの CPU で順に実行し直していた（別のセッションの負荷と重なるとさらに伸びる）。直し：実行を 1 回にまとめ、3 つのワーカーに分けた（tests/tools/library-scan.js、compare-lib-release.mjs の `traceHash` の `each`）。調べる題材・項目は同じ。
+   ワーカーではカバレッジを測らない（測ると遅く、結果を合わせるときのぶれも増えた）。`coverage:check`（行の数字は前と同じ）・`mutation:check`（16 通り）は通った。引継ぎの 0c0fac4 も push していない
 
 ### 利用者とのやり取りで決まっていること
 

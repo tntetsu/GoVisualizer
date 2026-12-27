@@ -57,10 +57,16 @@ export function summarize(lib, { src, stdin }, lang) {
 /**
  * traceToJSON の形のトレースのハッシュ。イベントごとに足す（traceToJSON はイベントごとに書くので、まとめて書いたのと同じ。
  * 大きいトレースは 1 本の文字列にすると JS の文字列の上限を超える。台帳 XR-058。Go は各イベントに flows も書く）
+ * each：イベントごとに、JSON の形とその文字列を渡す（中身も調べるテストが、同じ JSON を作り直さないように。tests/tools/library-scan.js）
  */
-export function traceHash(lib, trace) {
+export function traceHash(lib, trace, each = null) {
   const h = createHash('sha256');
-  for (const ev of trace) h.update(JSON.stringify(lib.traceToJSON([ev])[0]) + '\n');
+  for (const ev of trace) {
+    const json = lib.traceToJSON([ev])[0];
+    const text = JSON.stringify(json);
+    h.update(text + '\n');
+    each?.(json, text);
+  }
   return h.digest('hex').slice(0, 16);
 }
 

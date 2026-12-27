@@ -24,6 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { buildLib, changelogHas, coreTag, libNames, releaseTag } from '../scripts/build-lib.mjs';
 import { sortVersions } from '../scripts/lib-releases.mjs';
 import { programs, traceHash } from '../scripts/compare-lib-release.mjs';
+import { scanAll } from './tools/library-scan.js';
 import { unreleasedNote } from '../scripts/lib/unreleased.mjs';
 import * as source from '../src/lib/go-interpreter.js';
 import { GoDebugger } from '../src/engine/go-debugger.js';
@@ -46,6 +47,9 @@ before(async () => {
   built = await buildLib({ outDir: dir });
   dist = await import(pathToFileURL(built.lib).href);
 });
+/** 全部の題材を配布物とソースで調べた結果（重いので 1 回だけ。下の 3 つのテストが使う） */
+let scanned = null;
+const scan = () => (scanned ??= scanAll(pathToFileURL(built.lib).href));
 after(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
 // ── 配布物の形 ──
@@ -89,13 +93,10 @@ test('ADR-012 決定 8：配布物を読み込んでも、BigInt.prototype（利
   assert.equal(r.stdout.trim(), 'false', r.stderr);
 });
 
-test('ADR-012：配布物とソースで、全部の題材とテストのプログラムの結果（状態・出力・エラー・終了コード・競合・イベントの数・トレース）が同じ', () => {
-  for (const p of programs()) {
-    const sum = (lib) => {
-      const r = lib.run(p.src, { stdin: p.stdin, maxSteps: 2_000_000 });
-      return { status: r.status, output: r.output, stderr: r.stderr, error: r.error, exitCode: r.exitCode, races: r.races, events: r.trace.length, trace: traceHash(lib, r.trace) };
-    };
-    assert.deepEqual(sum(dist), sum(source), p.name);
+test('ADR-012：配布物とソースで、全部の題材とテストのプログラムの結果（状態・出力・エラー・終了コード・競合・イベントの数・トレース）が同じ', async () => {
+  for (const { name, dist: d, source: s } of await scan()) {
+    for (const [where, r] of [['配布物', d], ['ソース', s]]) assert.equal(r.thrown, undefined, `${name}（${where}）`);
+    assert.deepEqual(d.summary, s.summary, name);
   }
 });
 
@@ -383,33 +384,15 @@ const VALUES = P([
 
 // ── 内部が漏れない ──
 
-test('ADR-012 決定 5：全部の題材・テストのプログラムのトレースと panic の値に、表にない値（unknown）とエンジンの内部（JS の関数のソース・内部の印）が出ない。break などの文は値を書かない', () => {
+test('ADR-012 決定 5：全部の題材・テストのプログラムのトレースと panic の値に、表にない値（unknown）とエンジンの内部（JS の関数のソース・内部の印）が出ない。break などの文は値を書かない', async () => {
   const kinds = new Set();
-  let n = 0;
-  const walk = (name, v) => {
-    if (v === null || typeof v !== 'object') return;
-    assert.ok(v.type !== 'unknown', `${name}: ${JSON.stringify(v).slice(0, 120)}`);
-    if (typeof v.type === 'string') kinds.add(v.type);
-    Object.values(v).forEach(x => walk(name, x));
-  };
-  const LEAK = /__g|__type__|=>|function\s*\(|\[native code\]|\[object Object\]/;
-  for (const p of programs()) {
-    const r = source.run(p.src, { stdin: p.stdin, maxSteps: 2_000_000 });
-    n++;
-    for (const ev of r.trace) {
-      const e = source.traceToJSON([ev])[0];
-      const s = JSON.stringify(e);
-      assert.doesNotMatch(s, LEAK, `${p.name}: ${s.slice(0, 200)}`);
-      if (/^(Break|Continue)Statement$/.test(e.nodeType) && e.phase === 'exit') assert.ok(!('value' in e), `${p.name}: ${e.nodeType}`);
-      walk(p.name, e);
-    }
-    if (r.error && 'value' in r.error) {
-      assert.doesNotMatch(JSON.stringify(r.error.value), LEAK, p.name);
-      walk(p.name, r.error.value);
-    }
-    assert.ok(r.error?.type !== 'internal-error', `${p.name}: ${r.error?.message}`);
+  const all = await scan();
+  for (const { name, source: r } of all) {
+    assert.equal(r.thrown, undefined, name);
+    assert.deepEqual(r.problems, [], name);
+    r.kinds.forEach(k => kinds.add(k));
   }
-  assert.ok(n > 400, String(n));
+  assert.ok(all.length > 400, String(all.length));
   for (const k of ['array', 'slice', 'map', 'struct', 'pointer', 'interface', 'error', 'function', 'chan', 'cell', 'ref', 'tuple', 'int']) assert.ok(kinds.has(k), k);
 });
 
@@ -480,13 +463,16 @@ test('ADR-012：版を新しい順に並べる。Release に出していない�
   assert.match(unreleasedNote(fakeGit({ tags: 'go-interpreter-v0.1.0', coreNow: 'b' })), /（共通コアのタグ）/);
 });
 
-test('ADR-012 決定 9：前の版と比べる道具は、トレースをイベントごとにハッシュへ足す（1 本の文字列にしない。台帳 XR-058）', () => {
+test('ADR-012 決定 9：前の版と比べる道具は、トレースをイベントごとにハッシュへ足す（1 本の文字列にしない。台帳 XR-058）', async () => {
   const text = read('scripts/compare-lib-release.mjs');
-  assert.match(text, /for \(const ev of trace\) h\.update\(JSON\.stringify\(lib\.traceToJSON\(\[ev\]\)\[0\]\) \+ '\\n'\)/);
+  assert.match(text, /for \(const ev of trace\) \{\n\s+const json = lib\.traceToJSON\(\[ev\]\)\[0\];\n\s+const text = JSON\.stringify\(json\);\n\s+h\.update\(text \+ '\\n'\);/);
   assert.doesNotMatch(text, /JSON\.stringify\(lib\.traceToJSON\(r\.trace\)\)/);
   // いちばん大きい題材でも落ちない（同じハッシュ）
-  const big = programs().map(p => ({ p, r: source.run(p.src, { stdin: p.stdin, maxSteps: 2_000_000 }) })).sort((a, b) => b.r.trace.length - a.r.trace.length)[0];
-  assert.equal(traceHash(source, big.r.trace), traceHash(source, big.r.trace));
+  const all = await scan();
+  const big = all.reduce((a, b) => (b.source.summary?.events > a.source.summary?.events ? b : a));
+  const p = programs().find(x => x.name === big.name);
+  const r = source.run(p.src, { stdin: p.stdin, maxSteps: 2_000_000 });
+  assert.equal(traceHash(source, r.trace), big.source.summary.trace, big.name);
 });
 
 // ── 文書 ──
