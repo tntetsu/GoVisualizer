@@ -2,7 +2,7 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
-## 2026-12-27 に引継ぎから移した節（12-08 の RsVisualizer の種まき・12-12 の XR-059）
+## 2026-12-27 に引継ぎから移した節（12-08 の RsVisualizer の種まき・12-12 の XR-059・12-27 の XR-064）
 
 15. **RsVisualizer の段階 S0（種まき）を、このセッションで進めた**（12-08、田中さん「rsvisualizer-start-plan.md に沿って、段階 S0 を進めてください」）。
    作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
@@ -14,6 +14,10 @@
    **push・Release・公開済み**（田中さん「push して、Release を作って、公開してください」。50e97e7 まで push・CI 成功 run 48975453485、Release `go-interpreter-v0.1.3`、公開 run 48977369857 で lib/ に 0.1.0〜0.1.3、最新の写しは 0.1.3）。0.1.2 と比べて 1022 件のうち 12 件が違う（新しい題材だけ）。
    台帳 XR-059 は done（agentic-coding-notes のセッションの 6ec5cd6、push 済み）。Release・公開の 1 文を c9506e3 で足した。c9506e3 と引継ぎ c0f38a6 も push 済み（田中さん「2 つとも push してください」）
    見つけた別の課題：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（list と関係なく前から。ADR-015 の末尾）
+20. **XR-064（`slices.Clone`）：済み。go-interpreter 0.1.4 を Release・公開済み**（12-27、田中さん「確認が通ったら push して、Release を作って、公開してください」）。
+   interpreter.js の `cloneSlice`・escape.js・題材 171・compile-errors 285・わざと壊す確認（mutation）4 個（206c6e9）。CI が題材 124 の揺れで落ちたので直した（e366c7a。HAR-015 の追記）。
+   e366c7a まで push 済み・CI 成功（run 52108021826）、Release `go-interpreter-v0.1.4`、公開 run 52108895259（公開版で `slices.Clone` が動くのを確かめた）。0.1.3 との違いは 1026 件のうち 4 件（171 と 285 だけ）。
+   台帳 XR-064 は done（agentic-coding-notes 13777a8）。引継ぎ 61f83d1 とともに push 済み（田中さん「2 つとも push してください」）。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ
 
 ## 2026-12-12（go-interpreter 0.1.0〜0.1.2 の細目。0.1.3 のセッションで、引継ぎを 80 行に収めるために移した）
 
