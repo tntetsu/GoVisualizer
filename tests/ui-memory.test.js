@@ -15,7 +15,7 @@ after(async () => { await site?.close(); });
 
 const prog = (body) => `package main\n\nimport "fmt"\n\nfunc main() {\n${body}\n\tend := 0\n\tfmt.Println(end)\n}\n`;
 /** 最後の文（fmt.Println(end)）の時点のメモリのビュー */
-const memoryAtEnd = (body) => site.open({ code: prog(body), end: true, humanBack: 1, tab: 'memory' });
+const memoryAtEnd = (body, lang = 'ja') => site.open({ code: prog(body), end: true, humanBack: 1, tab: 'memory', lang });
 /** main の変数の行 */
 const row = (page, name) => page.locator(`.mv-var-row[data-var$="|${name}"]`);
 /** 変数のスライスの ptr のマス */
@@ -63,6 +63,15 @@ test('ADR-006 例 4・5（画面）：make の配列はヒープの側の（元�
   assert.equal(await page.locator('svg.mv-arrows text.mv-slice-label').count(), 2);
   const ys = await page.locator('svg.mv-arrows text.mv-slice-label').evaluateAll(els => els.map(e => Number(e.getAttribute('y'))));
   assert.notEqual(ys[0], ys[1], '帯が重なっている');
+  assert.deepEqual(page.errors, []);
+});
+
+test('英語の画面では、元の配列の見出しも英語（ヒープの側・フレームの中）。メモリのビューに日本語が残らない', async () => {
+  const page = await memoryAtEnd('\tt := make([]int, 2, 4)\n\tfmt.Println(t)\n\tvar s []int\n\tfor i := range 3 {\n\t\ts = append(s, i)\n\t}', 'en');
+  assert.match(await page.locator('.mv-heap-content .mv-heap-title').textContent(), /\[4\]int \(underlying array\)$/);
+  assert.equal(await page.locator('.mv-frame .mv-var-name--anon').textContent(), '[4]int (underlying array)');
+  const text = await page.locator('.mv-frame, .mv-heap-content').allTextContents();
+  assert.doesNotMatch(text.join(' '), /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u);
   assert.deepEqual(page.errors, []);
 });
 

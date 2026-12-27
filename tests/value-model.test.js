@@ -104,7 +104,8 @@ test('配列・スライス・map・構造体の要素・見出し・かっこ',
   assert.equal(vm.length(v.any), 2);
   assert.deepEqual(vm.brackets(v.any), ['Point{', '}']);
   assert.equal(vm.shortLabel(v.any), 'Point');
-  assert.equal(vm.label(v.sl.array), '[3]int（元の配列）');
+  assert.equal(vm.label(v.sl.array, 'ja'), '[3]int（元の配列）');
+  assert.equal(vm.label(v.sl.array, 'en'), '[3]int (underlying array)');
   assert.equal(vm.label(v.cell.target), 'new(int)');
   assert.equal(vm.label({}), 'Object');
   assert.equal(vm.shortLabel({}), 'Object');

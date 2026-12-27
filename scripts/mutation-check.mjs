@@ -307,6 +307,8 @@ const MUTATIONS = [
     from: '      if (inClosure || !okUse(n, parent, key, idx, gp)) bad.add(n.ref);', to: '      if (false) bad.add(n.ref);', test: 'tests/oracle.test.js' },
   { name: '判定：入れ物を、最初の append の場所でなく最後の場所に付ける', file: 'src/engine/escape.js',
     from: '    const first = appends.get(v)?.[0];', to: '    const first = appends.get(v)?.at(-1);', test: 'tests/oracle.test.js' },
+  { name: '言語プロファイル：元の配列の見出しを、英語の画面でも日本語で書く', file: 'src/lang/go.js',
+    from: "lang === 'en' ? ' (underlying array)' : '（元の配列）'", to: "'（元の配列）'", test: 'tests/value-model.test.js' },
   { name: '言語プロファイル：スタックに置いた元の配列を、フレームの中の箱として返さない', file: 'src/lang/go.js',
     from: '      if (isGoSlice(v) && v.array?.__g?.stack && !out.includes(v.array)) out.push(v.array);', to: '', test: 'tests/adr-examples.test.js' },
   { name: 'エンジン：for の := の変数を回ごとに新しくしない（Go 1.22 より前の動き）', file: 'src/engine/interpreter.js',

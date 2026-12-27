@@ -121,7 +121,7 @@ test('ADR-006 例 4：cap を超える append で、元の配列が新しい配�
   assert.notEqual(vm.slice(v.t).target, vm.slice(v.first).target);
   assert.deepEqual(range(vm.slice(v.t)), [0, 2, 2]);
   assert.equal(vm.inFrame(vm.slice(v.t).target), false);
-  assert.match(vm.label(vm.slice(v.t).target), /（元の配列）$/);
+  assert.match(vm.label(vm.slice(v.t).target, 'ja'), /（元の配列）$/);
 });
 
 test('ADR-006 例 5：u := t[:2] のあと append(u, 99) は t と同じ配列に書く（t[2] が 99）', () => {
@@ -196,7 +196,7 @@ test('ADR-011 例 1：nil に 1 つずつ 3 回 append すると cap は 4・4�
   const v = mainVarsAtEnd(appendLoop(3));
   const target = vm.slice(v.s).target;
   assert.deepEqual(vm.frameBoxes(v), [target]);
-  assert.equal(vm.label(target), '[4]int（元の配列）');
+  assert.equal(vm.label(target, 'ja'), '[4]int（元の配列）');
   assert.equal(vm.inFrame(target), false);   // 変数の箱ではない（frameBoxes で、名前のない箱として描く）
   // 最適化を切った本物（Delve で比べるときの作り方）と同じ動かし方では、入れ物を使わない（論点 4）
   assert.equal(Buffer.from(runGo(prog(appendLoop(3)), { optimize: false }).stdout).toString(), '1 1\n2 2\n3 4\n0\n');
@@ -206,7 +206,7 @@ test('ADR-011 例 2：5 個目を足すと cap 8 のヒープの側の配列に�
   assert.match(stdout(prog(appendLoop(5))), /^1 4\n2 4\n3 4\n4 4\n5 8\n/);
   const v = mainVarsAtEnd(appendLoop(5));
   assert.deepEqual(vm.frameBoxes(v), []);
-  assert.equal(vm.label(vm.slice(v.s).target), '[8]int（元の配列）');
+  assert.equal(vm.label(vm.slice(v.s).target, 'ja'), '[8]int（元の配列）');
 });
 
 test('ADR-011 例 3：fmt.Println(s) に渡すとエスケープするので、本物と同じく 1・2・4 で、ヒープの側', () => {
@@ -222,7 +222,7 @@ test('ADR-011 例 4：ループの中で毎回 var a []int に 1 つ足すと、
 test('ADR-011 例 5：len と a[i] だけで使う make([]int, 3) の元の配列も、main のフレームの中', () => {
   const v = mainVarsAtEnd('\ta := make([]int, 3)\n\ta[1] = 5\n\tend := len(a)\n\tfmt.Println(end)');
   assert.deepEqual(vm.frameBoxes(v), [vm.slice(v.a).target]);
-  assert.equal(vm.label(vm.slice(v.a).target), '[3]int（元の配列）');
+  assert.equal(vm.label(vm.slice(v.a).target, 'ja'), '[3]int（元の配列）');
 });
 
 // ── ADR-012：インタープリター単体（ライブラリ）の結果と値の JSON ──

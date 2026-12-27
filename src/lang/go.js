@@ -13,6 +13,7 @@ import { typeString } from '../engine/types.js';
 import { formatFloatV, quoteString } from '../engine/fmt.js';
 import { messageToEnglish } from '../engine/messages-en.js';
 import { localizeErrorMessage } from 'js-visualizer/src/utils/error-message.js';
+import { getLang } from 'js-visualizer/src/i18n.js';
 
 /*
  * int64 の大きな値は BigInt で持つ（ADR-002）。画面は、値が変わったかを JSON.stringify で比べ、JSON にできないと
@@ -132,13 +133,14 @@ export const goValueModel = {
     if (isGoMap(v)) return v.items.length;
     return 0;
   },
-  label(v) {
+  /** 箱の見出し。lang は表示言語（画面は渡さない。今の表示言語で書く） */
+  label(v, lang = getLang()) {
     v = unbox(v);
     const t = v?.__g?.type;
     if (!t) return 'Object';
     if (isGoSlice(v)) return `${typeString(t)} (len ${v.len}, cap ${v.cap})`;
     if (isGoChan(v)) return goValueModel.literal(v);   // チャネルの箱の見出し：chan string (len 1, cap 3)
-    if (v.__g.backing) return `${typeString(t)}（元の配列）`;
+    if (v.__g.backing) return `${typeString(t)}${lang === 'en' ? ' (underlying array)' : '（元の配列）'}`;
     if (v.__g.cell) return `new(${typeString(t.elem)})`;
     return typeString(t);
   },
