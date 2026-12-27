@@ -61,10 +61,10 @@
 17. **インタープリター単体（go-interpreter）**：0.1.0〜0.1.2 は Release・公開済み（12-12。細目は [handoff-history.md](handoff-history.md) の 12-12 の節・[library.md](library.md) の変更の記録）。container/list は台帳 XR-059 に登録済み（8c5a183、push 済み）
 18. **XR-059（container/list）：済み、0.1.3 を Release・公開済み**（12-12。細目は [handoff-history.md](handoff-history.md) の 12-27 に移した節）。残り：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（ADR-015 の末尾）
 19. **共通コア・JS のエンジンのタグを `multilang-core-2026.12.15`（81c7ef2）・`multilang-lezer-2026.12.15`（7621bec）に上げた**（12-15、JSInterpreter の feature/js-lezer のセッションの依頼。台帳 XR-060。CLAUDE.md の決まりで進めた）。古い共通コアと新しい共通コアで 511 本 × 日英の 1022 件の止まり方・出力・エラー・トレースがすべて同じ。`coverage:check` と `test:dom`（39 本・2769 件が同じ。新しいタグだけのきれいな作業ツリーで）は通った。先に CppVisualizer の HAR-042 を [HAR-024](harness/HAR-024-siblings-stale-worktrees.md) として写した（a10cc65。田中さん「写してから上げる」）。52156d2 まで push 済み・CI 成功（run 49484527681。依頼元が push した）。台帳 XR-037 の 1 行（145a119）も push 済み。画面の新しいタグ `multilang-2026.12.15`（JS の入力欄だけ）には上げていない（急がない。Go の画面は 39 本とも同じ）。負荷の重いときの `124_time_sleep_main_wait.go` の揺れは 12-27 に直した（[HAR-015](harness/HAR-015-anyorder-missed-by-loop.md) の追記）
-20. **XR-064（`slices.Clone`）：実装した。go-interpreter 0.1.4（版の番号だけ。Release はまだ）**（12-27、田中さん「XRを読んで進めてください」）。
-   interpreter.js の `cloneSlice`（本物の `append(S{}, s...)` と同じ容量。nil は nil のまま）・escape.js（渡しても元のスライスはエスケープしない。実測）・題材 171・compile-errors 285・engine.test・わざと壊す確認（mutation）4 個・library-limits・README・マニュアル・library.md。
-   題材 171 の出力は本物と同じ、メモリのビューで元の配列が 2 つになるのを画面で確かめた。`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（40 通り）は通った。
-   206c6e9 は push 済み。CI は 124 の揺れで落ちたので（run 52105741732）、題材を直した。0.1.3 との違いは 1026 件のうち 4 件（171 と 285 だけ）。次：直しの push → CI → 台帳 XR-064 を done に → push・CI・Release `go-interpreter-v0.1.4`・公開（12-27、田中さん「確認が通ったら push して、Release を作って、公開してください」）。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ。
+20. **XR-064（`slices.Clone`）：済み。go-interpreter 0.1.4 を Release・公開済み**（12-27、田中さん「確認が通ったら push して、Release を作って、公開してください」）。
+   interpreter.js の `cloneSlice`・escape.js・題材 171・compile-errors 285・わざと壊す確認（mutation）4 個（206c6e9）。CI が題材 124 の揺れで落ちたので直した（e366c7a。HAR-015 の追記）。
+   e366c7a まで push 済み・CI 成功（run 52108021826）、Release `go-interpreter-v0.1.4`、公開 run 52108895259（公開版で `slices.Clone` が動くのを確かめた）。0.1.3 との違いは 1026 件のうち 4 件（171 と 285 だけ）。
+   台帳 XR-064 は done にしてコミットした（push は田中さんの確認待ち）。この引継ぎのコミットも push していない。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ
    見つけた別の課題：`tests/library.test.js` が手元で約 8 分かかる（全題材を回す 2 つのテストで 450 秒。題材では `03_slices.go` が約半分）。変更の前と後で題材の実行時間は同じなので、XR-064 のせいではない。縮め方はまだ考えていない
 
 ### 利用者とのやり取りで決まっていること
