@@ -2,6 +2,19 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-27 に引継ぎから移した節（12-08 の RsVisualizer の種まき・12-12 の XR-059）
+
+15. **RsVisualizer の段階 S0（種まき）を、このセッションで進めた**（12-08、田中さん「rsvisualizer-start-plan.md に沿って、段階 S0 を進めてください」）。
+   作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
+   残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
+18. **XR-059（container/list）：実装した。go-interpreter 0.1.3**（12-12、田中さん「ADR-015 の案のとおりで実装を進めてください」。[ADR-015](adr/ADR-015-container-list.md) は採用。見せ方は「おすすめの形」、ring は扱わない）。
+   golist.js（本物の list.go の写し）・go.js の entries（要素の list、番兵の list・Value を隠す。番兵は写しを作らず見分ける）・題材 167〜170・compile-errors 283・284・mutation 8 個。
+   途中で直したこと：l.len の文面（本物は `but does have method Len`）、番兵の写しの箱を作ると画面で番兵が 2 か所に出た（画面は箱を同じ物かで見分ける）。
+   coverage:check・test:dom（39 本すべて同じ）・わざと壊す確認（61 通り）は通り、69a1f88 にコミットした。
+   **push・Release・公開済み**（田中さん「push して、Release を作って、公開してください」。50e97e7 まで push・CI 成功 run 48975453485、Release `go-interpreter-v0.1.3`、公開 run 48977369857 で lib/ に 0.1.0〜0.1.3、最新の写しは 0.1.3）。0.1.2 と比べて 1022 件のうち 12 件が違う（新しい題材だけ）。
+   台帳 XR-059 は done（agentic-coding-notes のセッションの 6ec5cd6、push 済み）。Release・公開の 1 文を c9506e3 で足した。c9506e3 と引継ぎ c0f38a6 も push 済み（田中さん「2 つとも push してください」）
+   見つけた別の課題：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（list と関係なく前から。ADR-015 の末尾）
+
 ## 2026-12-12（go-interpreter 0.1.0〜0.1.2 の細目。0.1.3 のセッションで、引継ぎを 80 行に収めるために移した）
 
 17. **インタープリター単体（go-interpreter）**：0.1.0・0.1.1 は Release・公開済み（12-12。細目は [library.md](library.md) の変更の記録・[ADR-012](adr/ADR-012-interpreter-library.md)。最後の公開 run 48935538761）。f75787c・PyVisualizer 4f02104 は push 済み。

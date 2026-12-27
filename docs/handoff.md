@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-15。Phase 2〜8 は済み、Phase 5 まで公開。タグの上げの依頼は CLAUDE.md の決まりで進める）
+## 0. 最新（2026-12-27。Phase 2〜8 は済み、Phase 5 まで公開。タグの上げの依頼は CLAUDE.md の決まりで進める）
 
 ### 今の状態
 
@@ -56,19 +56,16 @@
 11. **メモリのビューのゴルーチンごとのスタック（XR-039）：済み、すべて push 済み・CI 成功**（12-07。細目は [handoff-history.md](handoff-history.md) の 12-07 の節。中身は [ADR-008](adr/ADR-008-execution-flows.md) の追記）
 12. **ループの指示の「落ちたものだけを流し直す」（XR-032）：済み**（12-08、田中さん「台帳 XR-032 を進めてください」）。[prompt.md](loops/prompt.md) の 4 を、直したら通っていた確認も流し直し、コミットの前に `harness-stamp.mjs check`・`mutation-check.mjs --status` が ok かを確かめる形に（JSInterpreter の LOOP-001 と同じ直し）。記録は [LOOP-002](loops/LOOP-002-stale-stamp-after-fix.md)。確かめは次のループの起動で
 13. **12-08 の済み（すべて push 済み・CI 成功）**：エンジン・共通コアのタグの上げ（XR-037。その後の上げは 19）、[HAR-020](harness/HAR-020-uncommitted-sibling-har.md)〜[HAR-023](harness/HAR-023-tag-listing-misjudged.md)（Cpp-HAR-039〜041 の写し・写し戻し）、[LOOP-003](loops/LOOP-003-outside-script.md)（XR-041）。細目は [handoff-history.md](handoff-history.md) の 12-08 の節。残り：次に画面の作業ブランチにタグを付けるときに `check-siblings --all`（このリポジトリからはまだ流していない）
-15. **RsVisualizer の段階 S0（種まき）を、このセッションで進めた**（12-08、田中さん「rsvisualizer-start-plan.md に沿って、段階 S0 を進めてください」）。
-   作業は `../RsVisualizer`（tntetsu/RsVisualizer に a8642ad まで push 済み。続きはあちらの `docs/handoff.md`）。agentic-coding-notes の地図に 1 行（cf7f621。push していない）。
-   残り：Rust の道具の導入・ループの最初の起動（どちらも RsVisualizer のセッションで）。GoVisualizer のファイルは変えていない
+15. **RsVisualizer の段階 S0**（12-08）：済み。続きは `../RsVisualizer` の `docs/handoff.md`（細目は [handoff-history.md](handoff-history.md) の 12-27 に移した節）
 16. **台帳の XR-044〜046（12-11）：3 件とも直した。push・公開済み**（XR-046 35faf1e・XR-045 8ca9fd0・XR-044 は [ADR-011](adr/ADR-011-stack-backing-store.md)。最後の公開 run 48722017098）。細目は [handoff-history.md](handoff-history.md) の 12-11 の節
 17. **インタープリター単体（go-interpreter）**：0.1.0〜0.1.2 は Release・公開済み（12-12。細目は [handoff-history.md](handoff-history.md) の 12-12 の節・[library.md](library.md) の変更の記録）。container/list は台帳 XR-059 に登録済み（8c5a183、push 済み）
-18. **XR-059（container/list）：実装した。go-interpreter 0.1.3**（12-12、田中さん「ADR-015 の案のとおりで実装を進めてください」。[ADR-015](adr/ADR-015-container-list.md) は採用。見せ方は「おすすめの形」、ring は扱わない）。
-   golist.js（本物の list.go の写し）・go.js の entries（要素の list、番兵の list・Value を隠す。番兵は写しを作らず見分ける）・題材 167〜170・compile-errors 283・284・mutation 8 個。
-   途中で直したこと：l.len の文面（本物は `but does have method Len`）、番兵の写しの箱を作ると画面で番兵が 2 か所に出た（画面は箱を同じ物かで見分ける）。
-   coverage:check・test:dom（39 本すべて同じ）・わざと壊す確認（61 通り）は通り、69a1f88 にコミットした。
-   **push・Release・公開済み**（田中さん「push して、Release を作って、公開してください」。50e97e7 まで push・CI 成功 run 48975453485、Release `go-interpreter-v0.1.3`、公開 run 48977369857 で lib/ に 0.1.0〜0.1.3、最新の写しは 0.1.3）。0.1.2 と比べて 1022 件のうち 12 件が違う（新しい題材だけ）。
-   台帳 XR-059 は done（agentic-coding-notes のセッションの 6ec5cd6、push 済み）。Release・公開の 1 文を c9506e3 で足した。c9506e3 と引継ぎ c0f38a6 も push 済み（田中さん「2 つとも push してください」）
-   見つけた別の課題：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（list と関係なく前から。ADR-015 の末尾）
+18. **XR-059（container/list）：済み、0.1.3 を Release・公開済み**（12-12。細目は [handoff-history.md](handoff-history.md) の 12-27 に移した節）。残り：後ろの文のない 3 つ組の for の最後の `e = nil` を、エンジンは記録し Delve は記録しない（ADR-015 の末尾）
 19. **共通コア・JS のエンジンのタグを `multilang-core-2026.12.15`（81c7ef2）・`multilang-lezer-2026.12.15`（7621bec）に上げた**（12-15、JSInterpreter の feature/js-lezer のセッションの依頼。台帳 XR-060。CLAUDE.md の決まりで進めた）。古い共通コアと新しい共通コアで 511 本 × 日英の 1022 件の止まり方・出力・エラー・トレースがすべて同じ。`coverage:check` と `test:dom`（39 本・2769 件が同じ。新しいタグだけのきれいな作業ツリーで）は通った。先に CppVisualizer の HAR-042 を [HAR-024](harness/HAR-024-siblings-stale-worktrees.md) として写した（a10cc65。田中さん「写してから上げる」）。52156d2 まで push 済み・CI 成功（run 49484527681。依頼元が push した）。台帳 XR-037 の 1 行（145a119）も push 済み。画面の新しいタグ `multilang-2026.12.15`（JS の入力欄だけ）には上げていない（急がない。Go の画面は 39 本とも同じ）。残ること：負荷の重いとき、`124_time_sleep_main_wait.go` の本物の出力の順が揺れ、揺れた結果が `tests/.cache` に残って次も落ちる（きれいな作業ツリーで 1 回。キャッシュを外すと 4 回とも通った）。まだ直していない
+20. **XR-064（`slices.Clone`）：実装した。go-interpreter 0.1.4（版の番号だけ。Release はまだ）**（12-27、田中さん「XRを読んで進めてください」）。
+   interpreter.js の `cloneSlice`（本物の `append(S{}, s...)` と同じ容量。nil は nil のまま）・escape.js（渡しても元のスライスはエスケープしない。実測）・題材 171・compile-errors 285・engine.test・わざと壊す確認（mutation）4 個・library-limits・README・マニュアル・library.md。
+   題材 171 の出力は本物と同じ、メモリのビューで元の配列が 2 つになるのを画面で確かめた。`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（40 通り）は通った。
+   次：台帳 XR-064 を done に → push・CI・Release `go-interpreter-v0.1.4`・公開（12-27、田中さん「確認が通ったら push して、Release を作って、公開してください」）。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ。
+   見つけた別の課題：`tests/library.test.js` が手元で約 8 分かかる（全題材を回す 2 つのテストで 450 秒。題材では `03_slices.go` が約半分）。変更の前と後で題材の実行時間は同じなので、XR-064 のせいではない。縮め方はまだ考えていない
 
 ### 利用者とのやり取りで決まっていること
 

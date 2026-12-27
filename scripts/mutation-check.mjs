@@ -218,6 +218,13 @@ const MUTATIONS = [
     ['つなぐ前のゼロ値の List の番兵を覚えない', 'src/lang/go.js', "  if (name === 'list.List') { listRoots.add(v.fields.root); return null; }", "  if (name === 'list.List') return null;", 'tests/adr-examples.test.js'],
     ['小文字のフィールドで、綴りが大文字だけ違うメソッドを言わない（but does have method Len）', 'src/engine/check.js', '        if (other) {\n          throw this.error(`${name} は ${typeString(base)', '        if (false) {\n          throw this.error(`${name} は ${typeString(base)', 'tests/compile-errors.test.js'],
   ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
+  // slices.Clone（台帳 XR-064。0.1.4）
+  ...[
+    ['slices.Clone で、nil のスライスを空のスライスにする', 'src/engine/interpreter.js', '  if (s === null) return null;\n  const et = under(st).elem;\n  const cap = s.len', '  if (s === null) return makeSlice(st, backingArray(under(st).elem, 0), 0, 0, 0);\n  const et = under(st).elem;\n  const cap = s.len', 'tests/engine.test.js'],
+    ['slices.Clone の容量を len ちょうどにする', 'src/engine/interpreter.js', 'const cap = s.len === 0 ? 0 : growCap(s.len, 0, et);', 'const cap = s.len;', 'tests/engine.test.js'],
+    ['slices.Clone で、構造体の要素を写さずに共有する', 'src/engine/interpreter.js', 'arr[i] = copyValue(s.array[s.offset + i]);\n  return makeSlice(st, arr, 0, s.len, cap);', 'arr[i] = s.array[s.offset + i];\n  return makeSlice(st, arr, 0, s.len, cap);', 'tests/engine.test.js'],
+    ['slices.Clone に渡したスライスを、エスケープすると見なす', 'src/engine/escape.js', "'slices.Sort', 'slices.Clone', ", "'slices.Sort', ", 'tests/engine.test.js'],
+  ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
   // インタープリター単体（ADR-012）。CppVisualizer の「ライブラリ：」の写し
   ...[
     ['エラーメッセージの既定の言語を日本語にする（決定 3）', 'src/lib/go-interpreter.js', "lang = 'en' } = {}) {", "lang = 'ja' } = {}) {"],

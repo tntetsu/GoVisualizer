@@ -738,3 +738,10 @@ test('import の名前：math/rand/v2 は rand（/v2 の前の要素）。別名
   const e3 = fail(main('\tfmt.Println(1)', '', 'import (\n\t"fmt"\n\t"math/rand/v2"\n)'));
   assert.equal(e3.go, '"math/rand/v2" imported and not used');
 });
+
+test('slices.Clone（台帳 XR-064）：元の配列が 2 つになる。nil は nil のまま、容量は append の増やし方、構造体の要素は写す', () => {
+  const r = runGo(main('\ts := []int{1, 2, 3, 4, 5}\n\tt := slices.Clone(s)\n\tt[0] = 99\n\tvar n []int\n\tm := slices.Clone(n)\n\te := slices.Clone(s[:0])\n'
+    + '\tps := []P{{1}}\n\tqs := slices.Clone(ps)\n\tqs[0].X = 2\n\tvar a []int\n\ta = append(a, 1)\n\tb := slices.Clone(a)\n'
+    + '\tfmt.Println(s[0], t[0], cap(t), m == nil, e == nil, cap(e), ps[0].X, qs[0].X, cap(a), cap(b))', 'type P struct{ X int }\n', 'import (\n\t"fmt"\n\t"slices"\n)'));
+  assert.equal(Buffer.from(r.stdout).toString(), '1 99 6 true false 0 1 2 4 1\n');
+});

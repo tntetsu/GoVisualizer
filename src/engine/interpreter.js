@@ -1379,6 +1379,7 @@ function* invoke(p, env, rt, d, cd) {
     case 'pkg':
       if (p.name === 'iter.Pull' || p.name === 'iter.Pull2') return iterPull(p, rt);
       if (ITER_STD.has(p.name)) return yield iterStd(p, rt, d, cd);
+      if (p.name === 'slices.Clone') return cloneSlice(under(p.node.callee.gtype).results[0], p.args[0], p.node.loc);
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
       // 本物は iter.Pull の時点でコルーチンを作る。エンジンは最初の手渡しで作るので、まだ動き始めていない Pull も数える
       if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length + (rt.pullsNotStarted ?? 0);
@@ -1455,6 +1456,19 @@ function* iterStd(p, rt, d, cd) {
       return name === 'maps.Collect' ? m : undefined;
     }
   }
+}
+
+/**
+ * slices.Clone(s)：本物の append(S{}, s...) と同じ（nil は nil のまま。容量は append の増やし方なので、len より大きいことがある）。
+ * 要素は代入と同じ写し（浅い写し）。main の中でも、append のスタックの入れ物は使わない（go1.27.4 で実測。台帳 XR-064）
+ */
+function cloneSlice(st, s, loc) {
+  if (s === null) return null;
+  const et = under(st).elem;
+  const cap = s.len === 0 ? 0 : growCap(s.len, 0, et);
+  const arr = backingArray(et, cap, null, loc);
+  for (let i = 0; i < s.len; i++) arr[i] = copyValue(s.array[s.offset + i]);
+  return makeSlice(st, arr, 0, s.len, cap);
 }
 
 /** append(s, v) の 1 つ分（容量が足りなければ、append と同じ増やし方で新しい配列に写す） */

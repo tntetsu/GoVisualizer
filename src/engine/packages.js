@@ -218,6 +218,7 @@ export const PACKAGES = {
     Min: gen('S', 'ordered', (s, e) => f([s], [e]), 'sort.go:65'),
     Reverse: gen('S', 'any', (s) => f([s], []), 'slices.go:483'),
     Equal: gen('S', 'comparable', (s) => f([s, s], [T.bool]), 'slices.go:20'),
+    Clone: gen('S', 'any', (s) => f([s], [s]), 'slices.go:355'),
     BinarySearch: gen('S', 'ordered', (s, e) => f([s, e], [T.int, T.bool]), 'sort.go:126'),
     // イテレーター（ADR-010 の 3。P8-006）：I(名前, 型引数) は iter.Seq[E]・iter.Seq2[int, E] の実体（検査の pkgTypeInst）
     All: gen('S', 'any', (s, e, I) => f([s], [I('Seq2', [T.int, e])]), 'iter.go:16'),

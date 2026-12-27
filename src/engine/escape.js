@@ -16,7 +16,7 @@ import { under } from './types.js';
 import { sizeof } from './sizes.js';
 
 /** 渡してもエスケープしないと、本物で確かめた標準の関数（最初の引数。ADR-011 の論点 1。足すときは実測してから） */
-const NO_ESCAPE_PKG = new Set(['slices.Sort', 'sort.Ints', 'strings.Join']);
+const NO_ESCAPE_PKG = new Set(['slices.Sort', 'slices.Clone', 'sort.Ints', 'strings.Join']);
 
 /** 入れ物の大きさ（バイト。本物の -d=variablemakethreshold の既定） */
 export const STACK_BUF_BYTES = 32;
