@@ -2146,27 +2146,87 @@ class Checker {
       this.satisfyPkg(u.elem, m.constraint, n);
       ft = m.sig(mx.type, u.key, u.elem, (b, targs) => this.pkgTypeInst(`iter.${b}`, targs));
     } else {
-      // S は最初の（nil でない）スライスの引数の型、E はその要素の型
-      const sx = xs.find(x => x.mode !== 'nil' && x.type && isSlice(x.type));
-      if (!sx) {
-        const x0 = xs[0];
-        if (!x0) throw this.error(`${name} の引数が足りません`, n, `not enough arguments in call to ${name}`);
-        // nil なら S が、スライスでない値なら（S はその型に決まり）E が決まらない
-        const [file, line] = m.at.split(':');
-        const col = `func ${name.split('.')[1]}[`.length + 1;
-        const [tp, at] = x0.mode === 'nil' ? ['S', col] : ['E', col + 8];
-        throw this.error(`${name} の最初の引数にはスライスを渡します（${x0.mode === 'nil' ? 'nil では要素の型が決まりません' : `${exprString(x0.node)} はスライスではありません`}）`, n,
-          `in call to ${name}, cannot infer ${tp} (declared at $GOROOT/src/slices/${file}:${line}:${at})`);
-      }
-      const e = under(sx.type).elem;
+      const st = this.inferSlice(n, m, name, xs);
+      const e = under(st).elem;
       this.satisfyPkg(e, m.constraint, n);
-      ft = m.sig(sx.type, e, (b, targs) => this.pkgTypeInst(`iter.${b}`, targs));
+      ft = m.sig(st, e, (b, targs) => this.pkgTypeInst(`iter.${b}`, targs));
     }
     n.callKind = 'pkg';
     n.pkgFunc = f.pkgFunc;
     n.callee.gtype = ft;
     this.args(n, ft, env, name, xs);
     return this.callResult(ft);
+  }
+
+  /**
+   * slices の総称関数（S ~[]E）の S を、引数から決める（型引数の推論。本物と同じ順・同じ文面）。
+   * m.want の役割ごとに、型の付いた引数から S・E を決め、最後に S の要素の型が E と同じかを確かめる
+   */
+  inferSlice(n, m, name, xs) {
+    const args = n.arguments;
+    const want = m.want ?? ['S'];
+    const last = want[want.length - 1];
+    const variadic = last.startsWith('...');
+    const fixed = variadic ? want.length - 1 : want.length;
+    if (m.want && !(n.spread && !variadic)) {
+      const tooMany = (!variadic || n.spread) && xs.length > want.length;
+      if (tooMany || xs.length < (n.spread ? want.length : fixed)) {
+        throw this.error(`${name} の引数は ${variadic ? `${fixed} 個以上` : `${fixed} 個`}です（${xs.length} 個書いています）`, tooMany ? args[want.length] : n,
+          `${tooMany ? 'too many' : 'not enough'} arguments in call to ${name}\n\thave (${this.haveTypes(xs)})\n\twant (${want.join(', ')})`);
+      }
+    }
+    if (!m.want && !xs.length) throw this.error(`${name} の引数が足りません`, n, `not enough arguments in call to ${name}`);
+    let S = null, E = null;
+    const mismatch = (x, role, inferred) => {
+      const t = typeString(x.type);
+      return this.error(`${name} に渡した ${exprString(x.node)} の型（${t}）が、${inferred ? `ほかの引数から決まった型（${inferred}）` : `引数の形（${role}）`}と合いません`, x.node,
+        `in call to ${name}, type ${t} of ${exprString(x.node)} does not match ${inferred ? `inferred type ${inferred} for ${role}` : role}`);
+    };
+    const bindS = (t, x) => {
+      if (S === null || identical(S, t)) S = t;
+      // 名前のある型とない型（Ages と []int）は、名前のある方に決まる
+      else if (identical(under(S), under(t)) && (S.kind !== 'named' || t.kind !== 'named')) S = S.kind === 'named' ? S : t;
+      else throw mismatch(x, 'S', typeString(S));
+    };
+    const bindE = (t, x, role = 'E') => {
+      E ??= t;
+      if (!identical(E, t)) throw mismatch(x, role, role.replace(/\bE\b/g, typeString(E)));
+    };
+    xs.forEach((x, i) => {
+      const role = i < fixed ? want[i] : variadic ? last.slice(3) : null;
+      if (!role || role === 'int' || x.mode === 'nil' || !x.type || isUntyped(x.type)) return;   // 型のない定数・nil からは決めない
+      const u = under(x.type);
+      if (i >= fixed && n.spread) {
+        if (u.kind !== 'slice') throw mismatch(x, `[]${role}`, null);
+        if (role === 'S') bindS(u.elem, x);
+        else bindE(u.elem, x);
+      } else if (role === 'S') bindS(x.type, x);
+      else if (role === 'E') bindE(x.type, x);
+      else {
+        const params = role.split('E').length - 1;
+        if (u.kind !== 'func' || u.variadic || u.params.length !== params) throw mismatch(x, role, null);
+        u.params.forEach(p => bindE(p, x, role));
+        const res = role.endsWith('bool') ? T.bool : T.int;
+        if (u.results.length !== 1 || !identical(u.results[0], res)) throw mismatch(x, role, role.replace(/\bE\b/g, typeString(E)));
+      }
+    });
+    const x0 = xs[0];
+    if (S === null) {
+      // nil だけなら S が、型のない定数なら（S は既定の型に決まり）E が決まらない
+      const [file, line] = m.at.split(':');
+      const col = `func ${name.split('.')[1]}[`.length + 1;
+      const isNil = !x0 || x0.mode === 'nil';
+      const [tp, at] = isNil ? ['S', col] : ['E', col + 8];
+      const why = !x0 ? '引数がないと型が決まりません' : isNil ? 'nil では要素の型が決まりません' : `${exprString(x0.node)} はスライスではありません`;
+      throw this.error(`${name} の最初の引数にはスライスを渡します（${why}）`, n,
+        `in call to ${name}, cannot infer ${tp} (declared at $GOROOT/src/slices/${file}:${line}:${at})`);
+    }
+    const go = `in call to ${name}, S (type ${typeString(S)}) does not satisfy ~[]E`;
+    if (!isSlice(S)) throw this.error(`${name} の最初の引数にはスライスを渡します（${exprString(x0.node)} はスライスではありません）`, n, go);
+    if (E !== null && !identical(E, under(S).elem)) {
+      throw this.error(`${name} に渡したスライスの要素の型（${typeString(under(S).elem)}）と、ほかの引数の型（${typeString(E)}）が合いません`, n, go);
+    }
+    return S;
   }
 
   satisfyPkg(t, constraint, n) {

@@ -16,7 +16,10 @@ import { under } from './types.js';
 import { sizeof } from './sizes.js';
 
 /** 渡してもエスケープしないと、本物で確かめた標準の関数（最初の引数。ADR-011 の論点 1。足すときは実測してから） */
-const NO_ESCAPE_PKG = new Set(['slices.Sort', 'slices.Clone', 'sort.Ints', 'strings.Join']);
+const NO_ESCAPE_PKG = new Set(['slices.Sort', 'slices.Clone', 'slices.IndexFunc', 'slices.ContainsFunc', 'slices.MaxFunc', 'slices.MinFunc',
+  'sort.Ints', 'strings.Join']);
+/** 渡したスライスを返すので、同じ変数に戻すときだけエスケープしない関数（s = slices.Insert(s, …)。go1.27.4 で実測） */
+const SAME_SLICE_PKG = new Set(['slices.Insert', 'slices.Delete', 'slices.DeleteFunc', 'slices.Compact']);
 
 /** 入れ物の大きさ（バイト。本物の -d=variablemakethreshold の既定） */
 export const STACK_BUF_BYTES = 32;
@@ -127,7 +130,12 @@ function okUse(n, parent, key, idx, gp) {
           default: return false;
         }
       }
-      return parent.callKind === 'pkg' && idx === 0 && NO_ESCAPE_PKG.has(parent.pkgFunc);
+      if (parent.callKind !== 'pkg') return false;
+      // 要素を写すだけの引数：slices.Concat(a, b) のどれでも・slices.Insert(s, i, v...) の v
+      if (parent.pkgFunc === 'slices.Concat') return !parent.spread;
+      if (parent.pkgFunc === 'slices.Insert' && idx === 2) return parent.spread;
+      if (idx === 0 && SAME_SLICE_PKG.has(parent.pkgFunc)) return assignsTo(gp, parent, v);
+      return idx === 0 && NO_ESCAPE_PKG.has(parent.pkgFunc);
     }
     case 'MemberExpression':
       // s[i] の読み書き（&s[i]・s[i][a:b]・s[i].f は入れない）

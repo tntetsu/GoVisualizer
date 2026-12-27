@@ -200,9 +200,13 @@ export const RAND_INTTYPE = named('rand.intType', Object.assign(ifaceOf([]), {
 /**
  * 総称関数（cmp・slices。ADR-007）：generic は型パラメータの形（'T'：引数の型そのもの・'S'：最初の引数のスライスの型 S と要素の型 E）、
  * constraint は E（T）の制約（ordered・comparable・any）、sig は決まった型から呼び出しの型を作る（検査の pkgGenericCall）。
+ * want は本物の引数の型の書き方の並び（['S', 'int', '...E']。型の推論と、引数の数のエラーの文面に使う。検査の inferSlice）。
  * at は本物の宣言の場所（cannot infer の文面に出る。S の列は 'func 名前[' の次、E はその 8 文字あと）
  */
-const gen = (generic, constraint, sig, at = null) => ({ generic, constraint, sig, at });
+const gen = (generic, constraint, sig, at = null, want = null) => ({ generic, constraint, sig, at, want });
+/** 比べる関数の型 func(a, b E) int（本物の宣言の引数の名前も。エラーの文面に出る） */
+const cmpFunc = (e) => funcOf([e, e], [T.int], false, { params: ['a', 'b'], results: [] });
+const CMP_FUNC = 'func(a E, b E) int';
 export const PACKAGES = {
   cmp: {
     Ordered: { isType: true, type: CMP_ORDERED },
@@ -211,15 +215,25 @@ export const PACKAGES = {
   },
   slices: {
     Sort: gen('S', 'ordered', (s) => f([s], []), 'sort.go:16'),
-    SortFunc: gen('S', 'any', (s, e) => f([s, f([e, e], [T.int])], []), 'sort.go:30'),
-    Contains: gen('S', 'comparable', (s, e) => f([s, e], [T.bool]), 'slices.go:117'),
-    Index: gen('S', 'comparable', (s, e) => f([s, e], [T.int]), 'slices.go:96'),
+    SortFunc: gen('S', 'any', (s, e) => f([s, cmpFunc(e)], []), 'sort.go:30', ['S', CMP_FUNC]),
+    Contains: gen('S', 'comparable', (s, e) => f([s, e], [T.bool]), 'slices.go:117', ['S', 'E']),
+    Index: gen('S', 'comparable', (s, e) => f([s, e], [T.int]), 'slices.go:96', ['S', 'E']),
     Max: gen('S', 'ordered', (s, e) => f([s], [e]), 'sort.go:95'),
     Min: gen('S', 'ordered', (s, e) => f([s], [e]), 'sort.go:65'),
     Reverse: gen('S', 'any', (s) => f([s], []), 'slices.go:483'),
-    Equal: gen('S', 'comparable', (s) => f([s, s], [T.bool]), 'slices.go:20'),
-    Clone: gen('S', 'any', (s) => f([s], [s]), 'slices.go:355'),
-    BinarySearch: gen('S', 'ordered', (s, e) => f([s, e], [T.int, T.bool]), 'sort.go:126'),
+    Equal: gen('S', 'comparable', (s) => f([s, s], [T.bool]), 'slices.go:20', ['S', 'S']),
+    Clone: gen('S', 'any', (s) => f([s], [s]), 'slices.go:355', ['S']),
+    BinarySearch: gen('S', 'ordered', (s, e) => f([s, e], [T.int, T.bool]), 'sort.go:126', ['S', 'E']),
+    // 条件で探す・挿入と削除・重複を除く・つなぐ・比べる関数で最大と最小（interpreter.js の slicesStd）
+    IndexFunc: gen('S', 'any', (s, e) => f([s, f([e], [T.bool])], [T.int]), 'slices.go:107', ['S', 'func(E) bool']),
+    ContainsFunc: gen('S', 'any', (s, e) => f([s, f([e], [T.bool])], [T.bool]), 'slices.go:124', ['S', 'func(E) bool']),
+    Insert: gen('S', 'any', (s, e) => f([s, T.int, sliceOf(e)], [s], true), 'slices.go:136', ['S', 'int', '...E']),
+    Delete: gen('S', 'any', (s) => f([s, T.int, T.int], [s]), 'slices.go:224', ['S', 'int', 'int']),
+    DeleteFunc: gen('S', 'any', (s, e) => f([s, f([e], [T.bool])], [s]), 'slices.go:241', ['S', 'func(E) bool']),
+    Compact: gen('S', 'comparable', (s) => f([s], [s]), 'slices.go:371', ['S']),
+    Concat: gen('S', 'any', (s) => f([sliceOf(s)], [s], true), 'slices.go:491', ['...S']),
+    MaxFunc: gen('S', 'any', (s, e) => f([s, cmpFunc(e)], [e]), 'sort.go:109', ['S', CMP_FUNC]),
+    MinFunc: gen('S', 'any', (s, e) => f([s, cmpFunc(e)], [e]), 'sort.go:79', ['S', CMP_FUNC]),
     // イテレーター（ADR-010 の 3。P8-006）：I(名前, 型引数) は iter.Seq[E]・iter.Seq2[int, E] の実体（検査の pkgTypeInst）
     All: gen('S', 'any', (s, e, I) => f([s], [I('Seq2', [T.int, e])]), 'iter.go:16'),
     Values: gen('S', 'any', (s, e, I) => f([s], [I('Seq', [e])]), 'iter.go:28'),

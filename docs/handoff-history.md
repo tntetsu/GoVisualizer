@@ -18,6 +18,11 @@
    interpreter.js の `cloneSlice`・escape.js・題材 171・compile-errors 285・わざと壊す確認（mutation）4 個（206c6e9）。CI が題材 124 の揺れで落ちたので直した（e366c7a。HAR-015 の追記）。
    e366c7a まで push 済み・CI 成功（run 52108021826）、Release `go-interpreter-v0.1.4`、公開 run 52108895259（公開版で `slices.Clone` が動くのを確かめた）。0.1.3 との違いは 1026 件のうち 4 件（171 と 285 だけ）。
    台帳 XR-064 は done（agentic-coding-notes 13777a8）。引継ぎ 61f83d1 とともに push 済み（田中さん「2 つとも push してください」）。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ
+21. **`tests/library.test.js` の遅さ：直した。1c66f01 を push 済み・CI 成功（run 52119266260）**（12-27、田中さん「library.test.js の遅さを直してください」）。このファイルは約 8 分 → 49 秒、`coverage:check` は 10 分以上 → 191 秒（単独で流したとき。わざと壊す確認（mutation）と同時だと 439 秒）。
+   原因：全題材 513 本を 3 つのテストが別々に、1 つの CPU で順に実行し直していた（別のセッションの負荷と重なるとさらに伸びる）。直し：実行を 1 回にまとめ、3 つのワーカーに分けた（tests/tools/library-scan.js、compare-lib-release.mjs の `traceHash` の `each`）。調べる題材・項目は同じ。
+   ワーカーではカバレッジを測らない（測ると遅く、結果を合わせるときのぶれも増えた）。`coverage:check`（行の数字は前と同じ）・`mutation:check`（16 通り）は通った。CI のテストの手順は 8 分 5 秒で、前（4 分半〜7 分半）より速くなっていない。1 回だけの値なので、次の CI でもう一度見る
+22. **JS のエンジンのタグを `multilang-lezer-2026.12.27`（8e60ac0）に上げた。push は依頼元が田中さんの許可を取って行う**（12-27、JSInterpreter の feature/js-lezer のセッションの依頼。台帳 XR-063・XR-037。CLAUDE.md の決まりで進めた）。変えたのは ci.yml と CLAUDE.md の一覧だけ。共通コア・画面のタグは今のまま（画面は `multilang-2026.12.11`）。
+   JS のエンジンは Go のサイトに入らない（scripts/build.mjs が差し替える）。新旧のタグのきれいな写しでビルドし、96 個のファイルがすべて同じ。`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（CI の 4 通り）も通った。push の後の CI の結果は依頼元が返す
 
 ## 2026-12-12（go-interpreter 0.1.0〜0.1.2 の細目。0.1.3 のセッションで、引継ぎを 80 行に収めるために移した）
 

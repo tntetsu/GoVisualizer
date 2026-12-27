@@ -24,7 +24,7 @@ import {
   isMap, isChan, typeString, arrayOf, identical, lookupMember, promotedMethod, chanOf,
 } from './types.js';
 import {
-  resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, makeSlice, makeMap, makeChan, mapGet, mapSet, mapDelete,
+  resetIds, zeroValue, makeArray, makeStruct, copyValue, assignInPlace, storeElem, makeSlice, makeMap, makeChan, mapGet, mapSet, mapDelete,
   ptrTo, ptrToVar, ptrLoad, ptrStore, box, valuesEqual, wrapInt, intArith, intShift, intNot, norm, decodeRune,
   runeToString, stringRunes, isGoArray, isGoStruct, isGoPtr, isGoIface, isGoSlice, isGoChan, sliceElems,
 } from './values.js';
@@ -981,8 +981,7 @@ function* sliceExpr(node, env, rt, d, cd) {
   if (kind === 'string') {
     const s = yield value(node.object, env, rt, d, cd);
     const lo = (yield* val(node.low)) ?? 0, hi = (yield* val(node.high)) ?? s.length;
-    if (hi > s.length || hi < 0) throw sliceBoundsPanic(`[:${hi}] with length ${s.length}`, node.loc);
-    if (lo > hi) throw sliceBoundsPanic(`[${lo}:${hi}]`, node.loc);
+    checkSliceBounds(lo, hi, null, s.length, 'length', node.loc);
     return s.slice(lo, hi);
   }
   let arr, off, len, cap;
@@ -1000,11 +999,24 @@ function* sliceExpr(node, env, rt, d, cd) {
   const lo = (yield* val(node.low)) ?? 0;
   const hi = (yield* val(node.high)) ?? len;
   const max = (yield* val(node.max)) ?? cap;
-  if (max < 0 || max > cap) throw sliceBoundsPanic(`[::${max}] with capacity ${cap}`, node.loc);
-  if (hi < 0 || hi > max) throw sliceBoundsPanic(node.max ? `[:${hi}:${max}]` : `[:${hi}] with capacity ${cap}`, node.loc);
-  if (lo < 0 || lo > hi) throw sliceBoundsPanic(`[${lo}:${hi}]`, node.loc);
+  checkSliceBounds(lo, hi, node.max ? max : null, cap, kind === 'array' ? 'length' : 'capacity', node.loc);
   if (arr === null) return null;
   return makeSlice(node.gtype, arr, off + lo, hi - lo, max - lo);
+}
+
+/**
+ * 切り出し x[lo:hi]・x[lo:hi:max] の範囲を、本物と同じ順（max・hi・lo）・同じ文面で確かめる（runtime/error.go の boundsErrorFmts。
+ * 負の数のときは、比べた相手を書かない boundsNegErrorFmts）。max が null なら 2 つの形。what は limit の呼び方（length・capacity）
+ */
+function checkSliceBounds(lo, hi, max, limit, what, loc) {
+  const three = max !== null;
+  const colon = three ? ':' : '';
+  if (three && max < 0) throw sliceBoundsPanic(`[::${max}]`, loc);
+  if (three && max > limit) throw sliceBoundsPanic(`[::${max}] with ${what} ${limit}`, loc);
+  if (hi < 0) throw sliceBoundsPanic(`[:${hi}${colon}]`, loc);
+  if (hi > (max ?? limit)) throw sliceBoundsPanic(three ? `[:${hi}:${max}]` : `[:${hi}] with ${what} ${limit}`, loc);
+  if (lo < 0) throw sliceBoundsPanic(`[${lo}:${colon}]`, loc);
+  if (lo > hi) throw sliceBoundsPanic(`[${lo}:${hi}${colon}]`, loc);
 }
 
 function sliceBoundsPanic(detail, loc) {
@@ -1380,6 +1392,7 @@ function* invoke(p, env, rt, d, cd) {
       if (p.name === 'iter.Pull' || p.name === 'iter.Pull2') return iterPull(p, rt);
       if (ITER_STD.has(p.name)) return yield iterStd(p, rt, d, cd);
       if (p.name === 'slices.Clone') return cloneSlice(under(p.node.callee.gtype).results[0], p.args[0], p.node.loc);
+      if (SLICES_STD.has(p.name)) return yield slicesStd(p, rt, d, cd);
       if (p.name === 'runtime.Gosched') { yield GOSCHED; return undefined; }
       // 本物は iter.Pull の時点でコルーチンを作る。エンジンは最初の手渡しで作るので、まだ動き始めていない Pull も数える
       if (p.name === 'runtime.NumGoroutine') return rt.sched.all.filter(g => g.state !== 'done').length + (rt.pullsNotStarted ?? 0);
@@ -1471,13 +1484,110 @@ function cloneSlice(st, s, loc) {
   return makeSlice(st, arr, 0, s.len, cap);
 }
 
+/** 利用者の関数を呼ぶ・元の配列を書き換える slices の関数（1 つずつ本物の slices.go・sort.go の写し） */
+const SLICES_STD = new Set(['IndexFunc', 'ContainsFunc', 'Insert', 'Delete', 'DeleteFunc', 'Compact', 'Concat', 'MaxFunc', 'MinFunc'].map(n => `slices.${n}`));
+
+function* slicesStd(p, rt, d, cd) {
+  const { name, args, node } = p;
+  const s = args[0];
+  const len = s?.len ?? 0;
+  const at = (i) => s.array[s.offset + i];
+  const put = (i, v) => storeElem(s.array, s.offset + i, v);
+  const call = (f, ...vals) => invoke(funcCall(f, vals.map(copyValue), node), null, rt, d, cd);
+  const cut = (n) => makeSlice(s.__g.type, s.array, s.offset, n, s.cap);
+  /** 使わなくなった要素をゼロ値にする（本物の clear(s[from:])） */
+  const zero = (from) => { for (let i = from; i < len; i++) put(i, zeroValue(under(s.__g.type).elem)); };
+  switch (name) {
+    case 'slices.IndexFunc': case 'slices.ContainsFunc': {
+      let k = 0;
+      while (k < len && !(yield call(args[1], at(k)))) k++;
+      return name === 'slices.ContainsFunc' ? k < len : k < len ? k : -1;
+    }
+    case 'slices.MaxFunc': case 'slices.MinFunc': {
+      if (!len) {
+        const p2 = new GoPanic('custom', `${name} に空のスライスを渡しました（最大・最小がありません）`, node.loc, `panic: ${name}: empty list`);
+        p2.value = box(`${name}: empty list`, T.string);
+        throw p2;
+      }
+      let m = copyValue(at(0));
+      for (let i = 1; i < len; i++) {
+        const c = Number(yield call(args[1], at(i), m));
+        if (name === 'slices.MaxFunc' ? c > 0 : c < 0) m = copyValue(at(i));
+      }
+      return m;
+    }
+    case 'slices.Insert': {
+      const i = Number(args[1]);
+      checkSliceBounds(i, len, null, len, 'capacity', node.loc);   // s[i:]
+      const v = sliceElems(args[2]).map(copyValue);   // 先に写す（同じ配列の一部を挿入しても、ずらす前の値になる）
+      const m = v.length;
+      if (!m) return s;
+      const st = under(node.callee.gtype).results[0];
+      if (len + m > (s?.cap ?? 0)) {
+        const et = under(st).elem;
+        const cap = growCap(len + m, s?.cap ?? 0, et);
+        const arr = backingArray(et, cap, null, node.loc);
+        for (let k = 0; k < i; k++) arr[k] = copyValue(at(k));
+        v.forEach((x, k) => { arr[i + k] = x; });
+        for (let k = i; k < len; k++) arr[k + m] = copyValue(at(k));
+        return makeSlice(st, arr, 0, len + m, cap);
+      }
+      noteHeapWrite();
+      for (let k = len - 1; k >= i; k--) put(k + m, copyValue(at(k)));
+      v.forEach((x, k) => put(i + k, x));
+      return cut(len + m);
+    }
+    case 'slices.Delete': {
+      const i = Number(args[1]), j = Number(args[2]);
+      checkSliceBounds(i, j, len, len, 'capacity', node.loc);   // s[i:j:len(s)]
+      if (i === j) return s;
+      noteHeapWrite();
+      for (let k = j; k < len; k++) put(i + k - j, copyValue(at(k)));
+      zero(len - (j - i));
+      return cut(len - (j - i));
+    }
+    case 'slices.DeleteFunc': {
+      let i = 0;
+      while (i < len && !(yield call(args[1], at(i)))) i++;
+      if (i === len) return s;
+      for (let j = i + 1; j < len; j++) {
+        const v = copyValue(at(j));
+        if (!(yield call(args[1], v))) { noteHeapWrite(); put(i++, v); }
+      }
+      noteHeapWrite();
+      zero(i);
+      return cut(i);
+    }
+    case 'slices.Compact': {
+      let k = 1;
+      while (k < len && !valuesEqual(at(k), at(k - 1))) k++;
+      if (k >= len) return s;
+      noteHeapWrite();
+      const xs = sliceElems(s).map(copyValue);   // 書き換える前の値どうしを比べる（本物は、まだ書き換えていない所だけを読む）
+      for (let i = k + 1; i < len; i++) if (!valuesEqual(xs[i], xs[i - 1])) put(k++, xs[i]);
+      zero(k);
+      return cut(k);
+    }
+    default: {   // slices.Concat
+      const all = sliceElems(s).flatMap(sliceElems);
+      if (!all.length) return null;
+      const st = under(node.callee.gtype).results[0];
+      const et = under(st).elem;
+      const cap = growCap(all.length, 0, et);
+      const arr = backingArray(et, cap, null, node.loc);
+      all.forEach((v, i) => { arr[i] = copyValue(v); });
+      return makeSlice(st, arr, 0, all.length, cap);
+    }
+  }
+}
+
 /** append(s, v) の 1 つ分（容量が足りなければ、append と同じ増やし方で新しい配列に写す） */
 function appendOne(st, s, v, loc) {
   const et = under(st).elem;
   const len = s?.len ?? 0, cap = s?.cap ?? 0;
   if (s && len < cap) {
     noteHeapWrite();
-    s.array[s.offset + len] = copyValue(v);
+    storeElem(s.array, s.offset + len, copyValue(v));
     return makeSlice(st, s.array, s.offset, len + 1, cap);
   }
   const newCap = growCap(len + 1, cap, et);
@@ -1843,8 +1953,8 @@ function* builtin(p, env, rt, d, cd) {
       }
       if (src === null) return 0;
       const n = Math.min(dst.len, src.len);
-      const tmp = src.array.slice(src.offset, src.offset + n);
-      for (let i = 0; i < n; i++) dst.array[dst.offset + i] = copyValue(tmp[i]);
+      const tmp = src.array.slice(src.offset, src.offset + n).map(copyValue);   // 重なっていても、写す前の値になる
+      for (let i = 0; i < n; i++) storeElem(dst.array, dst.offset + i, tmp[i]);
       return n;
     }
     case 'panic': {
@@ -1872,7 +1982,7 @@ function* builtin(p, env, rt, d, cd) {
       const [v] = args;
       if (v === null) return undefined;
       noteHeapWrite();
-      if (isGoSlice(v)) { for (let i = 0; i < v.len; i++) v.array[v.offset + i] = zeroValue(under(v.__g.type).elem); }
+      if (isGoSlice(v)) { for (let i = 0; i < v.len; i++) storeElem(v.array, v.offset + i, zeroValue(under(v.__g.type).elem)); }
       else { v.items.length = 0; v.index = new Map(); }
       return undefined;
     }
@@ -1952,7 +2062,7 @@ function append(node, args, rt) {
   if (s && newLen <= cap) {
     // 容量が足りる：同じ配列に書く（元のスライスと共有したまま）
     noteHeapWrite();
-    for (let i = 0; i < extra.length; i++) s.array[s.offset + len + i] = extra[i];
+    for (let i = 0; i < extra.length; i++) storeElem(s.array, s.offset + len + i, extra[i]);
     return makeSlice(st, s.array, s.offset, newLen, cap);
   }
   // main の中のエスケープしないスライスの、最初の append の場所：本物は、元の長さが 0 で、足した後が入れ物（[K]T）に収まれば、

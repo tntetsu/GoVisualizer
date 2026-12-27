@@ -745,3 +745,12 @@ test('slices.Clone（台帳 XR-064）：元の配列が 2 つになる。nil は
     + '\tfmt.Println(s[0], t[0], cap(t), m == nil, e == nil, cap(e), ps[0].X, qs[0].X, cap(a), cap(b))', 'type P struct{ X int }\n', 'import (\n\t"fmt"\n\t"slices"\n)'));
   assert.equal(Buffer.from(r.stdout).toString(), '1 99 6 true false 0 1 2 4 1\n');
 });
+
+test('slices の書き換え：要素を指すポインタから見える・空いた要素はゼロ値・同じ配列の一部を挿入できる・元のスライスはエスケープしない', () => {
+  const out = (body, pre = '') => Buffer.from(runGo(main(body, pre, 'import (\n\t"fmt"\n\t"slices"\n)')).stdout).toString();
+  const P = 'type P struct{ X int }\n';
+  assert.equal(out('\ts := []P{{1}, {2}, {3}}\n\tp, q := &s[0], &s[2]\n\tcopy(s, []P{{7}})\n\tx := *p\n\ts = slices.Delete(s, 0, 1)\n\tfmt.Println(x, *p, *q, s[:3])', P), '{7} {2} {0} [{2} {3} {0}]\n');
+  assert.equal(out('\ts := make([]int, 4, 10)\n\tcopy(s, []int{1, 2, 3, 4})\n\ts = slices.Insert(s, 0, s[1:3]...)\n\tfmt.Println(s)'), '[2 3 1 2 3 4]\n');
+  assert.equal(out('\tvar s []int\n\ts = append(s, 1)\n\ts = slices.Insert(s, 0, 9)\n\tfmt.Println(len(s), cap(s))'), '2 4\n');
+  assert.match(runFail(main('\tt, n := "abc", -1\n\t_ = t[n:]')).cause.go, /slice bounds out of range \[-1:\]/);
+});

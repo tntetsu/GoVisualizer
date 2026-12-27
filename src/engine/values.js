@@ -227,6 +227,16 @@ export function assignInPlace(dst, src) {
   }
 }
 
+/**
+ * 配列（スライスの元の配列）の要素 i に v を入れる。構造体・配列の要素は、箱はそのままで中身を写す（s[i] = v と同じ。
+ * &s[i] を持つポインタから、copy・clear・append・slices.Insert などの書き込みが見えるように）。v は写したもの
+ */
+export function storeElem(arr, i, v) {
+  const box = arr[i];
+  if (isGoArray(box) || isGoStruct(box)) assignInPlace(box, v);
+  else arr[i] = v;
+}
+
 // ── スライス ───────────────────────────────────────────────────────────────────
 
 export function makeSlice(t, array, offset, len, cap) {

@@ -17,7 +17,7 @@ GoVisualizer のエンジンを、画面とは別に「Go のインタープリ�
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.4.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.5.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 [GitHub の Release](https://github.com/tntetsu/GoVisualizer/releases)（タグ `go-interpreter-vX.Y.Z`）から `go-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './go-interpreter-0.1.4.js';
+import { run } from './go-interpreter-0.1.5.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 Release の `go-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node go-interpreter-cli-0.1.4.mjs main.go                    # 出力を表示する
-node go-interpreter-cli-0.1.4.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
-node go-interpreter-cli-0.1.4.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
+node go-interpreter-cli-0.1.5.mjs main.go                    # 出力を表示する
+node go-interpreter-cli-0.1.5.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
+node go-interpreter-cli-0.1.5.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -308,7 +308,7 @@ func main() {
 | `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`・`bytes`・`regexp`・`encoding/json`・`context`・`sync/atomic` など。使えるのは 21 個（下の「標準パッケージの数え上げ」） | Unsupported |
 | `import "sync"\n\nfunc main() {\n\tvar once sync.Once\n\tonce.Do(func() {})\n}` | `sync.Once`・`sync.RWMutex`・`sync.Map` など（使えるのは `WaitGroup`・`Mutex`） | Unsupported |
 | `import "io"\n\nfunc main() {\n\tvar w io.Writer\n\t_ = w\n}` | `io.Writer` など、使えるパッケージのまだない型 | Unsupported |
-| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | 使えるパッケージのまだない関数・型・定数・変数・メソッド（`strings.Cut`・`math.Exp`・`slices.Insert`・`time.Now`・`fmt.Fprintln`・`os.Args`・`bufio.Reader` の `Peek`・`rand.NormFloat64`・v2 の `rand.ChaCha8` など。下の「標準パッケージの数え上げ」） | Unsupported |
+| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | 使えるパッケージのまだない関数・型・定数・変数・メソッド（`strings.Cut`・`math.Exp`・`slices.Replace`・`time.Now`・`fmt.Fprintln`・`os.Args`・`bufio.Reader` の `Peek`・`rand.NormFloat64`・v2 の `rand.ChaCha8` など。下の「標準パッケージの数え上げ」） | Unsupported |
 | `import "math/rand"\n\ntype S struct{}\n\nfunc (S) Int63() int64 { return 1 }\nfunc (S) Seed(int64)    {}\n\nfunc main() {\n\tprintln(rand.New(S{}).Intn(3))\n}` | 自分で書いた `rand.Source` を `rand.New` に渡すこと（`rand.NewSource`・v2 の `rand.NewPCG` は使える。0.1.2） | Unsupported |
 | `import "math/rand/v2"\n\nfunc main() {\n\tr := rand.New(rand.NewPCG(1, 2))\n\tprintln(r.N(10))\n}` | 総称のメソッド（Go 1.27 の `(*rand.Rand).N` など。パッケージの関数 `rand.N` は使える） | Unsupported |
 | `c := complex(1, 2)\nprintln(real(c))` | 組み込みの関数 `complex`・`real`・`imag` | Unsupported |
@@ -324,7 +324,7 @@ func main() {
 | 対象 | 本物から取る方法 | 使える | 「まだ対応していません」と言う | 「ない」と言う（文面がずれている） |
 |---|---|---|---|---|
 | 標準パッケージ（`internal`・`vendor` を除く 180 個） | `go list std` | 21 | 159 | — |
-| 使えるパッケージの関数・型・定数・変数 | `go/doc` | 209 | 803 | 0 |
+| 使えるパッケージの関数・型・定数・変数 | `go/doc` | 218 | 794 | 0 |
 | 使えるパッケージの型のメソッド | `go/doc` | 98 | 232 | 0 |
 
 使えるパッケージは `bufio`・`cmp`・`container/heap`・`container/list`・`errors`・`fmt`・`io`・`iter`・`maps`・`math`・`math/rand`・`math/rand/v2`・`os`・`runtime`・`slices`・`sort`・`strconv`・`strings`・`sync`・`time`・`unicode` の 21 個（どれも一部の名前だけ）。0.1.0 では、本物にある名前のうち 717 個（メソッドは 72 個）を「ない」（`undefined: strings.Cut`）と言っていた。学習者が自分の誤りだと思うので、0.1.1 で本物の名前の一覧（`src/engine/std-names.js`。`library-limits.mjs extract` が書く）をエンジンに持たせ、「まだ対応していません」と言うようにした（[ADR-012](adr/ADR-012-interpreter-library.md) の追記）。
@@ -357,6 +357,7 @@ func main() {
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | 最初の版。共通コア `multilang-core-2026.12.08` |
+| 0.1.5 | 2026-12-27 | `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc` を使えるようにした。`&s[0]` のように構造体・配列の要素を指すポインタから、`copy`・`clear`・容量の足りる `append` の書き込みが見えるようにした（前は古い値のままだった）。`slices` の関数に渡した引数の型が合わないときの文面を本物と同じにし、本物がエラーにする `slices.Contains([]any{1}, s)` を通さないようにした。負の数での切り出し（`s[n:]`）の panic の文面を本物と同じにし、文字列の `t[n:]` を通さないようにした |
 | 0.1.4 | 2026-12-27 | `slices.Clone`（スライスの中身を新しい配列に写す。`nil` は `nil` のまま、容量は本物と同じ）を使えるようにした（台帳 XR-064） |
 | 0.1.3 | 2026-12-12 | `container/list`（両方向の連結リスト。本物の list.go の写し。[ADR-015](adr/ADR-015-container-list.md)）を使えるようにした。パッケージの型の小文字のフィールドに、綴りが大文字だけ違うメソッドがあるとき（`l.len` と `Len`）、本物と同じく `but does have method Len` と言う。配布物の先頭のライセンスの表示に `container/list` を足した |
 | 0.1.2 | 2026-12-12 | `container/heap`（[ADR-013](adr/ADR-013-container-heap.md)）と、`math/rand`・`math/rand/v2`（種を決めれば本物と同じ乱数の列。[ADR-014](adr/ADR-014-math-rand.md)）を使えるようにした。`&[]int{…}` のポインタを通した代入（`*p = append(*p, …)`）の内部エラーと、変数のない `for range X` の中身が `x[…]` で始まると構文エラーになるのを直した。行の終わりの `true`・`false`・生文字列のあとで、組み直した式（呼び出し・二項演算など）の位置が 1〜2 桁ずれていたのを直した（トレースの `loc`・`end` が変わる）。配布物の先頭に、Go の標準ライブラリから写した部分のライセンスを書いた |

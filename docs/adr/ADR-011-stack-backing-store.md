@@ -74,7 +74,7 @@
 - `len(s)`・`cap(s)`・`s[i]` の読み書き・`for i, v := range s`
 - `s = s[i:j]`（同じ変数に代入する形）
 - `copy(d, s)`・`copy(s, x)`
-- 標準のパッケージのうち、実測でエスケープしないと確かめた関数に渡す（`slices.Sort`・`sort.Ints`・`strings.Join`。足すときは実測してから。`slices.Clone` は 2026-12-27 に実測して足した。台帳 XR-064）
+- 標準のパッケージのうち、実測でエスケープしないと確かめた関数に渡す（`slices.Sort`・`sort.Ints`・`strings.Join`。足すときは実測してから。`slices.Clone` は 2026-12-27 に実測して足した。台帳 XR-064。同じ日に `slices` の `IndexFunc`・`ContainsFunc`・`MaxFunc`・`MinFunc`・`Concat` と、同じ変数に戻す形の `Insert`・`Delete`・`DeleteFunc`・`Compact`（`s = slices.Insert(s, …)`）も足した。`t := slices.Insert(s, …)` は、別の変数に入れる形なので今のまま）
 
 ここに入れない形：`fmt.Println(s)` などに渡す、別の変数に入れる（`t := s`・`u := s[:2]`）、自分の関数に渡す、クロージャ・ゴルーチンから使う、`&s`、構造体・配列・map に入れる。
 このうち「自分の関数に渡す・別の変数に入れる・クロージャ」は本物ではエスケープしないことがあるが、確実に言えないので今のまま（**今より悪くならない**）。

@@ -223,6 +223,13 @@ const MUTATIONS = [
     ['slices.Clone で、nil のスライスを空のスライスにする', 'src/engine/interpreter.js', '  if (s === null) return null;\n  const et = under(st).elem;\n  const cap = s.len', '  if (s === null) return makeSlice(st, backingArray(under(st).elem, 0), 0, 0, 0);\n  const et = under(st).elem;\n  const cap = s.len', 'tests/engine.test.js'],
     ['slices.Clone の容量を len ちょうどにする', 'src/engine/interpreter.js', 'const cap = s.len === 0 ? 0 : growCap(s.len, 0, et);', 'const cap = s.len;', 'tests/engine.test.js'],
     ['slices.Clone で、構造体の要素を写さずに共有する', 'src/engine/interpreter.js', 'arr[i] = copyValue(s.array[s.offset + i]);\n  return makeSlice(st, arr, 0, s.len, cap);', 'arr[i] = s.array[s.offset + i];\n  return makeSlice(st, arr, 0, s.len, cap);', 'tests/engine.test.js'],
+    ['copy で、構造体の要素の箱を取り替える（&s[0] から見えない）', 'src/engine/interpreter.js', 'storeElem(dst.array, dst.offset + i, tmp[i]);', 'dst.array[dst.offset + i] = tmp[i];', 'tests/engine.test.js'],
+    ['要素への書き込みで、箱を取り替える（copy・clear・append・slices.Insert などのすべて）', 'src/engine/values.js', '  if (isGoArray(box) || isGoStruct(box)) assignInPlace(box, v);\n  else arr[i] = v;', '  arr[i] = v;', 'tests/engine.test.js'],
+    ['slices.Delete で、空いた要素をゼロ値にしない', 'src/engine/interpreter.js', '      zero(len - (j - i));\n', '', 'tests/engine.test.js'],
+    ['slices.Insert で、ずらした後の値を挿入する', 'src/engine/interpreter.js', "const v = sliceElems(args[2]).map(copyValue);   // 先に写す（同じ配列の一部を挿入しても、ずらす前の値になる）\n      const m = v.length;", "const m = args[2]?.len ?? 0;\n      const v = { forEach: (g) => { for (let k = 0; k < m; k++) g(args[2].array[args[2].offset + k], k); } };", 'tests/engine.test.js'],
+    ['slices の関数で、型の付いた引数と要素の型が違っても通す', 'src/engine/check.js', '    if (E !== null && !identical(E, under(S).elem)) {', '    if (false) {', 'tests/compile-errors.test.js'],
+    ['文字列の切り出しで、負の始まりを通す', 'src/engine/interpreter.js', '  if (lo < 0) throw sliceBoundsPanic(`[${lo}:${colon}]`, loc);\n', '', 'tests/engine.test.js'],
+    ['s = slices.Insert(s, …) で、s がエスケープすると見なす', 'src/engine/escape.js', 'return assignsTo(gp, parent, v);\n      return idx === 0 && NO', 'return false;\n      return idx === 0 && NO', 'tests/engine.test.js'],
     ['slices.Clone に渡したスライスを、エスケープすると見なす', 'src/engine/escape.js', "'slices.Sort', 'slices.Clone', ", "'slices.Sort', ", 'tests/engine.test.js'],
   ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
   // インタープリター単体（ADR-012）。CppVisualizer の「ライブラリ：」の写し

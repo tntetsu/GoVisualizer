@@ -117,3 +117,7 @@ ADR-010 の範囲。`range` で回す関数は流れを足さず、ループの�
 - [x] P8-008 サンプル `47_iterators`（自作の `Count`・`break` の後始末・`slices.Collect`・`slices.Sorted(maps.Keys(m))`）、マニュアルの「使える Go の範囲」・README の「まだ使えないもの」から `range` で回す関数を外す（`iter.Pull` はまだ） — サンプルが本物と同じ、`tests/manual.test.js` が通る（試した回数: 0）
 - [x] P8-009 `iter.Pull` の残り（土台は人とのセッションで作った：ADR-010 の 2 の追記。`tests/cases/135〜138`）：`yield called again before next` の panic の例、`iter.Pull` を入れ子にする例（ジェネレーターの中から別の `next()`）、コルーチンが止まったままのデッドロックの一覧が本物と同じか、`runtime.NumGoroutine`、`iter.Seq[V]` の値を渡す例（P8-005 の後）。本物の Delve と流れごとの変数の列を比べる — `tests/cases/` の例が本物と同じ（試した回数: 0）
 - [x] P8-010 サンプル `48_iter_pull`（`next` で 2 つの列を交互に取り出して合わせる・`defer stop()`・途中でやめる）、マニュアルの「イテレーターの見方」の節（`range` で回す関数の本体のフレーム `main-range1` と、`iter.Pull` のつなぎ目の線。画像は人が撮影の場面を足してから）、README の「まだ使えないもの」から `iter.Pull` を外す — サンプルが本物と同じ、`tests/manual.test.js` が通る（試した回数: 0）
+
+## 標準の `slices` の足し（2026-12-27。田中さん「slices の 9 個を進めてください」。人とのセッションで済ませた）
+
+- [x] S-001 `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc`（題材 172・174・176、compile-errors 286〜301）と、見つけた前からの誤り 3 つ（要素を指すポインタから `copy` などの書き込みが見えない（173）、切り出しの負の数（175）、`slices` の引数の型が合わないときの文面）— 本物と同じ（試した回数: 0）
