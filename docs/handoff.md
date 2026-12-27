@@ -64,7 +64,7 @@
 20. **XR-064（`slices.Clone`）：済み。go-interpreter 0.1.4 を Release・公開済み**（12-27、田中さん「確認が通ったら push して、Release を作って、公開してください」）。
    interpreter.js の `cloneSlice`・escape.js・題材 171・compile-errors 285・わざと壊す確認（mutation）4 個（206c6e9）。CI が題材 124 の揺れで落ちたので直した（e366c7a。HAR-015 の追記）。
    e366c7a まで push 済み・CI 成功（run 52108021826）、Release `go-interpreter-v0.1.4`、公開 run 52108895259（公開版で `slices.Clone` が動くのを確かめた）。0.1.3 との違いは 1026 件のうち 4 件（171 と 285 だけ）。
-   台帳 XR-064 は done にしてコミットした（push は田中さんの確認待ち）。この引継ぎのコミットも push していない。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ
+   台帳 XR-064 は done（agentic-coding-notes 13777a8）。引継ぎ 61f83d1 とともに push 済み（田中さん「2 つとも push してください」）。`slices` の残り（`Insert`・`Delete`・`IndexFunc` など 24 個）はまだ
    見つけた別の課題：`tests/library.test.js` が手元で約 8 分かかる（全題材を回す 2 つのテストで 450 秒。題材では `03_slices.go` が約半分）。変更の前と後で題材の実行時間は同じなので、XR-064 のせいではない。縮め方はまだ考えていない
 
 ### 利用者とのやり取りで決まっていること
