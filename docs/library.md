@@ -357,7 +357,7 @@ func main() {
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | 最初の版。共通コア `multilang-core-2026.12.08` |
-| 0.1.5 | 2026-12-27 | `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc` を使えるようにした。`&s[0]` のように構造体・配列の要素を指すポインタから、`copy`・`clear`・容量の足りる `append` の書き込みが見えるようにした（前は古い値のままだった）。`slices` の関数に渡した引数の型が合わないときの文面を本物と同じにし、本物がエラーにする `slices.Contains([]any{1}, s)` を通さないようにした。負の数での切り出し（`s[n:]`）の panic の文面を本物と同じにし、文字列の `t[n:]` を通さないようにした |
+| 0.1.5 | 2026-12-28 | `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc` を使えるようにした。`&s[0]` のように構造体・配列の要素を指すポインタから、`copy`・`clear`・容量の足りる `append` の書き込みが見えるようにした（前は古い値のままだった）。`slices` の関数に渡した引数の型が合わないときの文面を本物と同じにし、本物がエラーにする `slices.Contains([]any{1}, s)` を通さないようにした。負の数での切り出し（`s[n:]`）の panic の文面を本物と同じにし、文字列の `t[n:]` を通さないようにした |
 | 0.1.4 | 2026-12-27 | `slices.Clone`（スライスの中身を新しい配列に写す。`nil` は `nil` のまま、容量は本物と同じ）を使えるようにした（台帳 XR-064） |
 | 0.1.3 | 2026-12-12 | `container/list`（両方向の連結リスト。本物の list.go の写し。[ADR-015](adr/ADR-015-container-list.md)）を使えるようにした。パッケージの型の小文字のフィールドに、綴りが大文字だけ違うメソッドがあるとき（`l.len` と `Len`）、本物と同じく `but does have method Len` と言う。配布物の先頭のライセンスの表示に `container/list` を足した |
 | 0.1.2 | 2026-12-12 | `container/heap`（[ADR-013](adr/ADR-013-container-heap.md)）と、`math/rand`・`math/rand/v2`（種を決めれば本物と同じ乱数の列。[ADR-014](adr/ADR-014-math-rand.md)）を使えるようにした。`&[]int{…}` のポインタを通した代入（`*p = append(*p, …)`）の内部エラーと、変数のない `for range X` の中身が `x[…]` で始まると構文エラーになるのを直した。行の終わりの `true`・`false`・生文字列のあとで、組み直した式（呼び出し・二項演算など）の位置が 1〜2 桁ずれていたのを直した（トレースの `loc`・`end` が変わる）。配布物の先頭に、Go の標準ライブラリから写した部分のライセンスを書いた |
