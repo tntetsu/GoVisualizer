@@ -1,4 +1,4 @@
-<!-- 反映済み: Cpp-HAR-043 -->
+<!-- 反映済み: Cpp-HAR-044 -->
 # ハーネス（エージェントが動く環境）の記録
 
 GoVisualizer のハーネス（テスト・オラクル・hooks・権限・CI・スクリプト）と、その変更の記録。
@@ -24,6 +24,7 @@ CLAUDE.md のルールのうち、仕組みで強制しているもの。仕組�
 | リポジトリの直下に、決まったもの以外を置かない | テスト（Cpp-HAR-006） | `tests/harness.test.js` |
 | テストが通り、通っていない行に理由がある状態で main に入れる | CI（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。`actions/setup-go`・Delve、`npm run coverage:check`） | `tests/harness.test.js`（CI のタグと CLAUDE.md、CI と `doctor.mjs` の Go の版の一致） |
 | `src/`・`tests/`・`samples/` を変えたら、コミットの前に `npm run coverage:check` を通す | `coverage:check` が通ると印（`.harness/coverage.json`）を書き、hook [`.claude/hooks/commit-gate.py`](../../.claude/hooks/commit-gate.py) が `git commit` の前に照らし合わせる | `tests/harness.test.js` |
+| `coverage:check` が「理由のない行」と言ったら、流し直して通っても「ぶれ」で済ませない。その行に届くテストがあるかを確かめる（届く例を書いて動かす。届かない守りの行なら理由を登録する）。CppVisualizer では、どのテストも届かない行がふだん「通っている」と数えられ、その行にエンジンの誤りがあった（Cpp-HAR-044 の写し） | 仕組みはない（読み方の決まり） | — |
 | エンジン・言語プロファイル・サンプルを変えたら、コミットの前に `npm run test:dom` を流す | `commit-gate.py` が印 `test-dom` を求める。`test:dom`（[`scripts/capture-dom.mjs`](../../scripts/capture-dom.mjs)）は Phase 0 で写した。比べる相手に画面のビルドがない最初のコミットでは、全部を新しいサンプルとして印を書く | `tests/harness.test.js` |
 | 画面（JSVisualizer の作業ブランチ）を変えたら、JS・Python・Java・C・C++・Go の画面の違いが、意図して認めた違いだけであることを確かめてからタグを付ける | [`scripts/check-siblings.mjs`](../../scripts/check-siblings.mjs)（ふだんは JS 版と、変更が使う機能を持つ言語だけ。Cpp-HAR-015）が `--all` で、違いがない・または認めた違いの一覧（`scripts/siblings-accepted.json`。前と後の表示のハッシュ。CppVisualizer と同じもの）に載った違いだけなら印（`.harness/siblings.json`）を書き、`commit-gate.py` が `../JSVisualizer-multilang` での `git tag` の前に照らし合わせる。JS 版の比べる相手は相手のタグの `build:interp` のエンジンで作る。印の対象は画面のソース・JS のエンジン・一覧・比べる道具。比べている途中でそれらが変わったら失敗にする（Cpp-HAR-004・Cpp-HAR-039・HAR-021） | [`tests/siblings.test.js`](../../tests/siblings.test.js)・`tests/harness.test.js` |
 | テスト・hook・ソースを変えたら、わざと壊す確認（mutation）を通す | [`scripts/mutation-check.mjs`](../../scripts/mutation-check.mjs)（ハーネスの壊し方と、Phase 0 で足したエンジン・本物との比べ方の壊し方。2026-12-07 時点で 95 通り）が、前に通ってから壊し方・壊すファイル・テストのファイルが変わった通りだけを流し、見つけた通りの鍵を印に書く。`commit-gate.py` とループ（`scripts/loop.mjs`）が、コミットのファイルに関わる通りの印を照らし合わせる。全部の通り（`--all`）は高々 1 日 1 回、人の手で流し（ループの hook が止める）、1 日以上たったら SessionStart の hook が知らせる（HAR-017。Cpp-HAR-036） | `tests/harness.test.js`・`tests/loop.test.js` |
