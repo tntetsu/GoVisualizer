@@ -597,7 +597,7 @@ test('チャネル（XR-027）：受信の次のイベントの comm に、受�
 test('型引数を 1 つ書いた総称関数の値 f := Max[int]（台帳 XR-055）：その型の写しを関数の値にする。コールスタックの名前は Max[int]', () => {
   const src = 'package main\n\nfunc Max[T int | float64](a, b T) T {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n\nfunc main() {\n\tf := Max[float64]\n\tprintln(f(1.5, 2))\n}\n';
   const r = runGo(src);
-  assert.equal(r.stderr, '+2.000000e+000\n');
+  assert.equal(r.stderr, '2\n');
   assert.ok(r.trace.some(ev => ev.callStack.at(-1)?.name === 'Max[float64]'));
   assert.match(fail(src.replace('Max[float64]', 'Max[string]')).go, /^string does not satisfy int \| float64/);
   assert.equal(fail(src.replace('Max[float64]', 'Max[1]')).go, '1 is not a type');
@@ -753,4 +753,97 @@ test('slices の書き換え：要素を指すポインタから見える・空�
   assert.equal(out('\ts := make([]int, 4, 10)\n\tcopy(s, []int{1, 2, 3, 4})\n\ts = slices.Insert(s, 0, s[1:3]...)\n\tfmt.Println(s)'), '[2 3 1 2 3 4]\n');
   assert.equal(out('\tvar s []int\n\ts = append(s, 1)\n\ts = slices.Insert(s, 0, 9)\n\tfmt.Println(len(s), cap(s))'), '2 4\n');
   assert.match(runFail(main('\tt, n := "abc", -1\n\t_ = t[n:]')).cause.go, /slice bounds out of range \[-1:\]/);
+});
+
+// ── 台帳 XR-071（開発に使っていない題材で見つけた誤り）と log（ADR-016） ──
+const out = (src) => Buffer.from(runGo(src).stdout).toString();
+const FMT = 'import "fmt"';
+
+test('fmt の引数番号（台帳 XR-071）：%[n]d は n 番目の引数を使い、次の動詞はその次から。範囲の外・形の誤りは BADINDEX、番号を使ったら EXTRA を調べない', () => {
+  const p = (args) => out(main(`\tfmt.Printf(${args})\n\tfmt.Println()`, '', FMT));
+  assert.equal(p('"%[1]d %#[1]x", 7'), '7 0x7\n');
+  assert.equal(p('"%[2]d %[1]d", 1, 2'), '2 1\n');
+  assert.equal(p('"%[2]d %d", 1, 2'), '2 %!d(MISSING)\n');
+  assert.equal(p('"%[3]d|%[0]d|%[x]d|%[]d", 1, 2'), '%!d(BADINDEX)|%!d(BADINDEX)|%!d(BADINDEX)|%!d(BADINDEX)\n');
+  assert.equal(p('"%[1d|%d", 1, 2'), '%!d(BADINDEX)|1\n', '閉じていない [ は、1 文字だけ読み飛ばす');
+  assert.equal(p('"%[1]2d|%[1].2d", 3'), '%!d(BADINDEX)|%!d(BADINDEX)\n');
+  assert.equal(p('"%[2]*[1]d|%[1]*d|%.[1]*f|%[2]*.[1]*[3]f|", 5, 4, 3.14159'), '   5|    4|%!f(int=00004)|3.14159|\n', '動詞が合わない値も、幅・精度のまま書く');
+  assert.equal(p('"%[1]d", 3, 4'), '3\n', '番号を使ったら、余った引数を調べない');
+  assert.equal(p('"%d", 3, 4'), '3%!(EXTRA int=4)\n');
+  assert.equal(p('"%*d|%.*d|%.*d|%*d|%[2]", "x", 1, -1, 5, "p", 6, 2000000, 7'), '%!(BADWIDTH)1|%!(BADPREC)5|%!(BADPREC)6|%!(BADWIDTH)7|%!(NOVERB)\n');
+  assert.equal(p('"%5%|%[1]%|%20000000d|", 1'), '%|%|%!(NOVERB)\n', '大きすぎる幅は、書式の終わりまで読んだことにする');
+  // Sprintf・Fprintf・Errorf も同じ読み方。%w の番号も数える
+  const src = main('\ts := fmt.Sprintf("%[2]s-%[1]s", "a", "b")\n\tin := errors.New("in")\n\te := fmt.Errorf("%[2]s: %[1]w", in, "bad")\n\tfmt.Fprintf(os.Stdout, "%[1]d+%[1]d\\n", 2)\n\tfmt.Println(s, e, errors.Is(e, in))',
+    '', 'import (\n\t"errors"\n\t"fmt"\n\t"os"\n)');
+  assert.equal(out(src), '2+2\nb-a bad: in true\n');
+});
+
+test('time.Time の表示（台帳 XR-071）：ゼロ値は 0001-01-01 00:00:00 +0000 UTC。IsZero。小文字のフィールドの中では本物と同じ {0 0 <nil>}', () => {
+  const src = main('\tvar t time.Time\n\tp := &t\n\tfmt.Println(time.Time{}, t.IsZero(), p.IsZero(), p)\n\tfmt.Printf("%v|%s|%+v\\n", t, []time.Time{t}, h{})\n\tu := <-time.After(1500 * time.Millisecond)\n\tfmt.Println(u.IsZero(), u.String())',
+    '\ntype h struct{ at time.Time }\n', 'import (\n\t"fmt"\n\t"time"\n)');
+  assert.equal(out(src), '0001-01-01 00:00:00 +0000 UTC true true 0001-01-01 00:00:00 +0000 UTC\n0001-01-01 00:00:00 +0000 UTC|[0001-01-01 00:00:00 +0000 UTC]|{at:{wall:0 ext:0 loc:<nil>}}\n'
+    + 'false 2009-11-10 23:00:01.5 +0000 UTC m=+1.500000000\n');
+});
+
+test('後で宣言する型を map のキーにする（台帳 XR-071）：内部の誤りにしない。比べられない型は、中身が決まってから本物と同じエラー', () => {
+  const src = (k) => `package main\n\nimport "fmt"\n\ntype A struct {\n\tc map[K]int\n\td map[[2]K]bool\n}\n\ntype K struct {\n\tx ${k}\n}\n\nfunc main() {\n\ta := A{c: map[K]int{}}\n\tfmt.Println(len(a.c), a.d == nil)\n}\n`;
+  assert.equal(out(src('int')), '0 true\n');
+  const e = fail(src('[]int'));
+  assert.equal(e.go, 'invalid map key type K');
+  assert.equal(e.loc.line, 6);
+  // 関数の中の型・自分自身をキーにする型・ポインタ越し（比べられる）
+  assert.equal(fail(main('\ttype L struct{ m map[L]bool }\n\tvar l L\n\t_ = l')).go, 'invalid map key type L');
+  assert.equal(fail(main('\ttype Q struct{ m map[*Q]bool }\n\tvar q Q\n\t_ = q')), null);
+  assert.equal(fail('package main\n\ntype B struct{ m map[C]int }\ntype C = D\ntype D struct{ f func() }\n\nfunc main() {}\n').go, 'invalid map key type C');
+});
+
+test('添字で取り出した関数の呼び出し s[i](x)（台帳 XR-071）：変数の添字は型引数ではない。総称関数 Max[int](x)・総称型の変換は今までどおり', () => {
+  const pre = '\nfunc double(x int) int { return x * 2 }\n\ntype T struct{ fs []func(int) int }\n\nfunc Max[N int | float64](a, b N) N {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n\ntype Box[V any] struct{ v V }\n';
+  const body = '\ts := []func(int) int{double}\n\ti := 0\n\tp := &i\n\tt := T{s}\n\tm := map[string]func(int) int{"d": double}\n\tk := "d"\n\tconst c = 0\n\tq := struct{ i int }{0}\n'
+    + '\tfor i := range s {\n\t\ts[i](2)\n\t}\n\tfmt.Println(s[i](5), s[*p](1), s[(i)](2), s[c](4), t.fs[i](7), m[k](3), [][]func(int) int{s}[0][i](6), s[i](1)+1, s[q.i](9))\n'
+    + '\tfmt.Println(Max[int](1, 2), Max[float64](1, 2.5), Box[int](Box[int]{3}).v)\n\tdefer s[i](0)\n\tgo s[i](0)';
+  assert.equal(out(main(body, pre, FMT)), '10 2 4 8 14 6 12 3 18\n2 2.5 3\n');
+  // 添字にできない書き方（型）は、型引数のまま調べる
+  assert.match(fail(main('\ts := []func(){}\n\ts[int]()')).go, /s|int/);
+});
+
+test('型の決まっていない定数のシフト（台帳 XR-071）：1 << i の 1 は、使われる所の型になる。小数になる所ではエラー', () => {
+  const body = '\ti := 3\n\tvar m uint32 = 0xff\n\tm &^= 1 << i\n\tm |= 1 << (i + 1)\n\tvar u8 uint8 = 1 << i\n\tu8 += ^(1 << i) & 3\n\tx := 1<<i | 1\n\tvar big uint64 = 1 << (i + 60)\n'
+    + '\tfmt.Printf("%d %T %d %T %d %T %d %v %v %v\\n", m, m, u8, u8, x, x, big, uint16(1<<i), min(1<<i, 5), 1<<i == 8)';
+  assert.equal(out(main(body, '', FMT)), '247 uint32 11 uint8 9 int 9223372036854775808 8 5 true\n');
+  const err = (stmt) => fail(main(`\ti := 2\n\t${stmt}`))?.go;
+  assert.equal(err('var f float64 = 1 << i\n\t_ = f'), 'invalid operation: shifted operand 1 (type float64) must be integer');
+  assert.equal(err('f := 1.5\n\tf += 1 << i'), 'invalid operation: shifted operand 1 (type float64) must be integer');
+  assert.equal(err('_ = float64(1 << i)'), 'invalid operation: shifted operand 1 (type float64) must be integer');
+  assert.equal(err('var s string = 1 << i\n\t_ = s'), 'cannot use 1 << i (untyped int value) as string value in variable declaration');
+  assert.equal(err('var u uint8 = 256 << i\n\t_ = u'), '256 (untyped int constant) overflows uint8');
+  assert.equal(err('var u uint8 = -1 << i\n\t_ = u'), '-1 (untyped int constant) overflows uint8');
+  assert.equal(err('_ = 1.5 << i'), 'invalid operation: shifted operand 1.5 (untyped float constant) must be integer');
+  assert.equal(err('_ = "a" << i'), 'invalid operation: shifted operand "a" (untyped string constant) must be integer');
+  assert.equal(err('var f float64 = 2\n\t_ = f * (1 << i)'), 'invalid operation: shifted operand 1 (type float64) must be integer');
+  assert.equal(err('_ = min(1.5, 1<<i)'), 'invalid operation: shifted operand 1 (type float64) must be integer');
+});
+
+test('定数の文字列の添字（台帳 XR-071）："-0+"[d+1] は byte。定数どうしでも結果は定数ではない。範囲の外は、定数ならコンパイルエラー、変数ならパニック', () => {
+  const body = '\td := 1\n\tconst signs = "-0+"\n\tc := "-0+"[d+1]\n\tvar b byte = "ab"[1] + 200\n\tfmt.Printf("%c %T %d %v %v\\n", c, c, b, signs[d], "hello"[d:])';
+  assert.equal(out(main(body, '', FMT)), '+ uint8 42 48 ello\n');
+  assert.equal(fail(main('\t_ = "abc"[5]')).go, 'invalid argument: index 5 out of bounds [0:3]');
+  assert.equal(runFail(main('\td := 5\n\t_ = "abc"[d]')).cause.go.split('\n')[0], 'panic: runtime error: index out of range [5] with length 3');
+  assert.match(fail(main('\tconst c = "abc"[1]\n\t_ = c')).go, /is not constant/);
+});
+
+test('組み込みの print・println・panic の小数は、Go 1.27 と同じいちばん短い形（2.5・1e+21・float32 は 0.1）', () => {
+  const r = runGo(main('\tf := 2.5\n\tvar g float32 = 0.1\n\tprintln(f, g, 1e21, f/0, 100000.0)'));
+  assert.equal(r.stderr, '2.5 0.1 1e+21 +Inf 100000\n');
+  assert.equal(runFail(main('\tpanic(2.5)')).cause.go.split('\n')[0], 'panic: 2.5');
+});
+
+test('log と出し先（ADR-016）：既定は標準エラー出力。SetOutput・log.New で os.Stdout・*strings.Builder に変えられる。os.Stdout.Write・WriteString', () => {
+  const imports = 'import (\n\t"fmt"\n\t"io"\n\t"log"\n\t"os"\n\t"strings"\n)';
+  const body = '\tlog.SetFlags(log.Lshortfile)\n\tlog.Print("a")\n\tlog.SetOutput(os.Stdout)\n\tlog.SetFlags(log.Lmsgprefix | log.Lshortfile)\n\tlog.SetPrefix("P ")\n\tlog.Println("b", 1)\n'
+    + '\tvar sb strings.Builder\n\tvar w io.Writer = &sb\n\tl := log.New(w, "L:", 0)\n\tl.Printf("%d", 7)\n\tl.SetOutput(os.Stderr)\n\tl.Print("c\\n")\n\tfmt.Fprint(l.Writer(), "d\\n")\n\tfmt.Fprintln(log.Writer(), "e")\n'
+    + '\tn, err := os.Stdout.Write([]byte("wb\\n"))\n\tk, _ := os.Stderr.WriteString("ws\\n")\n\td := log.Default()\n\tfmt.Printf("%q %d %v %d %q %d %v\\n", sb.String(), n, err, k, log.Prefix(), l.Flags(), d.Flags() == log.Flags())';
+  const r = runGo(main(body, '', imports));
+  assert.equal(Buffer.from(r.stdout).toString(), 'main.go:16: P b 1\ne\nwb\n"L:7\\n" 3 <nil> 3 "P " 0 true\n');
+  assert.equal(r.stderr, 'main.go:12: a\nL:c\nd\nws\n');
 });

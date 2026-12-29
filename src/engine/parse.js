@@ -686,15 +686,46 @@ class Converter {
       case 'ParameterizedExpr': {
         // 型引数を書いた総称関数（Max[int]）：名前に型引数の並びを付ける
         // iter.Seq[int](f)：パッケージの総称型への変換（P8-005）。パッケージの総称関数（slices.Max[int]）は検査が「まだ」にする
+        // `@lezer/go` は、添字で取り出した関数の呼び出し s[i](x)・t.fs[i](x) も、同じ形（型引数）に読む。名前が変数かどうかは
+        // 検査でないと分からないので、添字として読んだ形（asIndex）も付けておき、検査が選ぶ（台帳 XR-071）
+        const targs = this.kids(k[1]);
+        const index = targs.length === 1 ? this.typeAsExpr(targs[0]) : null;
+        const asIndex = index && this.node('MemberExpression', n.from, n.to, { object: this.expr(k[0]), property: index, computed: true });
+        const withIndex = (node) => { if (asIndex) Object.defineProperty(node, 'asIndex', { value: asIndex, enumerable: false }); return node; };
         if (k[0].name === 'SelectorExpr' && this.kids(k[0]).every(x => x.name === 'VariableName' || x.name === 'FieldName')) {
-          return this.node('TypeExpr', n.from, n.to, { kind: 'inst', name: this.text(k[0]), qualified: true, args: this.kids(k[1]).map(t => this.type(t)) });
+          return withIndex(this.node('TypeExpr', n.from, n.to, { kind: 'inst', name: this.text(k[0]), qualified: true, args: targs.map(t => this.type(t)) }));
         }
-        if (k[0].name !== 'VariableName') throw this.unsupported('パッケージの総称関数', n, 'generic functions of packages');
-        return this.node('Identifier', n.from, n.to, { name: this.text(k[0]), typeArgs: this.kids(k[1]).map(t => this.type(t)) });
+        if (k[0].name !== 'VariableName') {
+          if (asIndex) return asIndex;   // a.b.c[i](x)：総称関数ではありえないので、添字
+          throw this.unsupported('パッケージの総称関数', n, 'generic functions of packages');
+        }
+        return withIndex(this.node('Identifier', n.from, n.to, { name: this.text(k[0]), typeArgs: targs.map(t => this.type(t)) }));
       }
     }
     if (this.isTypeNode(n)) return this.type(n);
     throw this.unsupported(`式（${n.name}）`, n, `expression (${n.name})`);
+  }
+
+  /** 型として読まれた添字（s[i](x) の i・a.b・*p・(i)）を、式として読み直す。式にならない形（[]int など）は null */
+  typeAsExpr(n) {
+    const k = this.kids(n);
+    switch (n.name) {
+      case 'TypeName': case 'VariableName': return this.ident(n);
+      case 'QualifiedType':
+        return this.node('MemberExpression', n.from, n.to, { object: this.ident(k[0]), property: this.ident(k[1]), computed: false });
+      case 'PointerType': {
+        const arg = this.typeAsExpr(k[0]);
+        return arg && this.node('UnaryExpression', n.from, n.to, { operator: '*', prefix: true, argument: arg });
+      }
+      case 'ParenthesizedType': {
+        const e = this.typeAsExpr(k[0]);
+        if (!e) return null;
+        const p = { ...e, loc: this.pm.loc(n.from), end: this.pm.end(n.to), range: [this.orig(n.from), this.orig(n.to)], paren: true };
+        this.textRange.set(p, [n.from, n.to]);
+        return p;
+      }
+    }
+    return null;
   }
 
   isTypeNode(n) {

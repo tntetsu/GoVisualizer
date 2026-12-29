@@ -17,7 +17,7 @@ One ES module with no other dependencies (the shared core and `@lezer/go` are bu
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.5.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.6.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 Download `go-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/GoVisualizer/releases) (tag `go-interpreter-vX.Y.Z`) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './go-interpreter-0.1.5.js';
+import { run } from './go-interpreter-0.1.6.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 `go-interpreter-cli-X.Y.Z.mjs` in the Release (one file with the library bundled in).
 
 ```bash
-node go-interpreter-cli-0.1.5.mjs main.go                    # print the output
-node go-interpreter-cli-0.1.5.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
-node go-interpreter-cli-0.1.5.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
+node go-interpreter-cli-0.1.6.mjs main.go                    # print the output
+node go-interpreter-cli-0.1.6.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
+node go-interpreter-cli-0.1.6.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
 ```
 
 | Option | Meaning |
@@ -69,7 +69,7 @@ node go-interpreter-cli-0.1.5.mjs main.go --trace out.json   # write the trace a
 | `--no-flows` | With `--trace`, leave out the goroutine snapshot (`flows`) of each event |
 | `--version` | Print the version |
 
-Without an input file, `main.stdin` is read if it exists. The program's output goes to standard output; `print`/`println` output, errors and the event count go to standard error. English errors look like the real tools (`./main.go:4:2: declared and not used: x` for syntax and compile errors, `panic: runtime error: index out of range [5] with length 3` for panics). The exit code is the program's own when it finishes normally (0 or the argument of `os.Exit`), 2 for a panic or deadlock (the same as a real program), 1 for syntax/compile errors and the step limit, and 2 for usage errors. Inside the repository, `node scripts/run.mjs` is the same tool.
+Without an input file, `main.stdin` is read if it exists. The program's output goes to standard output; what the program writes to standard error (`log`, `fmt.Fprintln(os.Stderr, …)`, `print`/`println`), errors and the event count go to standard error. English errors look like the real tools (`./main.go:4:2: declared and not used: x` for syntax and compile errors, `panic: runtime error: index out of range [5] with length 3` for panics). The exit code is the program's own when it finishes normally (0 or the argument of `os.Exit`), 2 for a panic or deadlock (the same as a real program), 1 for syntax/compile errors and the step limit, and 2 for usage errors. Inside the repository, `node scripts/run.mjs` is the same tool.
 
 ## API
 
@@ -103,10 +103,10 @@ The result `{ status, source, trace, output, consoleLogs, error, exitCode, stder
 | `status` | `'ok'`, `'syntax-error'` (syntax errors, compile errors, syntax and packages not supported yet), `'runtime-error'` (panics, deadlocks, …), `'step-limit'`, `'internal-error'` (an engine bug; please report it) |
 | `trace` | Array of events (see "Trace format"). On errors, the events up to the stop. Empty for `syntax-error` |
 | `output` | Lines of standard output (bytes read as UTF-8 and split at newlines; a last line without a newline is still a line) |
-| `consoleLogs` | Output fragments `{ atIndex, level: 'log', text, eol }`. `atIndex` is the position of the event that printed |
+| `consoleLogs` | Output fragments `{ atIndex, level, text, eol }`. `level` is `'log'` for standard output and `'error'` for standard error (since 0.1.6; in the order written). `atIndex` is the position of the event that printed |
 | `error` | `null`, or `{ type, message, line, column }` (table below). Only for `panic(v)` it also has `value` (the `toJSON` of the value given to `panic`). `message` is the text without the kind and line (the wording may change between versions) |
 | `exitCode` | 0 when the program finishes normally, or the argument of `os.Exit` (0–255). `null` when it stopped with an error |
-| `stderr` | Lines printed by `print`/`println` (which the real program writes to standard error; panic messages are not included) |
+| `stderr` | Lines written to standard error (`log`, `fmt.Fprint*(os.Stderr, …)`, `os.Stderr.Write*`, `print`/`println`; panic messages are not included) |
 | `races` | Possible data races `[{ variable, write, loc, flow, prev: { write, loc, flow }, atIndex }]` (see "Goroutines") |
 
 | What happened | `status` | `error.type` | `error.message` (`'en'`) |
@@ -305,10 +305,11 @@ The following examples work with the real go (go1.27.4) but not in this interpre
 | `x := 1i\nprintln(x)` | Complex numbers | Unsupported |
 | `import . "strings"\n\nfunc main() {\n\tprintln(ToUpper("a"))\n}` | `import .` | Unsupported |
 | `import "strings"\n\nfunc main() {\n\tvar b strings.Builder\n\tw := b.WriteString\n\tw("x")\n}` | Using a method of a package type as a value | Unsupported |
-| `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`, `bytes`, `regexp`, `encoding/json`, `context`, `sync/atomic`, … Only 21 packages can be used ("Standard package count" below) | Unsupported |
+| `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`, `bytes`, `regexp`, `encoding/json`, `context`, `sync/atomic`, … Only 22 packages can be used ("Standard package count" below) | Unsupported |
 | `import "sync"\n\nfunc main() {\n\tvar once sync.Once\n\tonce.Do(func() {})\n}` | `sync.Once`, `sync.RWMutex`, `sync.Map`, … (`WaitGroup` and `Mutex` can be used) | Unsupported |
-| `import "io"\n\nfunc main() {\n\tvar w io.Writer\n\t_ = w\n}` | `io.Writer` and other types of usable packages that are not supported yet | Unsupported |
-| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | Functions, types, constants, variables and methods of usable packages that are not there yet (`strings.Cut`, `math.Exp`, `slices.Replace`, `time.Now`, `fmt.Fprintln`, `os.Args`, `Peek` of `bufio.Reader`, `rand.NormFloat64`, v2's `rand.ChaCha8`, …; see "Standard package count" below) | Unsupported |
+| `import "io"\n\nfunc main() {\n\tvar w io.ReadWriter\n\t_ = w\n}` | `io.ReadWriter` and other types of usable packages that are not supported yet (`io.Reader` and `io.Writer` can be used) | Unsupported |
+| `import (\n\t"fmt"\n\t"os"\n)\n\ntype W struct{}\n\nfunc (W) Write(p []byte) (int, error) { return len(p), nil }\n\nfunc main() {\n\tfmt.Fprintln(W{}, os.Stdout == nil)\n}` | Writing to your own `io.Writer` (`fmt.Fprint*`, `log.New` and `log.SetOutput` accept `os.Stdout`, `os.Stderr` and `*strings.Builder`; 0.1.6) | Unsupported |
+| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | Functions, types, constants, variables and methods of usable packages that are not there yet (`strings.Cut`, `math.Exp`, `slices.Replace`, `time.Now`, `fmt.Fscan`, `log.Output`, `os.Args`, `Peek` of `bufio.Reader`, `rand.NormFloat64`, v2's `rand.ChaCha8`, …; see "Standard package count" below) | Unsupported |
 | `import "math/rand"\n\ntype S struct{}\n\nfunc (S) Int63() int64 { return 1 }\nfunc (S) Seed(int64)    {}\n\nfunc main() {\n\tprintln(rand.New(S{}).Intn(3))\n}` | Passing your own `rand.Source` to `rand.New` (`rand.NewSource` and v2's `rand.NewPCG` work; 0.1.2) | Unsupported |
 | `import "math/rand/v2"\n\nfunc main() {\n\tr := rand.New(rand.NewPCG(1, 2))\n\tprintln(r.N(10))\n}` | Generic methods (Go 1.27's `(*rand.Rand).N`, …; the package function `rand.N` works) | Unsupported |
 | `c := complex(1, 2)\nprintln(real(c))` | The built-in functions `complex`, `real` and `imag` | Unsupported |
@@ -323,11 +324,11 @@ We took the standard packages and their exported names from the real go (`go lis
 
 | Target | Taken from Go with | Usable | Says "not supported yet" | Says the name is missing (misleading) |
 |---|---|---|---|---|
-| Standard packages (180, excluding `internal` and `vendor`) | `go list std` | 21 | 159 | — |
-| Functions, types, constants and variables of usable packages | `go/doc` | 218 | 794 | 0 |
-| Methods of types of usable packages | `go/doc` | 98 | 232 | 0 |
+| Standard packages (180, excluding `internal` and `vendor`) | `go list std` | 22 | 158 | — |
+| Functions, types, constants and variables of usable packages | `go/doc` | 251 | 788 | 0 |
+| Methods of types of usable packages | `go/doc` | 118 | 228 | 0 |
 
-The usable packages are `bufio`, `cmp`, `container/heap`, `container/list`, `errors`, `fmt`, `io`, `iter`, `maps`, `math`, `math/rand`, `math/rand/v2`, `os`, `runtime`, `slices`, `sort`, `strconv`, `strings`, `sync`, `time` and `unicode` (21 packages, each only partly).
+The usable packages are `bufio`, `cmp`, `container/heap`, `container/list`, `errors`, `fmt`, `io`, `iter`, `log`, `maps`, `math`, `math/rand`, `math/rand/v2`, `os`, `runtime`, `slices`, `sort`, `strconv`, `strings`, `sync`, `time` and `unicode` (22 packages, each only partly).
 
 In 0.1.0, 717 names (and 72 methods) that exist in Go were reported as missing (`undefined: strings.Cut`). A learner may take that for their own mistake, so 0.1.1 gives the engine the list of real names (`src/engine/std-names.js`, written by `library-limits.mjs extract`) and reports them as not supported yet ([ADR-012](adr/ADR-012-interpreter-library.md), addendum).
 
@@ -342,7 +343,7 @@ In 0.1.0, 717 names (and 72 methods) that exist in Go were reported as missing (
 | Addresses | Fake addresses (`%p` and the addresses in panic values differ from Go; the same on every run) |
 | Call depth | Deep recursion works, but beyond the limit you get `StackOverflow` (real Go goes deeper) |
 | Run length | Stops at `maxSteps` (default 100,000 events). The whole trace is kept in memory, so a larger limit uses much memory |
-| Output | Standard output bytes are read as UTF-8 (non-UTF-8 bytes become replacement characters). `print`/`println` go to `stderr` |
+| Output | Standard output bytes are read as UTF-8 (non-UTF-8 bytes become replacement characters). Standard error (`log`, `fmt.Fprint*(os.Stderr, …)`, `print`/`println`) goes to `stderr`. The date and time of `log` come from a simulated clock (starting at 2009-11-10 23:00:00 UTC; [ADR-016](adr/ADR-016-log-and-stderr.md)) |
 | Concurrency of the call | The run is synchronous to the end (`run` blocks until it returns). To keep a page responsive during long runs, call it in a Web Worker |
 
 ## Versions and change log
@@ -359,6 +360,7 @@ Old versions are not fixed (a bug fix is a new PATCH). The contents of a version
 | Version | Date | Changes |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | First version. Shared core `multilang-core-2026.12.08` |
+| 0.1.6 | 2026-12-29 | `log` (`Print`, `Fatal` and `Panic` in their three forms, `SetFlags`, `SetPrefix`, `SetOutput`, `log.New`, `log.Default` and the methods of `*log.Logger`), `fmt.Fprint`, `Fprintf`, `Fprintln`, `os.Stdout`, `os.Stderr` and `io.Writer` can be used ([ADR-016](adr/ADR-016-log-and-stderr.md)). Standard error goes into `consoleLogs` with `level: 'error'` (`print`/`println` too). Fixed two cases that gave a wrong answer without an error: argument indexes in `fmt.Printf` (`%[1]d %#[1]x`; it printed a `%!…` string) and printing `time.Time{}` (it printed `{0 0}`). Fixed four correct programs that stopped: a struct with a map keyed by a type declared later (an internal error), calling a function taken by index `s[i](x)`, `m \|= 1 << i` with `m` a `uint32` (the type of an untyped constant shift is decided where it is used), and indexing a constant string `"-0+"[d+1]`. The built-in `print`, `println` and `panic` now write floats as Go 1.27 does (`2.5`; it was `+2.500000e+000`) |
 | 0.1.5 | 2026-12-28 | `IndexFunc`, `ContainsFunc`, `Insert`, `Delete`, `DeleteFunc`, `Compact`, `Concat`, `MaxFunc` and `MinFunc` of `slices` can be used. Pointers to struct and array elements (`&s[0]`) now see writes by `copy`, `clear` and an `append` that fits the capacity (they kept the old value before). Type mismatches in arguments to `slices` functions give the same message as Go, and `slices.Contains([]any{1}, s)`, which Go rejects, is rejected. Slicing with a negative index (`s[n:]`) gives the same panic message as Go, and a string `t[n:]` is no longer accepted |
 | 0.1.4 | 2026-12-27 | `slices.Clone` (copies the elements of a slice into a new array; `nil` stays `nil`, and the capacity matches Go) can be used |
 | 0.1.3 | 2026-12-12 | `container/list` (a doubly linked list, translated from Go's list.go; [ADR-015](adr/ADR-015-container-list.md)) can be used. For an unexported field of a package type with a method whose name differs only in case (`l.len` and `Len`), the error now says `but does have method Len`, as Go does. Added `container/list` to the license notice at the top of the bundle |

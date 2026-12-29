@@ -30,9 +30,9 @@ import {
 } from './values.js';
 import { growCap, sizeof, roundupsize } from './sizes.js';
 import { STACK_BUF_BYTES, MAX_IMPLICIT_STACK } from './escape.js';
-import { callPackage, strconvSentinel, cmpCompare } from './builtins.js';
+import { callPackage, strconvSentinel, cmpCompare, osFile } from './builtins.js';
 import { OS_FILE, TIME_TIME } from './packages.js';
-import { resetAddrs } from './fmt.js';
+import { resetAddrs, formatFloatV } from './fmt.js';
 import { RaceDetector } from './race.js';
 
 /**
@@ -116,6 +116,7 @@ export function createRuntime(recorder, ast, { stdin = '', optimize = true, rand
   resetIds();
   resetAddrs();
   const decoder = new TextDecoder('utf-8');
+  const errDecoder = new TextDecoder('utf-8');
   const rt = {
     recorder, ast,
     global: new GoScope(null, 'global'),
@@ -141,6 +142,15 @@ export function createRuntime(recorder, ast, { stdin = '', optimize = true, rand
       for (const b of bytes) rt.stdout.push(b);
       const text = decoder.decode(bytes, { stream: true });
       if (text) recorder.write(text);
+    },
+    /**
+     * Go の文字列（バイトの列）を標準エラー出力に書く（log・fmt.Fprint*(os.Stderr)・組み込みの print・println）。
+     * コンソールには、標準出力と同じ並びに、エラーの行として出す（ADR-016 の 4）
+     */
+    writeErr(s) {
+      rt.stderr += s;
+      const text = errDecoder.decode(Uint8Array.from(s, c => c.charCodeAt(0)), { stream: true });
+      if (text) recorder.write(text, 'error');
     },
   };
   return rt;
@@ -753,6 +763,7 @@ function* timeCall(p, rt) {
   const ch = makeChan(chanOf(TIME_TIME, 'recv'), 1);
   rt.sched.addTimer(Math.max(d, 0), () => {
     const t = makeStruct(TIME_TIME);
+    t.fields.wall = 1n << 63n;   // 本物の hasMonotonic の印（ゼロ値と区別する。IsZero が false）
     t.fields.ext = rt.sched.now;
     if (ch.recvq.length) { const w = dequeue(ch.recvq); rt.sched.ready(w.g, { idx: w.idx, value: t, ok: true }); }
     else { noteHeapWrite(); ch.buf.push(t); ch.bufFrom.push(null); }
@@ -1293,6 +1304,7 @@ function pkgFuncValue(name, rt) {
 
 /** パッケージの変数の値（os.Stdin は実行ごとに 1 つの *os.File。strconv.ErrSyntax・ErrRange・io.EOF） */
 function pkgVarValue(name, rt) {
+  if (name === 'os.Stdout' || name === 'os.Stderr') return osFile(rt, name);
   if (name !== 'os.Stdin') return strconvSentinel(rt, name);
   return (rt.osStdin ??= ptrTo(makeStruct(OS_FILE)));
 }
@@ -1693,6 +1705,12 @@ function pkgCtx(node, rt, d, cd) {
       p.value = box(en, T.string);
       return p;
     },
+    // 値が Go の文字列（バイトの列）s のパニック（log.Panic。panic(s) と同じ）
+    textPanic: (s) => {
+      const p = new GoPanic('custom', `panic が呼ばれました：${decodeText(s)}`, node?.loc, `panic: ${decodeText(s)}`);
+      p.value = box(s, T.string);
+      return p;
+    },
     // runtime error: の付かないパニック（値は error。sort.Slice の reflect: call of Swapper …）
     errorPanic: (ja, en) => {
       const p = new GoPanic('custom', ja, node?.loc, `panic: ${en}`);
@@ -1967,7 +1985,7 @@ function* builtin(p, env, rt, d, cd) {
     case 'recover': return doRecover(env.fn?.deferState);
     case 'print': case 'println': {
       const parts = args.map((a, i) => printText(a, node.arguments[i].gtype));
-      rt.stderr += name === 'println' ? `${parts.join(' ')}\n` : parts.join('');
+      rt.writeErr(name === 'println' ? `${parts.join(' ')}\n` : parts.join(''));
       return undefined;
     }
     case 'min': case 'max': {
@@ -2013,16 +2031,10 @@ function* panicText(v, rt, d, cd, loc) {
   return `(${typeString(t, true)}) 0xc000012345`;
 }
 
-/** print・println の書き方（小数は +1.500000e+000） */
+/** print・println の書き方（小数は、いちばん短い %g の形。Go 1.27 から） */
 function printText(v, t) {
-  if (isFloat(t)) {
-    if (Number.isNaN(v)) return 'NaN';
-    if (!Number.isFinite(v)) return v > 0 ? '+Inf' : '-Inf';
-    const s = v.toExponential(6);
-    const [m, e] = s.split('e');
-    const ex = Number(e);
-    return `${v >= 0 ? '+' : ''}${m}e${ex < 0 ? '-' : '+'}${String(Math.abs(ex)).padStart(3, '0')}`;
-  }
+  // 小数は、本物のランタイム（runtime/print.go の printfloat64・printfloat32。Go 1.27）と同じく、いちばん短い %g の形（2.5・1e+21）
+  if (isFloat(t)) return formatFloatV(v, under(t).bits, 'g', -1);
   if (v === null) return '0x0';
   return String(v);
 }

@@ -79,7 +79,26 @@ const READ_SIG = f([bytes], [T.int, ERROR]);
 export const IO_READER = named('io.Reader', ifaceOf([{ name: 'Read', type: READ_SIG }]));
 /** os.File（中身は見せない）。os.Stdin は *os.File。Read は評価器の中で動く（native） */
 export const OS_FILE = named('os.File', structOf([]));
-nativeMethods(OS_FILE, [['Read', READ_SIG]], true);
+nativeMethods(OS_FILE, [['Read', READ_SIG], ['Write', READ_SIG], ['WriteString', f([T.string], [T.int, ERROR])]], true);
+/**
+ * io.Writer（Write を持つインターフェース）。fmt.Fprint*・log.New・log.SetOutput が受け取る。評価器が書けるのは
+ * os.Stdout・os.Stderr（*os.File）と *strings.Builder（ほかは実行のときに断る。ADR-016 の 1）
+ */
+export const IO_WRITER = named('io.Writer', ifaceOf([{ name: 'Write', type: READ_SIG }]));
+/**
+ * log.Logger（ADR-016 の 5）：小文字の 3 つのフィールド（接頭辞・旗・出し先）。検査は外から使わせない。メソッドは評価器の中で動く（native）
+ */
+export const LOG_LOGGER = named('log.Logger', structOf([{ name: 'prefix', type: T.string }, { name: 'flag', type: T.int }, { name: 'out', type: IO_WRITER }]));
+const LOG_PRINTS = ['Print', 'Println', 'Fatal', 'Fatalln', 'Panic', 'Panicln'];
+const LOG_PRINTFS = ['Printf', 'Fatalf', 'Panicf'];
+/** log の関数と *log.Logger のメソッドで同じ形のもの（名前 → 型） */
+const logFuncs = () => [
+  ...LOG_PRINTS.map(n => [n, f([sliceOf(ANY)], [], true)]),
+  ...LOG_PRINTFS.map(n => [n, f([T.string, sliceOf(ANY)], [], true)]),
+  ['SetFlags', f([T.int], [])], ['Flags', f([], [T.int])], ['SetPrefix', f([T.string], [])], ['Prefix', f([], [T.string])],
+  ['SetOutput', f([IO_WRITER], [])], ['Writer', f([], [IO_WRITER])],
+];
+nativeMethods(LOG_LOGGER, logFuncs(), true);
 /**
  * strings.Reader（本物と同じく、小文字のフィールド s（読む文字列）・i（読んだ位置。バイト）・prevRune（ReadRune の前の位置。ほかは -1）を持つ）。
  * strings.NewReader で作る。ゼロ値は空の文字列を読む。検査は外から s・i・prevRune を使わせない。
@@ -182,7 +201,14 @@ nativeMethods(TIME_DURATION, [
   ['String', f([], [T.string])], ['Seconds', f([], [T.float64])], ['Minutes', f([], [T.float64])], ['Hours', f([], [T.float64])],
   ['Milliseconds', f([], [T.int64])], ['Microseconds', f([], [T.int64])], ['Nanoseconds', f([], [T.int64])],
 ], false);
-export const TIME_TIME = named('time.Time', structOf([{ name: 'wall', type: T.uint64 }, { name: 'ext', type: T.int64 }]));
+/** time.Location（Time の loc の指す先。中身は見せない。地域の時刻は扱わない） */
+export const TIME_LOCATION = named('time.Location', structOf([]));
+/**
+ * time.Time：中身は本物と同じ形の 3 つのフィールド（wall・ext・loc）。エンジンは ext に仮の時計の時刻（ナノ秒）だけを入れる。
+ * String は fmt が呼ぶ（ゼロ値は 0001-01-01 00:00:00 +0000 UTC。XR-071）
+ */
+export const TIME_TIME = named('time.Time', structOf([{ name: 'wall', type: T.uint64 }, { name: 'ext', type: T.int64 }, { name: 'loc', type: pointerTo(TIME_LOCATION) }]));
+nativeMethods(TIME_TIME, [['String', f([], [T.string])], ['IsZero', f([], [T.bool])]], false);
 const dur = (value) => ({ const: true, kind: 'int', type: TIME_DURATION, value });
 
 /** パッケージ → 名前 → { type }（関数）か { const, type, value }（定数）か { isType, type }（型）か { pkgVar, type }（変数） */
@@ -273,6 +299,9 @@ export const PACKAGES = {
     Sprint: { type: f([anys], [T.string], true) },
     Sprintln: { type: f([anys], [T.string], true) },
     Errorf: { type: f([T.string, anys], [ERROR], true) },
+    Fprintln: { type: f([IO_WRITER, anys], [T.int, ERROR], true) },
+    Fprint: { type: f([IO_WRITER, anys], [T.int, ERROR], true) },
+    Fprintf: { type: f([IO_WRITER, T.string, anys], [T.int, ERROR], true) },
     Scan: { type: f([anys], [T.int, ERROR], true) },
     Scanln: { type: f([anys], [T.int, ERROR], true) },
     Stringer: { isType: true, type: FMT_STRINGER },
@@ -378,7 +407,25 @@ export const PACKAGES = {
   },
   os: {
     Exit: { type: f([T.int], []) },
+    File: { isType: true, type: OS_FILE },
     Stdin: { pkgVar: true, type: pointerTo(OS_FILE) },
+    Stdout: { pkgVar: true, type: pointerTo(OS_FILE) },
+    Stderr: { pkgVar: true, type: pointerTo(OS_FILE) },
+  },
+  // log（ADR-016）：書式は本物の log.go の写し。日付と時刻は仮の時計
+  log: {
+    Logger: { isType: true, type: LOG_LOGGER },
+    New: { type: f([IO_WRITER, T.string, T.int], [pointerTo(LOG_LOGGER)]) },
+    Default: { type: f([], [pointerTo(LOG_LOGGER)]) },
+    ...Object.fromEntries(logFuncs().map(([name, type]) => [name, { type }])),
+    Ldate: { const: true, kind: 'int', value: 1n },
+    Ltime: { const: true, kind: 'int', value: 2n },
+    Lmicroseconds: { const: true, kind: 'int', value: 4n },
+    Llongfile: { const: true, kind: 'int', value: 8n },
+    Lshortfile: { const: true, kind: 'int', value: 16n },
+    LUTC: { const: true, kind: 'int', value: 32n },
+    Lmsgprefix: { const: true, kind: 'int', value: 64n },
+    LstdFlags: { const: true, kind: 'int', value: 3n },
   },
   bufio: {
     NewScanner: { type: f([IO_READER], [pointerTo(BUFIO_SCANNER)]) },
@@ -396,6 +443,7 @@ export const PACKAGES = {
   io: {
     EOF: { pkgVar: true, type: ERROR },
     Reader: { isType: true, type: IO_READER },
+    Writer: { isType: true, type: IO_WRITER },
   },
   'math/rand': {
     Source: { isType: true, type: RAND_SOURCE },

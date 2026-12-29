@@ -1,6 +1,6 @@
 # GoVisualizer 開発計画書（初版 2026-12-01）
 
-<!-- 反映済み: ADR-015 -->
+<!-- 反映済み: ADR-016 -->
 
 Go のプログラムの実行過程を可視化する。出発点は [PyVisualizer の docs/multilang-plan.md](../../PyVisualizer/docs/multilang-plan.md) の 4.4 節（範囲・値の表現・正解の取り方）。始め方は [start-plan.md](start-plan.md)（2026-12-01 に決めた。段階 S・L とループの設計）。
 
@@ -52,6 +52,7 @@ Go のプログラムの実行過程を可視化する。出発点は [PyVisuali
 | **9. 共通化（再帰の深さ・記録の時間・メモリ）** | 各言語に写したトランポリンの駆動役・書き込みの追跡を共通コアへ、画面の呼び出しツリーを深い再帰に強く（台帳 XR-030。XR-019・XR-021 を閉じる）。RsVisualizer より先 | 人とのセッション（共有の土台なので） | 各言語のトレースがまとめる前と後で同一性の形まで同じ、`check-siblings --all`、各言語の深さの上限をそろえて上げる | **共通コア・画面・Go は済み**（12-04。JSInterpreter の ADR-019。Go の深さの上限は 3,000 段に戻した）。Python・Java・C/C++ はそれぞれのセッションで移す（田中さんの判断。手順は [write-tracking-core-plan.md](write-tracking-core-plan.md) の 7 節） |
 | **10. インタープリター単体の配布（go-interpreter）** | エンジンを画面とは別に Go のインタープリター単体（`go-interpreter.js` と CLI。タグ `go-interpreter-vX.Y.Z`）として配る。Py・Java・C/C++ に続く 4 つ目（計画は [library-plan.md](library-plan.md)、使い方は [library.md](library.md)） | 人とのセッション（ほかの 3 言語と同じ。API と値の JSON の形を決めるので） | ADR-012 の 3 つの例・`tests/library.test.js`（配布物とソースで全部の題材が同じ・内部が漏れない・Known Limitations の例が本当に扱えない・標準パッケージの数え上げが今のエンジンと同じ） | **0.1.0 を作った**（12-12。[ADR-012](adr/ADR-012-interpreter-library.md)）。panic の種類 `other` を runtime.Error に沿って分け直した（画面は変えない）。npm には出さず、Pages の `lib/` と GitHub の Release で配る |
 | **11. 標準ライブラリの足し（container/heap・math/rand・container/list）** | 優先度つきキュー（`container/heap`。台帳 XR-049 の Go の分）と、種を決められる乱数（`math/rand`・`math/rand/v2`。台帳 XR-051）。本物の標準ライブラリを 1 行ずつ写し、利用者のメソッドを呼ぶ順・乱数の列を本物とそろえる | 人とのセッション（ADR を決めるので） | ADR-013・ADR-014 の例・本物と比べる題材（161〜166）・`tests/library-limits.json` | **実装した**（12-12。[ADR-013](adr/ADR-013-container-heap.md)・[ADR-014](adr/ADR-014-math-rand.md)）。go-interpreter 0.1.2 に入れる。`container/list`（両方向の連結リスト。台帳 XR-059）は 0.1.3 で実装した（12-12。[ADR-015](adr/ADR-015-container-list.md)。題材 167〜170）。`container/ring` は扱わない。v2 の `ChaCha8` は後回し |
+| **12. ログと標準エラー出力（log）・開発に使っていない題材で見つけた誤り** | `log`・`fmt.Fprint*`・`os.Stdout`・`os.Stderr`・`io.Writer`（台帳 XR-075 の Go の分）。標準エラー出力は、コンソールに出した順に、エラーの行の見た目で出す。`log` の日付と時刻は仮の時計。台帳 XR-071 の 6 つ（`Printf` の引数番号・`time.Time{}` の表示・後で宣言する型の map のキー・`s[i](x)`・`m \|= 1 << i`・`"-0+"[d+1]`） | 人とのセッション（ADR を決めるので） | ADR-016 の例・本物と比べる題材（177〜191。標準エラー出力も比べる）・コンパイルエラー 302〜318 | **実装した**（12-29。[ADR-016](adr/ADR-016-log-and-stderr.md)）。go-interpreter 0.1.6 に入れる |
 
 ## 5. ハーネスの写し（段階 S）
 

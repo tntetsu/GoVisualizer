@@ -2,7 +2,7 @@
 
 次のセッションが続きをするための文書。「0. 最新」の節だけを今の状態に保つ（80 行まで。`tests/docs.test.js`）。セッションの始まりに hook が見せる。
 
-## 0. 最新（2026-12-27。Phase 2〜8 は済み、Phase 5 まで公開。タグの上げの依頼は CLAUDE.md の決まりで進める）
+## 0. 最新（2026-12-29。Phase 2〜8 は済み、Phase 5 まで公開。タグの上げの依頼は CLAUDE.md の決まりで進める）
 
 ### 今の状態
 
@@ -63,12 +63,12 @@
 19. **共通コア・JS のエンジンのタグを `multilang-core-2026.12.15`（81c7ef2）・`multilang-lezer-2026.12.15`（7621bec）に上げた**（12-15、JSInterpreter の feature/js-lezer のセッションの依頼。台帳 XR-060。CLAUDE.md の決まりで進めた）。古い共通コアと新しい共通コアで 511 本 × 日英の 1022 件の止まり方・出力・エラー・トレースがすべて同じ。`coverage:check` と `test:dom`（39 本・2769 件が同じ。新しいタグだけのきれいな作業ツリーで）は通った。先に CppVisualizer の HAR-042 を [HAR-024](harness/HAR-024-siblings-stale-worktrees.md) として写した（a10cc65。田中さん「写してから上げる」）。52156d2 まで push 済み・CI 成功（run 49484527681。依頼元が push した）。台帳 XR-037 の 1 行（145a119）も push 済み。画面の新しいタグ `multilang-2026.12.15`（JS の入力欄だけ）には上げていない（急がない。Go の画面は 39 本とも同じ）。負荷の重いときの `124_time_sleep_main_wait.go` の揺れは 12-27 に直した（[HAR-015](harness/HAR-015-anyorder-missed-by-loop.md) の追記）
 20. **XR-064（`slices.Clone`）：済み。go-interpreter 0.1.4 を Release・公開済み**（12-27。細目は [handoff-history.md](handoff-history.md) の 12-27 の節）
 21. **`tests/library.test.js` の遅さ・JS のエンジンのタグ `multilang-lezer-2026.12.27`：済み、push 済み・CI 成功**（12-27。1c66f01・bb81c9d、run 52122563037。細目は [handoff-history.md](handoff-history.md) の 12-27 の節）。CI のテストの手順は 8 分 5 秒・6 分 34 秒で、前（4 分半〜7 分半）より速くはなっていない（手元では速くなった）
-22. **`slices` の 9 個（`IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc`）：実装して、コミットした（8330384。push 済み・CI 成功）。go-interpreter 0.1.5 を Release・公開済み**（12-27、田中さん「slices の 9 個を進めてください」）。
-   interpreter.js の `slicesStd`・check.js の `inferSlice`（型の推論）・escape.js・題材 172〜176・compile-errors 286〜301・わざと壊す確認（mutation）7 個。前からの誤りも 3 つ直した：要素を指すポインタ（`&s[0]`）から `copy`・`clear`・`append` の書き込みが見えない（values.js の `storeElem`）・負の数の切り出し（`checkSliceBounds`）・`slices` の引数の型が合わないときの文面。
-   `coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（53 通り）は通った（12-28。途中でセッションが落ちたので、1 つずつ流し直した）。`slices` の残り 15 個（`Grow`・`Clip`・`Replace`・`Repeat`・`Chunk`・`IsSorted`・`SortStableFunc` など）はまだ
-23. **CppVisualizer の HAR-043 を [HAR-025](harness/HAR-025-deep-recursion-alone.md) として写した（深い再帰の画面のテストを単独で流す。台帳 XR-066）。コミットした**（12-28）。3 つの確認を新しい形で同時に流し、`test:alone` も通った（空きメモリの最小 約 1.6 GB）。
-   8330384 とまとめて push 済み（7dcc4bc。田中さん「2 つのコミットをまとめて push してください」）・CI 成功（run 52185188073。テストの手順は 6 分 14 秒）。台帳 XR-066 の GoVisualizer の行は「済み」にした（台帳は 8197a91 まで push 済み）。
-   **0.1.5 は Release・公開済み**（12-28。Release `go-interpreter-v0.1.5`（c773ff2）、公開 run 52189735204。公開版で `slices` の関数・英語と日本語の見出し・`lib/` の 0.1.4 と 0.1.5 を確かめた）。0.1.4 との比べは済み：1068 件のうち 38 件が違い、新しい題材（172〜176・286〜300）のほかは題材 03 の箱の番号（id）だけ（`storeElem` で箱を取り替えなくなったため）。英語の画面に残っていた「（元の配列）」は直した（db80731。田中さんの指摘。今回の公開に含めることも許可済み）。共有の画面にも英語表示の残りがある：ヒートマップの「2回 / 6回」・変数の変化の列のツールチップ「（ドラッグで列移動）」（`../JSVisualizer-multilang` の src/views/heatmap/index.js:274・line-trace/index.js:422。台帳 XR-067。田中さんが 2027-01-20 以降に、ほかの修正と同時に直すと決めた。それまで触らない）。ループの指示（`--defer-alone`・`test:alone`）の確かめは次の起動で
+22. **`slices` の 9 個・23. HAR-025（深い再帰の画面のテストを単独で流す）：済み、push 済み・CI 成功。go-interpreter 0.1.5 を Release・公開済み**（12-28。細目は [handoff-history.md](handoff-history.md) の 12-29 に移した節）。`slices` の残り 15 個（`Grow`・`Clip`・`Replace`・`Repeat`・`Chunk`・`IsSorted`・`SortStableFunc` など）はまだ。共有の画面の英語表示の残り（台帳 XR-067）は、田中さんが 2027-01-20 以降に直すと決めた（それまで触らない）
+24. **台帳 XR-071 の 6 つと、XR-075 の Go の分（`log`）：実装して、コミットした。push・Release・公開はまだ（田中さんの確認を取ってから）**（12-29、田中さんの依頼）。版は go-interpreter 0.1.6。
+   XR-071：`fmt.Printf` の引数番号（`%[1]d`。fmt.js の `sprintf` を本物の doPrintf と同じ読み方に）・`time.Time{}` の表示（`String`・`IsZero`）・後で宣言する型の map のキー（検査を後回し）・`s[i](x)`（パーサーが添字の形 `asIndex` も付け、検査が選ぶ）・`m |= 1 << i`（型の決まっていないシフトは使われる所で型が決まる。check.js の `lazyOps`）・`"-0+"[d+1]`。
+   XR-075：[ADR-016](adr/ADR-016-log-and-stderr.md)（このセッションが決めた。**田中さんに見てほしい決定**：扱う範囲・標準エラー出力はコンソールに赤い行で出した順・日付と時刻は仮の時計 2009-11-10 23:00:00 UTC から・組み込みの `println` もコンソールに出す）。`log`・`fmt.Fprint*`・`os.Stdout`・`os.Stderr`・`io.Writer`。共有の画面・共通コアは変えていない。
+   一緒に直した前からの誤り：組み込みの `println`・`panic` の小数（Go 1.27 は `2.5`）・動詞が合わないときの値の書き方（`%!f(int=00004)`）・総称型への変換 `Box[int](x)` の内部の誤り・map のキーが別名のときの文面。突き合わせ（oracle.test.js）は標準エラー出力も比べる。題材 177〜193・compile-errors 302〜319・わざと壊す確認（mutation）15 個。
+   確認：`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（85 通り）・`test:alone` は通った。残り：小数の `%x`（16 進の小数）・`log.Output`・自分で書いた `io.Writer`・`time.Now` はまだ。台帳は XR-071 を done、XR-075 は Go の行にチェック（4 つとも付いたら done）
 
 ### 利用者とのやり取りで決まっていること
 

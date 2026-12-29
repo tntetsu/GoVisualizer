@@ -1044,6 +1044,196 @@
      "generic": true
     }
    ],
+   "log": [
+    {
+     "name": "Default",
+     "kind": "func"
+    },
+    {
+     "name": "Fatal",
+     "kind": "func"
+    },
+    {
+     "name": "Fatalf",
+     "kind": "func"
+    },
+    {
+     "name": "Fatalln",
+     "kind": "func"
+    },
+    {
+     "name": "Flags",
+     "kind": "func"
+    },
+    {
+     "name": "LUTC",
+     "kind": "const"
+    },
+    {
+     "name": "Ldate",
+     "kind": "const"
+    },
+    {
+     "name": "Llongfile",
+     "kind": "const"
+    },
+    {
+     "name": "Lmicroseconds",
+     "kind": "const"
+    },
+    {
+     "name": "Lmsgprefix",
+     "kind": "const"
+    },
+    {
+     "name": "Logger",
+     "kind": "type"
+    },
+    {
+     "name": "Lshortfile",
+     "kind": "const"
+    },
+    {
+     "name": "LstdFlags",
+     "kind": "const"
+    },
+    {
+     "name": "Ltime",
+     "kind": "const"
+    },
+    {
+     "name": "New",
+     "kind": "func"
+    },
+    {
+     "name": "Output",
+     "kind": "func"
+    },
+    {
+     "name": "Panic",
+     "kind": "func"
+    },
+    {
+     "name": "Panicf",
+     "kind": "func"
+    },
+    {
+     "name": "Panicln",
+     "kind": "func"
+    },
+    {
+     "name": "Prefix",
+     "kind": "func"
+    },
+    {
+     "name": "Print",
+     "kind": "func"
+    },
+    {
+     "name": "Printf",
+     "kind": "func"
+    },
+    {
+     "name": "Println",
+     "kind": "func"
+    },
+    {
+     "name": "SetFlags",
+     "kind": "func"
+    },
+    {
+     "name": "SetOutput",
+     "kind": "func"
+    },
+    {
+     "name": "SetPrefix",
+     "kind": "func"
+    },
+    {
+     "name": "Writer",
+     "kind": "func"
+    },
+    {
+     "name": "Fatal",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Fatalf",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Fatalln",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Flags",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Output",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Panic",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Panicf",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Panicln",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Prefix",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Print",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Printf",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Println",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "SetFlags",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "SetOutput",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "SetPrefix",
+     "kind": "method",
+     "recv": "Logger"
+    },
+    {
+     "name": "Writer",
+     "kind": "method",
+     "recv": "Logger"
+    }
+   ],
    "maps": [
     {
      "name": "All",
@@ -6095,7 +6285,7 @@
    "io/fs": "unsupported",
    "io/ioutil": "unsupported",
    "iter": "supported",
-   "log": "unsupported",
+   "log": "supported",
    "log/slog": "unsupported",
    "log/syslog": "unsupported",
    "maps": "supported",
@@ -6306,6 +6496,9 @@
    "fmt": {
     "supported": [
      "Errorf",
+     "Fprint",
+     "Fprintf",
+     "Fprintln",
      "Print",
      "Printf",
      "Println",
@@ -6322,9 +6515,6 @@
      "Appendln",
      "FormatString",
      "Formatter",
-     "Fprint",
-     "Fprintf",
-     "Fprintln",
      "Fscan",
      "Fscanf",
      "Fscanln",
@@ -6343,7 +6533,8 @@
    "io": {
     "supported": [
      "EOF",
-     "Reader"
+     "Reader",
+     "Writer"
     ],
     "unsupported": [
      "ByteReader",
@@ -6393,7 +6584,6 @@
      "WriteCloser",
      "WriteSeeker",
      "WriteString",
-     "Writer",
      "WriterAt",
      "WriterTo",
      "LimitedReader.Read",
@@ -6423,6 +6613,57 @@
      "Seq2"
     ],
     "unsupported": [],
+    "undeclared": [],
+    "internal-error": []
+   },
+   "log": {
+    "supported": [
+     "Default",
+     "Fatal",
+     "Fatalf",
+     "Fatalln",
+     "Flags",
+     "LUTC",
+     "Ldate",
+     "Llongfile",
+     "Lmicroseconds",
+     "Lmsgprefix",
+     "Logger",
+     "Lshortfile",
+     "LstdFlags",
+     "Ltime",
+     "New",
+     "Panic",
+     "Panicf",
+     "Panicln",
+     "Prefix",
+     "Print",
+     "Printf",
+     "Println",
+     "SetFlags",
+     "SetOutput",
+     "SetPrefix",
+     "Writer",
+     "Logger.Fatal",
+     "Logger.Fatalf",
+     "Logger.Fatalln",
+     "Logger.Flags",
+     "Logger.Panic",
+     "Logger.Panicf",
+     "Logger.Panicln",
+     "Logger.Prefix",
+     "Logger.Print",
+     "Logger.Printf",
+     "Logger.Println",
+     "Logger.SetFlags",
+     "Logger.SetOutput",
+     "Logger.SetPrefix",
+     "Logger.Writer"
+    ],
+    "unsupported": [
+     "Output",
+     "Logger.Output"
+    ],
     "undeclared": [],
     "internal-error": []
    },
@@ -6667,7 +6908,13 @@
    "os": {
     "supported": [
      "Exit",
-     "Stdin"
+     "File",
+     "Stderr",
+     "Stdin",
+     "Stdout",
+     "File.Read",
+     "File.Write",
+     "File.WriteString"
     ],
     "unsupported": [
      "Args",
@@ -6695,7 +6942,6 @@
      "Executable",
      "Expand",
      "ExpandEnv",
-     "File",
      "FileInfo",
      "FileMode",
      "FindProcess",
@@ -6776,8 +7022,6 @@
      "Signal",
      "StartProcess",
      "Stat",
-     "Stderr",
-     "Stdout",
      "Symlink",
      "SyscallError",
      "TempDir",
@@ -6793,7 +7037,6 @@
      "File.Close",
      "File.Fd",
      "File.Name",
-     "File.Read",
      "File.ReadAt",
      "File.ReadDir",
      "File.ReadFrom",
@@ -6807,9 +7050,7 @@
      "File.Sync",
      "File.SyscallConn",
      "File.Truncate",
-     "File.Write",
      "File.WriteAt",
-     "File.WriteString",
      "File.WriteTo",
      "LinkError.Error",
      "LinkError.Unwrap",
@@ -7231,7 +7472,9 @@
      "Duration.Minutes",
      "Duration.Nanoseconds",
      "Duration.Seconds",
-     "Duration.String"
+     "Duration.String",
+     "Time.IsZero",
+     "Time.String"
     ],
     "unsupported": [
      "ANSIC",
@@ -7325,7 +7568,6 @@
      "Time.ISOWeek",
      "Time.In",
      "Time.IsDST",
-     "Time.IsZero",
      "Time.Local",
      "Time.Location",
      "Time.MarshalBinary",
@@ -7336,7 +7578,6 @@
      "Time.Nanosecond",
      "Time.Round",
      "Time.Second",
-     "Time.String",
      "Time.Sub",
      "Time.Truncate",
      "Time.UTC",

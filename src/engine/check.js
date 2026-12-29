@@ -180,6 +180,8 @@ class Checker {
     this.ast = ast;
     this.errors = [];
     this.pendingBodies = [];
+    this.pendingMapKeys = [];     // 中身がまだ決まっていない型をキーにした map（{ k, node }。決まってから比べられるかを調べる）
+    this.deferMapKeys = false;
     this.resolving = new Map();   // いま中身を決めている型の名前 → 宣言の名前（互いに埋め込み合うインターフェースを見つける）
     this.universe = universe();
     this.pkg = new Env(this.universe, 'package');
@@ -260,7 +262,11 @@ class Checker {
       const t = d.alias ? null : named(d.id.name);
       this.pkg.names.set(d.id.name, { kind: 'type', name: d.id.name, type: t, decl: d });
     }
+    // map のキーが比べられるかは、後で宣言する型（type A struct { m map[K]int } の後の type K …）の中身が決まってから調べる（台帳 XR-071）
+    this.deferMapKeys = true;
     for (const d of typeDecls) if (d.id.name !== 'init' && !d.typeParams) this.guard(() => this.resolveTypeDecl(d, this.pkg), d);
+    this.deferMapKeys = false;
+    this.flushMapKeys();
     // 関数の宣言（シグネチャ）とメソッド。シグネチャで止まると本体を検査しないので、本体の中の「パッケージ.名前」も
     // 使ったことにする（func f(s *textbox.Screen) の中の bufio を「使っていない」と言わない。台帳 XR-045）
     for (const d of ast.body.filter(x => x.type === 'FunctionDeclaration')) {
@@ -372,7 +378,8 @@ class Checker {
       case 'chan': return chanOf(this.resolveType(te.elem, env), te.dir);
       case 'map': {
         const k = this.resolveType(te.key, env);
-        if (!comparable(k)) throw this.error(`map のキーには、== で比べられる型を使います（${typeString(k)} は比べられません）`, te.key, `invalid map key type ${typeString(k)}`);
+        if (unresolvedType(k)) this.pendingMapKeys.push({ k, node: te.key });   // 中身がまだ決まっていない型：決まってから調べる
+        else this.checkMapKey(k, te.key);
         return mapOf(k, this.resolveType(te.elem, env));
       }
       case 'array': {
@@ -446,7 +453,27 @@ class Checker {
     throw new GoUnsupportedError('この型の書き方', te.loc, 'this type syntax');
   }
 
+  /** map のキーの型 k が == で比べられるか */
+  checkMapKey(k, node) {
+    // 文面の型は、本物と同じく書いた名前（別名 type C = D なら C）
+    const name = node.kind === 'name' ? node.name : typeString(k);
+    if (!comparable(k)) throw this.error(`map のキーには、== で比べられる型を使います（${name} は比べられません）`, node, `invalid map key type ${name}`);
+  }
+
+  /** 後回しにした map のキーの検査を行う（型の宣言の中身が決まった後） */
+  flushMapKeys() {
+    const list = this.pendingMapKeys;
+    this.pendingMapKeys = [];
+    for (const { k, node } of list) this.guard(() => { if (!unresolvedType(k)) this.checkMapKey(k, node); });
+  }
+
   resolveTypeDecl(d, env) {
+    try { this.resolveTypeDeclBody(d, env); } finally {
+      if (!this.deferMapKeys && this.resolving.size === 0 && this.pendingMapKeys.length) this.flushMapKeys();
+    }
+  }
+
+  resolveTypeDeclBody(d, env) {
     const entry = env.names.get(d.id.name);
     if (d.alias) {
       if (!entry.type) entry.type = this.resolveType(d.typeExpr, env);
@@ -1312,6 +1339,22 @@ class Checker {
       node.gtype = t; node.constValue = null; x.type = t;
       return;
     }
+    if (x.mode !== 'const' && isNumeric(x.type)) {
+      // 型の決まっていないシフト（1 << i）と、それを含む式：左の定数まで、決まった型 t にする
+      const ops = node.lazyOps;
+      if (ops.shift && !isInteger(t)) {
+        if (!isNumeric(t)) throw fail(null);
+        const a = ops.list[0];
+        throw this.error(`シフトは整数にだけ使えます（${exprString(a.node)} は、ここでは ${typeString(t)} になります）`, a.node, `invalid operation: shifted operand ${exprString(a.node)} (type ${typeString(t)}) must be integer`);
+      }
+      // 中の定数が t に入らないときは、本物と同じくその定数を指す（256 (untyped int constant) overflows uint8）
+      for (const o of ops.list) {
+        this.convertUntypedOr(o, t, (why) => (o.mode === 'const' && (why === 'overflows' || why === 'truncated') ? this.constConvError(o, t, why) : fail(why)));
+      }
+      node.gtype = t;
+      x.type = t;
+      return;
+    }
     if (x.mode !== 'const') {
       // 比べた結果（型の決まっていない bool）
       if (!isBoolean(t)) throw fail(null);
@@ -1343,7 +1386,8 @@ class Checker {
     switch (x.mode) {
       case 'const':
         if (isUntyped(x.type)) {
-          const lit = x.node.type === 'Literal' || (x.node.type === 'Identifier' && ['true', 'false'].includes(x.node.name)) ? '' : ` ${constString(x.val, x.type)}`;
+          // 本物（types2 の operand）は、式の書き方が値と同じなら値を繰り返さない（1・true・-1）
+          const lit = x.node.type === 'Literal' || (x.node.type === 'Identifier' && ['true', 'false'].includes(x.node.name)) || exprString(x.node) === String(constString(x.val, x.type)) ? '' : ` ${constString(x.val, x.type)}`;
           return `${x.type.name} constant${lit}`;
         }
         // 本物と同じく、リテラル（1）は値を繰り返さない（constant of type int）
@@ -1565,6 +1609,11 @@ class Checker {
     }
     // 型の決まっていない値が残っていれば、既定の型にする（1.5 + x の x が untyped のときはない）
     if ((op === '&&' || op === '||') && isUntyped(t)) return { mode: 'value', type: U.bool };
+    if (isUntyped(t) && !cmp && isNumeric(t)) {
+      // 型の決まっていないシフトを含む式（1<<i | 1<<j・1<<i + 1）：型は使われる所で決まる
+      n.lazyOps = { list: [a, b] };
+      return { mode: 'value', type: t };
+    }
     if (isUntyped(t) && !cmp) {
       const dt = defaultType(t);
       this.convertUntyped(a, dt, 'expression');
@@ -1602,6 +1651,15 @@ class Checker {
         if (!r.ok) throw this.error(`定数 ${exprString(n)} は ${typeString(t)} の範囲に入りません`, n, `${exprString(n)} (constant ${v} of type ${typeString(t)}) overflows ${typeString(t)}`);
       }
       return { mode: 'const', type: t, val: v };
+    }
+    // 定数でないシフトの左が型の決まっていない整数の定数（1 << i）：型は、シフトの式を左の値だけに置き換えたときの型になる
+    // （Go の仕様。m |= 1 << i の 1 は m の型、var f float64 = 1 << i の 1 は float64 でエラー）。使われる所で決める（台帳 XR-071）
+    if (a.mode === 'const' && isUntyped(a.type) && !(isNumeric(a.type) && Number.isInteger(Number(a.val)))) {
+      throw this.error('シフトは整数にだけ使えます', n, `invalid operation: shifted operand ${exprString(a.node)} (${this.desc(a)}) must be integer`);
+    }
+    if (isUntyped(a.type) && a.type.cls === 'int' && n.type === 'BinaryExpression') {
+      n.lazyOps = { shift: true, list: [a] };
+      return { mode: 'value', type: a.type };
     }
     if (isUntyped(a.type)) this.convertUntyped(a, T.int, 'shift');
     if (!isInteger(a.type)) throw this.error('シフトは整数にだけ使えます', n, `invalid operation: shifted operand ${exprString(a.node)} (${this.desc(a)}) must be integer`);
@@ -1653,6 +1711,7 @@ class Checker {
       return { mode: 'const', type: x.type, val: v };
     }
     if (op === '!' && isUntyped(x.type)) return { mode: 'value', type: U.bool };
+    if (isUntyped(x.type)) n.lazyOps = { list: [x] };   // ^(1 << i)・-(1 << i)：型は使われる所で決まる
     return { mode: 'value', type: x.type };
   }
 
@@ -1839,17 +1898,15 @@ class Checker {
       case 'slice':
         n.indexKind = 'slice';
         return { mode: 'var', type: u.elem };
-      case 'basic':
-        if (u.cls === 'string') {
-          n.indexKind = 'string';
-          if (x.mode === 'const' && i.mode === 'const') {
-            const s = x.val;
-            if (Number(i.val) >= s.length) throw this.error(`添字 ${i.val} は文字列の範囲の外です`, n.property, `invalid argument: index ${i.val} out of bounds [0:${s.length}]`);
-            return { mode: 'const', type: T.byte, val: BigInt(s.charCodeAt(Number(i.val))) };
-          }
-          if (x.mode === 'const') this.convertUntyped(x, T.string, 'index');
-          return { mode: 'value', type: T.byte };
-        }
+    }
+    // 文字列（型の決まっていない定数の文字列 "-0+"[d+1] も。台帳 XR-071）。定数の文字列の添字も、結果は定数ではない byte（Go の仕様）
+    if (isString(t)) {
+      n.indexKind = 'string';
+      if (x.mode === 'const' && i.mode === 'const' && Number(i.val) >= x.val.length) {
+        throw this.error(`添字 ${i.val} は文字列の範囲の外です`, n.property, `invalid argument: index ${i.val} out of bounds [0:${x.val.length}]`);
+      }
+      if (x.mode === 'const') this.convertUntyped(x, T.string, 'index');
+      return { mode: 'value', type: T.byte };
     }
     throw this.error(`${exprString(n.object)}（${typeString(x.type)}）には添字は使えません`, n, `cannot index ${exprString(n.object)} (${this.desc(x)})`);
   }
@@ -1980,7 +2037,23 @@ class Checker {
 
   // ── 呼び出し ──
 
+  /**
+   * 型引数の形に読まれた呼び出し先（s[i]・t.fs[i]）が、実は添字か：名前（パッケージ.名前なら最初の名前）が変数・定数のとき。
+   * 総称関数・型・import したパッケージのときは型引数のまま
+   */
+  isIndexNotTypeArgs(c, env) {
+    if (!c.asIndex) return false;
+    const e = env.lookup(c.type === 'Identifier' ? c.name : c.name.split('.')[0]);
+    return e?.kind === 'var' || e?.kind === 'const';
+  }
+
   call(n, env, opts) {
+    if (this.isIndexNotTypeArgs(n.callee, env)) n.callee = n.callee.asIndex;
+    // 総称型への変換 Box[int](x)：名前が総称型なら、型引数を書いた型として読む（前は内部の誤りになった）
+    if (n.callee.type === 'Identifier' && n.callee.typeArgs && env.lookup(n.callee.name)?.kind === 'type') {
+      const id = n.callee;
+      n.callee = { type: 'TypeExpr', kind: 'inst', name: id.name, args: id.typeArgs, loc: id.loc, end: id.end, range: id.range };
+    }
     const c = n.callee;
     // 型の変換（float64(x)・[]byte(s)・Celsius(t)）
     if (c.type === 'Identifier' && env.lookup(c.name)?.generic) return this.genericCall(n, c, env.lookup(c.name).decl, env);
@@ -2509,6 +2582,8 @@ class Checker {
       a.gtype = t; a.constValue = null;
       return { mode: 'value', type: t };
     }
+    // 型の決まっていないシフト（uint16(1 << i)）：1 は変換先の型になる（float64(1 << i) は本物もエラー）
+    if (x.mode !== 'const' && isUntyped(x.type) && isNumeric(x.type)) this.convertUntyped(x, isNumeric(t) ? t : defaultType(x.type), 'conversion');
     // 定数の変換は定数（float64(3)・string(rune(65)) は Phase 0 では定数にしない）
     if (x.mode === 'const' && (isNumeric(t) || isString(t) && isString(x.type) || isBoolean(t))) {
       if (isNumeric(t) && !isNumeric(x.type)) throw bad();
@@ -2647,6 +2722,8 @@ class Checker {
         need(1, false);
         const xs = args.map((_, i) => val(i));
         let t = xs.find(x => !isUntyped(x.type))?.type ?? null;
+        // 型の決まっていないシフト（min(1<<i, 5)）だけ：定数ではないので、既定の型にして比べる
+        if (!t && xs.some(x => x.mode !== 'const')) t = defaultType(xs.some(x => x.type === U.float) ? U.float : xs.find(x => x.mode !== 'const').type);
         if (!t) {
           // すべて定数
           const allFloat = xs.some(x => x.type === U.float);
@@ -2861,6 +2938,16 @@ function cloneNode(n, memo = new Map()) {
   memo.set(n, out);
   for (const k of Object.keys(n)) out[k] = cloneNode(n[k], memo);
   return out;
+}
+
+/** 中身（underlying）がまだ決まっていない型を含むか（配列の要素・構造体のフィールドをたどる。comparable が見る範囲と同じ） */
+function unresolvedType(t, seen = new Set()) {
+  if (!t || seen.has(t)) return false;
+  seen.add(t);
+  if (t.kind === 'named') return !t.underlying || unresolvedType(t.underlying, seen);
+  if (t.kind === 'array') return unresolvedType(t.elem, seen);
+  if (t.kind === 'struct') return t.fields.some(f => unresolvedType(f.type, seen));
+  return false;
 }
 
 export function check(ast) {

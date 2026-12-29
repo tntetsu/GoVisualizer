@@ -43,6 +43,10 @@ export const unsupportedSplit = (loc) => new GoUnsupportedError(
 export const unsupportedReader = (loc) => new GoUnsupportedError(
   'bufio.NewScanner・NewReader に、os.Stdin・strings.NewReader 以外の io.Reader を渡すこと', loc, 'custom io.Reader');
 
+/** fmt.Fprint*・log.New・log.SetOutput に、os.Stdout・os.Stderr・*strings.Builder 以外の io.Writer を渡した（評価器が使う。ADR-016） */
+export const unsupportedWriter = (loc) => new GoUnsupportedError(
+  'os.Stdout・os.Stderr・*strings.Builder 以外の io.Writer（自分で書いた Write メソッドの型など）に書くこと', loc, 'custom io.Writer');
+
 /** rand.New に、rand.NewSource（v2 は rand.NewPCG）で作っていない Source を渡した（評価器が使う。ADR-014） */
 export const unsupportedRandSource = (loc) => new GoUnsupportedError(
   'rand.New に、rand.NewSource・rand.NewPCG 以外の Source（自分で書いた Source など）を渡すこと', loc, 'custom rand.Source');

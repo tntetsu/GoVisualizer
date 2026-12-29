@@ -17,7 +17,7 @@ GoVisualizer のエンジンを、画面とは別に「Go のインタープリ�
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.5.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.6.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 [GitHub の Release](https://github.com/tntetsu/GoVisualizer/releases)（タグ `go-interpreter-vX.Y.Z`）から `go-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './go-interpreter-0.1.5.js';
+import { run } from './go-interpreter-0.1.6.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 Release の `go-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node go-interpreter-cli-0.1.5.mjs main.go                    # 出力を表示する
-node go-interpreter-cli-0.1.5.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
-node go-interpreter-cli-0.1.5.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
+node go-interpreter-cli-0.1.6.mjs main.go                    # 出力を表示する
+node go-interpreter-cli-0.1.6.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
+node go-interpreter-cli-0.1.6.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -69,7 +69,7 @@ node go-interpreter-cli-0.1.5.mjs main.go --trace out.json   # トレースを J
 | `--no-flows` | `--trace` で、各イベントのゴルーチンの写し（`flows`）を省く |
 | `--version` | 版を表示する |
 
-入力のファイルを省くと、`main.stdin` があれば読む。プログラムの出力は標準出力、`print`・`println` の出力・エラー・イベントの数は標準エラーに出す。英語のエラーは本物と同じ形（構文・コンパイルエラーは `./main.go:4:2: declared and not used: x`、panic は `panic: runtime error: index out of range [5] with length 3`）。終了コードは、正常に終わったらプログラムと同じ（0・`os.Exit` の引数）、panic・デッドロックは 2（本物のプログラムと同じ）、構文・コンパイルエラーと上限は 1、使い方の誤りは 2。リポジトリの中では `node scripts/run.mjs` が同じもの。
+入力のファイルを省くと、`main.stdin` があれば読む。プログラムの出力は標準出力、プログラムが標準エラー出力に書いたもの（`log`・`fmt.Fprintln(os.Stderr, …)`・`print`・`println`）・エラー・イベントの数は標準エラーに出す。英語のエラーは本物と同じ形（構文・コンパイルエラーは `./main.go:4:2: declared and not used: x`、panic は `panic: runtime error: index out of range [5] with length 3`）。終了コードは、正常に終わったらプログラムと同じ（0・`os.Exit` の引数）、panic・デッドロックは 2（本物のプログラムと同じ）、構文・コンパイルエラーと上限は 1、使い方の誤りは 2。リポジトリの中では `node scripts/run.mjs` が同じもの。
 
 ## API
 
@@ -103,10 +103,10 @@ node go-interpreter-cli-0.1.5.mjs main.go --trace out.json   # トレースを J
 | `status` | `'ok'`・`'syntax-error'`（構文エラー・コンパイルエラー・まだ対応していない構文とパッケージ）・`'runtime-error'`（panic・デッドロックなど）・`'step-limit'`・`'internal-error'`（エンジンの誤り。見つけたら知らせてほしい） |
 | `trace` | イベントの配列（下の「トレースの形式」）。エラーのときも止まるまでのものを返す。`syntax-error` では空 |
 | `output` | 標準出力の行の配列（バイトを UTF-8 として読み、改行で分ける。最後の行が改行で終わっていなくても 1 行） |
-| `consoleLogs` | 出力の断片 `{ atIndex, level: 'log', text, eol }`。`atIndex` は出力したイベントの位置 |
+| `consoleLogs` | 出力の断片 `{ atIndex, level, text, eol }`。`level` は標準出力が `'log'`、標準エラー出力が `'error'`（0.1.6 から。出した順に並ぶ）。`atIndex` は出力したイベントの位置 |
 | `error` | `null`、または `{ type, message, line, column }`（下の表）。`panic(v)` のときだけ `value`（`panic` に渡した値の `toJSON`）も持つ。`message` は種類と行を含まない本文（文面は版で変わりうる） |
 | `exitCode` | ふつうに終わったら 0、`os.Exit` の引数（0〜255）。誤りで止まったときは `null` |
-| `stderr` | `print`・`println` の出力の行の配列（本物と同じく標準エラーに書くもの。panic の文面は入れない） |
+| `stderr` | 標準エラー出力の行の配列（`log`・`fmt.Fprint*(os.Stderr, …)`・`os.Stderr.Write*`・`print`・`println`。panic の文面は入れない） |
 | `races` | データ競合の候補 `[{ variable, write, loc, flow, prev: { write, loc, flow }, atIndex }]`（下の「ゴルーチン」） |
 
 | 起きたこと | `status` | `error.type` | `error.message`（`'en'`） |
@@ -305,10 +305,11 @@ func main() {
 | `x := 1i\nprintln(x)` | 複素数 | Unsupported |
 | `import . "strings"\n\nfunc main() {\n\tprintln(ToUpper("a"))\n}` | `import .` | Unsupported |
 | `import "strings"\n\nfunc main() {\n\tvar b strings.Builder\n\tw := b.WriteString\n\tw("x")\n}` | パッケージの型のメソッドを値として使うこと | Unsupported |
-| `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`・`bytes`・`regexp`・`encoding/json`・`context`・`sync/atomic` など。使えるのは 21 個（下の「標準パッケージの数え上げ」） | Unsupported |
+| `import _ "unicode/utf8"\n\nfunc main() {}` | `unicode/utf8`・`bytes`・`regexp`・`encoding/json`・`context`・`sync/atomic` など。使えるのは 22 個（下の「標準パッケージの数え上げ」） | Unsupported |
 | `import "sync"\n\nfunc main() {\n\tvar once sync.Once\n\tonce.Do(func() {})\n}` | `sync.Once`・`sync.RWMutex`・`sync.Map` など（使えるのは `WaitGroup`・`Mutex`） | Unsupported |
-| `import "io"\n\nfunc main() {\n\tvar w io.Writer\n\t_ = w\n}` | `io.Writer` など、使えるパッケージのまだない型 | Unsupported |
-| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | 使えるパッケージのまだない関数・型・定数・変数・メソッド（`strings.Cut`・`math.Exp`・`slices.Replace`・`time.Now`・`fmt.Fprintln`・`os.Args`・`bufio.Reader` の `Peek`・`rand.NormFloat64`・v2 の `rand.ChaCha8` など。下の「標準パッケージの数え上げ」） | Unsupported |
+| `import "io"\n\nfunc main() {\n\tvar w io.ReadWriter\n\t_ = w\n}` | `io.ReadWriter` など、使えるパッケージのまだない型（`io.Reader`・`io.Writer` は使える） | Unsupported |
+| `import (\n\t"fmt"\n\t"os"\n)\n\ntype W struct{}\n\nfunc (W) Write(p []byte) (int, error) { return len(p), nil }\n\nfunc main() {\n\tfmt.Fprintln(W{}, os.Stdout == nil)\n}` | 自分で書いた `io.Writer` に書くこと（`fmt.Fprint*`・`log.New`・`log.SetOutput` の出し先は `os.Stdout`・`os.Stderr`・`*strings.Builder`。0.1.6） | Unsupported |
+| `import "strings"\n\nfunc main() {\n\tbefore, _, _ := strings.Cut("a=b", "=")\n\tprintln(before)\n}` | 使えるパッケージのまだない関数・型・定数・変数・メソッド（`strings.Cut`・`math.Exp`・`slices.Replace`・`time.Now`・`fmt.Fscan`・`log.Output`・`os.Args`・`bufio.Reader` の `Peek`・`rand.NormFloat64`・v2 の `rand.ChaCha8` など。下の「標準パッケージの数え上げ」） | Unsupported |
 | `import "math/rand"\n\ntype S struct{}\n\nfunc (S) Int63() int64 { return 1 }\nfunc (S) Seed(int64)    {}\n\nfunc main() {\n\tprintln(rand.New(S{}).Intn(3))\n}` | 自分で書いた `rand.Source` を `rand.New` に渡すこと（`rand.NewSource`・v2 の `rand.NewPCG` は使える。0.1.2） | Unsupported |
 | `import "math/rand/v2"\n\nfunc main() {\n\tr := rand.New(rand.NewPCG(1, 2))\n\tprintln(r.N(10))\n}` | 総称のメソッド（Go 1.27 の `(*rand.Rand).N` など。パッケージの関数 `rand.N` は使える） | Unsupported |
 | `c := complex(1, 2)\nprintln(real(c))` | 組み込みの関数 `complex`・`real`・`imag` | Unsupported |
@@ -323,11 +324,11 @@ func main() {
 
 | 対象 | 本物から取る方法 | 使える | 「まだ対応していません」と言う | 「ない」と言う（文面がずれている） |
 |---|---|---|---|---|
-| 標準パッケージ（`internal`・`vendor` を除く 180 個） | `go list std` | 21 | 159 | — |
-| 使えるパッケージの関数・型・定数・変数 | `go/doc` | 218 | 794 | 0 |
-| 使えるパッケージの型のメソッド | `go/doc` | 98 | 232 | 0 |
+| 標準パッケージ（`internal`・`vendor` を除く 180 個） | `go list std` | 22 | 158 | — |
+| 使えるパッケージの関数・型・定数・変数 | `go/doc` | 251 | 788 | 0 |
+| 使えるパッケージの型のメソッド | `go/doc` | 118 | 228 | 0 |
 
-使えるパッケージは `bufio`・`cmp`・`container/heap`・`container/list`・`errors`・`fmt`・`io`・`iter`・`maps`・`math`・`math/rand`・`math/rand/v2`・`os`・`runtime`・`slices`・`sort`・`strconv`・`strings`・`sync`・`time`・`unicode` の 21 個（どれも一部の名前だけ）。0.1.0 では、本物にある名前のうち 717 個（メソッドは 72 個）を「ない」（`undefined: strings.Cut`）と言っていた。学習者が自分の誤りだと思うので、0.1.1 で本物の名前の一覧（`src/engine/std-names.js`。`library-limits.mjs extract` が書く）をエンジンに持たせ、「まだ対応していません」と言うようにした（[ADR-012](adr/ADR-012-interpreter-library.md) の追記）。
+使えるパッケージは `bufio`・`cmp`・`container/heap`・`container/list`・`errors`・`fmt`・`io`・`iter`・`log`・`maps`・`math`・`math/rand`・`math/rand/v2`・`os`・`runtime`・`slices`・`sort`・`strconv`・`strings`・`sync`・`time`・`unicode` の 22 個（どれも一部の名前だけ）。0.1.0 では、本物にある名前のうち 717 個（メソッドは 72 個）を「ない」（`undefined: strings.Cut`）と言っていた。学習者が自分の誤りだと思うので、0.1.1 で本物の名前の一覧（`src/engine/std-names.js`。`library-limits.mjs extract` が書く）をエンジンに持たせ、「まだ対応していません」と言うようにした（[ADR-012](adr/ADR-012-interpreter-library.md) の追記）。
 
 ### 実行
 
@@ -340,7 +341,7 @@ func main() {
 | アドレス | 見せかけのアドレス（`%p`・panic の値のアドレスは本物と違う。実行のたびに同じ） |
 | 呼び出しの深さ | 深い再帰も動くが、上限を超えると `StackOverflow`（本物はもっと深くまで動く） |
 | 実行の長さ | `maxSteps`（既定 100,000 イベント）で止まる。トレースはすべてメモリに持つので、大きくすると多くのメモリを使う |
-| 出力 | 標準出力のバイトを UTF-8 として読む（UTF-8 でないバイトは置き換え文字になる）。`print`・`println` は `stderr` |
+| 出力 | 標準出力のバイトを UTF-8 として読む（UTF-8 でないバイトは置き換え文字になる）。標準エラー出力（`log`・`fmt.Fprint*(os.Stderr, …)`・`print`・`println`）は `stderr`。`log` の日付と時刻は仮の時計（2009-11-10 23:00:00 UTC から。[ADR-016](adr/ADR-016-log-and-stderr.md)） |
 | 実行の並行 | 実行は同期的に最後まで行う（`run` は返るまで止まる）。長い実行で画面を止めたくないときは、Web Worker の中で呼ぶ |
 
 ## 版と変更の記録
@@ -357,6 +358,7 @@ func main() {
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | 最初の版。共通コア `multilang-core-2026.12.08` |
+| 0.1.6 | 2026-12-29 | `log`（`Print`・`Fatal`・`Panic` の 3 つずつ、`SetFlags`・`SetPrefix`・`SetOutput`、`log.New`・`log.Default` と `*log.Logger` のメソッド）、`fmt.Fprint`・`Fprintf`・`Fprintln`、`os.Stdout`・`os.Stderr`、`io.Writer` を使えるようにした（[ADR-016](adr/ADR-016-log-and-stderr.md)。台帳 XR-075）。標準エラー出力は `consoleLogs` に `level: 'error'` で入る（`print`・`println` も）。エラーなしで違う答えになっていた 2 つを直した（台帳 XR-071）：`fmt.Printf` の引数番号（`%[1]d %#[1]x`。前は `%!…` の文字列になった）と、`time.Time{}` の表示（前は `{0 0}`）。正しいのに止まっていた 4 つを直した：後で宣言する型を map のキーにする struct（内部の誤り）、添字で取り出した関数の呼び出し `s[i](x)`、`m \|= 1 << i`（`m` が `uint32`。型のない定数のシフトの型は使われる所で決まる）、定数の文字列の添字 `"-0+"[d+1]`。組み込みの `print`・`println`・`panic` の小数の書き方を Go 1.27 と同じにした（`2.5`。前は `+2.500000e+000`） |
 | 0.1.5 | 2026-12-28 | `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc` を使えるようにした。`&s[0]` のように構造体・配列の要素を指すポインタから、`copy`・`clear`・容量の足りる `append` の書き込みが見えるようにした（前は古い値のままだった）。`slices` の関数に渡した引数の型が合わないときの文面を本物と同じにし、本物がエラーにする `slices.Contains([]any{1}, s)` を通さないようにした。負の数での切り出し（`s[n:]`）の panic の文面を本物と同じにし、文字列の `t[n:]` を通さないようにした |
 | 0.1.4 | 2026-12-27 | `slices.Clone`（スライスの中身を新しい配列に写す。`nil` は `nil` のまま、容量は本物と同じ）を使えるようにした（台帳 XR-064） |
 | 0.1.3 | 2026-12-12 | `container/list`（両方向の連結リスト。本物の list.go の写し。[ADR-015](adr/ADR-015-container-list.md)）を使えるようにした。パッケージの型の小文字のフィールドに、綴りが大文字だけ違うメソッドがあるとき（`l.len` と `Len`）、本物と同じく `but does have method Len` と言う。配布物の先頭のライセンスの表示に `container/list` を足した |

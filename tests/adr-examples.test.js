@@ -388,3 +388,85 @@ test('ADR-015 例 1 の続き：番兵は、List から見ても要素の矢印�
   const zroot = vm.entries(env.z)[0][1];
   assert.deepEqual(keys(zroot), ['next', 'prev']);
 });
+
+// ── ADR-016：log と、標準エラー出力の見せ方 ──
+const LOG_IMPORTS = { imports: ['fmt', 'log', 'os'] };
+const LOG_EX = '\tdefer fmt.Println("defer は動かない")\n\tlog.SetFlags(0)\n\tlog.Println("start")\n\tlog.SetPrefix("[app] ")\n\tlog.Printf("n=%d", 3)\n'
+  + '\tfmt.Fprintln(os.Stderr, "warn:", 1)\n\tfmt.Println("out")\n\tl := log.New(os.Stdout, "sub: ", log.Lmsgprefix)\n\tl.Print("to stdout")\n\tlog.Fatal("bye")\n';
+/** コンソールの行（共通コアの断片を、行ごとに { level, text } にまとめる） */
+const consoleLines = (logs) => {
+  const out = [];
+  let cur = null;
+  for (const l of logs) {
+    cur ??= { level: l.level, text: '' };
+    cur.text += l.text;
+    if (l.eol) { out.push(cur); cur = null; }
+  }
+  return out;
+};
+
+test('ADR-016 例 1：コンソールには標準出力と標準エラー出力の行が出した順に並び、標準エラー出力の行はエラーの行（level が error）', () => {
+  const r = runGo(prog(LOG_EX, LOG_IMPORTS));
+  assert.deepEqual(consoleLines(r.consoleLogs), [
+    { level: 'error', text: 'start' }, { level: 'error', text: '[app] n=3' }, { level: 'error', text: 'warn: 1' },
+    { level: 'log', text: 'out' }, { level: 'log', text: 'sub: to stdout' }, { level: 'error', text: '[app] bye' },
+  ]);
+  assert.equal(r.stderr, 'start\n[app] n=3\nwarn: 1\n[app] bye\n');
+  assert.equal(Buffer.from(r.stdout).toString(), 'out\nsub: to stdout\n');
+  // 組み込みの print・println も同じ標準エラー出力（日本語は UTF-8 のバイトで持ち、コンソールには文字で出す）
+  const p = runGo(prog('\tprintln("あ", 1)\n\tprint("x")\n\tfmt.Println("y")'));
+  assert.deepEqual(p.consoleLogs.map(l => [l.level, l.text]), [['error', 'あ 1'], ['error', 'x'], ['log', 'y']]);
+  assert.equal(Buffer.from(p.stderr, 'latin1').toString(), 'あ 1\nx');
+});
+
+test('ADR-016 例 2：log.Fatal は書いてから終了コード 1（defer は動かない）。log.Panic は書いてから同じ文で panic（recover できる。値は string）', () => {
+  const r = runGo(prog(LOG_EX, LOG_IMPORTS));
+  assert.equal(r.exitCode, 1);
+  assert.ok(!Buffer.from(r.stdout).toString().includes('defer'));
+  const rec = runGo(prog('\tlog.SetFlags(0)\n\tdefer func() {\n\t\tr := recover()\n\t\tfmt.Printf("%T %v\\n", r, r)\n\t}()\n\tlog.Panic("boom ", 1)', { imports: ['fmt', 'log'] }));
+  assert.equal(Buffer.from(rec.stdout).toString(), 'string boom 1\n');
+  assert.equal(rec.stderr, 'boom 1\n');
+  const e = error(prog('\tlog.SetFlags(0)\n\tdefer fmt.Println("defer は動く")\n\tlog.Panicf("日本語 %d", 2)', { imports: ['fmt', 'log'] }));
+  assert.equal(e.cause.go.split('\n')[0], 'panic: 日本語 2');
+  assert.match(e.cause.message, /panic が呼ばれました：日本語 2/);
+  assert.equal(e.exitCode, 2);
+  assert.equal(Buffer.from(e.stdout).toString(), 'defer は動く\n');
+  assert.equal(Buffer.from(e.stderr, 'latin1').toString(), '日本語 2\n');
+});
+
+test('ADR-016 例 3：log.SetFlags を呼ばないと、仮の時計（2009-11-10 23:00:00 UTC から。time.Sleep で進む）の日付と時刻が付く', () => {
+  const src = prog('\tlog.Println("start")\n\ttime.Sleep(1500 * time.Millisecond)\n\tlog.Println("later")\n\tlog.SetFlags(log.Ltime | log.Lmicroseconds | log.LUTC)\n\tlog.Print("micro")\n'
+    + '\tlog.SetFlags(log.Ldate | log.Llongfile)\n\tlog.Print("file")\n\tlog.SetFlags(log.Lmicroseconds)\n\tlog.Print("only micro")\n\tfmt.Println(<-time.After(time.Second / 2))', { imports: ['fmt', 'log', 'time'] });
+  const r = runGo(src);
+  assert.equal(r.stderr, '2009/11/10 23:00:00 start\n2009/11/10 23:00:01 later\n23:00:01.500000 micro\n2009/11/10 main.go:16: file\n23:00:01.500000 only micro\n');
+  // time.After の時刻も同じ時計。本物と同じく、単調時計の読み（m=+…）を付ける
+  assert.equal(Buffer.from(r.stdout).toString(), '2009-11-10 23:00:02 +0000 UTC m=+2.000000000\n');
+  assert.deepEqual(runGo(src).stderr, r.stderr, '同じプログラムは何度実行しても同じ');
+});
+
+test('ADR-016 例 4：自分で書いた io.Writer・os.Stdin に書くと「まだ対応していません」。nil の io.Writer・nil の *log.Logger は nil のパニック', () => {
+  const pre = '\ntype upper struct{}\n\nfunc (upper) Write(p []byte) (int, error) { return len(p), nil }\n';
+  for (const body of ['\tlog.SetOutput(upper{})', '\tlog.New(upper{}, "", 0)', '\tfmt.Fprintf(upper{}, "x")', '\tfmt.Fprintln(os.Stdin, "x")', '\tvar f *os.File\n\tfmt.Fprint(f, "x")']) {
+    const e = error(prog(`${body}\n\t_, _, _ = fmt.Sprint(), os.Stdout, log.Flags()`, { ...LOG_IMPORTS, pre }));
+    assert.match(e.message, /io\.Writer（自分で書いた Write メソッドの型など）に書くこと はまだ対応していません/, body);
+    assert.match(messageToEnglish(e.message), /custom io\.Writer is not supported yet$/, body);
+  }
+  const nilW = error(prog('\tvar w io.Writer\n\tfmt.Fprintln(w, "x")', { imports: ['fmt', 'io'] }));
+  assert.equal(nilW.cause.go.split('\n')[0], 'panic: runtime error: invalid memory address or nil pointer dereference');
+  const nilB = error(prog('\tvar b *strings.Builder\n\tfmt.Fprintln(b, "x")', { imports: ['fmt', 'strings'] }));
+  assert.equal(nilB.cause.go.split('\n')[0], 'panic: runtime error: invalid memory address or nil pointer dereference');
+  const nilL = error(prog('\tvar l *log.Logger\n\tl.Println("x")', { imports: ['log'] }));
+  assert.equal(nilL.cause.go.split('\n')[0], 'panic: runtime error: invalid memory address or nil pointer dereference');
+  // まだ扱わない関数は、本物にある名前として「まだ対応していません」（「ない」とは言わない）
+  assert.match(error(prog('\tlog.Output(1, "x")', { imports: ['log'] })).message, /log\.Output はまだ対応していません/);
+});
+
+test('ADR-016 の 5：*log.Logger の先には、接頭辞・旗・出し先の 3 つが見える。パッケージの外からは使えない', () => {
+  const dbg = new GoDebugger(prog('\tl := log.New(os.Stderr, "db: ", log.Lmsgprefix)\n\tl.SetFlags(0)\n\tend := 0\n\tfmt.Println(end)', LOG_IMPORTS));
+  const env = dbg.trace.filter(ev => ev.callStack.length === 1 && ev.frameEnvs.at(-1)?.end !== undefined).at(-1).frameEnvs.at(-1);
+  const box = vm.pointer(env.l).target;
+  assert.deepEqual(vm.entries(box).map(([k]) => k), ['prefix', 'flag', 'out']);
+  assert.equal(vm.literal(vm.entries(box)[1][1]), '0');
+  const e = error(prog('\tl := log.Default()\n\tl.flag = 1', { imports: ['log'] }));
+  assert.equal(e.go, 'l.flag undefined (cannot refer to unexported field flag)');
+});

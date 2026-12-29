@@ -4,7 +4,7 @@
  * 引数は評価器の値（values.js）。...any の引数はインターフェースの値（{ t, v }）のスライス。
  * ctx：{ write(s)・callMethod(v, t, name)・callFunc(f, args)・callIfaceMethod(iv, name, args)・panic(kind, ja, en)・errorPanic(ja, en)・rt・loc }
  */
-import { ExitSignal, unsupportedSplit, unsupportedReader, unsupportedRandSource } from './errors.js';
+import { ExitSignal, unsupportedSplit, unsupportedReader, unsupportedRandSource, unsupportedWriter } from './errors.js';
 import {
   T, ANY, ERROR, ERROR_STRING, WRAP_ERROR, WRAP_ERRORS, JOIN_ERROR, sliceOf, under, identical, comparable, pointerTo, isIface, isPointer, missingMethod,
 } from './types.js';
@@ -14,7 +14,7 @@ import {
 } from './values.js';
 import {
   BUFIO_SCANNER, BUFIO_READER, SORT_REVERSE, STRCONV_NUMERROR, OS_FILE, STRINGS_READER, RAND_RNGSOURCE, RAND_RAND, RAND_SOURCE, RAND_V2_PCG, RAND_V2_RAND,
-  LIST_ELEMENT, LIST_LIST,
+  LIST_ELEMENT, LIST_LIST, STRINGS_BUILDER, LOG_LOGGER,
 } from './packages.js';
 import { growCap, roundupsize } from './sizes.js';
 import { pdqsort, stable, bitsLen } from './gosort.js';
@@ -837,6 +837,9 @@ export function callPackage(name, args, ctx) {
     case 'fmt.Sprint': return sprint(anyArgs(args[0]), ctx);
     case 'fmt.Sprintln': return sprintln(anyArgs(args[0]), ctx);
     case 'fmt.Errorf': return errorf(args, ctx);
+    case 'fmt.Fprintln': return fwrite(args[0], sprintln(anyArgs(args[1]), ctx), ctx);
+    case 'fmt.Fprint': return fwrite(args[0], sprint(anyArgs(args[1]), ctx), ctx);
+    case 'fmt.Fprintf': return fwrite(args[0], sprintf(args[1], anyArgs(args[2]), ctx), ctx);
     case 'fmt.Scan': return scan(args, ctx, false);
     case 'fmt.Scanln': return scan(args, ctx, true);
 
@@ -996,9 +999,18 @@ export function callPackage(name, args, ctx) {
     case 'strings.Reader.Len': case 'strings.Reader.Size': case 'strings.Reader.Read': case 'strings.Reader.ReadByte': case 'strings.Reader.ReadRune':
       return stringsReaderMethod(name.slice('strings.Reader.'.length), args, ctx);
     case 'os.File.Read': return fileRead(args[1], ctx);
+    case 'os.File.Write': return fwrite(box(args[0], pointerTo(OS_FILE)), sliceElems(args[1]).map(c => String.fromCharCode(c)).join(''), ctx);
+    case 'os.File.WriteString': return fwrite(box(args[0], pointerTo(OS_FILE)), args[1], ctx);
+    case 'log.New': {
+      writerSink(args[0], ctx);   // 書けない出し先は、作るときに断る
+      return ptrTo(makeStruct(LOG_LOGGER, { prefix: args[1], flag: args[2], out: args[0] }));
+    }
+    case 'log.Default': return stdLogger(ctx.rt);
     case 'time.Duration.String': case 'time.Duration.Seconds': case 'time.Duration.Minutes': case 'time.Duration.Hours':
     case 'time.Duration.Milliseconds': case 'time.Duration.Microseconds': case 'time.Duration.Nanoseconds':
       return durationMethod(name.slice('time.Duration.'.length), BigInt(args[0]));
+    case 'time.Time.String': return timeString(timeOf(args[0]));
+    case 'time.Time.IsZero': { const t = timeOf(args[0]); return BigInt(t.fields.wall) === 0n && BigInt(t.fields.ext) === 0n; }
     case 'bufio.ScanLines': case 'bufio.ScanWords': case 'bufio.ScanRunes': case 'bufio.ScanBytes': return callSplit(name, args[0], args[1]);
     case 'bufio.Scanner.Scan': return scannerScan(args[0], ctx);
     case 'bufio.Scanner.Text': return scannerOf(args[0]).token ?? '';
@@ -1251,6 +1263,8 @@ export function callPackage(name, args, ctx) {
   if (name.startsWith('math/rand/v2.Rand.')) return randMethod(randOf(args[0], ctx), name.slice('math/rand/v2.Rand.'.length), args.slice(1), ctx, 2);
   if (name.startsWith('math/rand/v2.')) return randMethod(globalRand(ctx).v2, name.slice('math/rand/v2.'.length), args, ctx, 2);
   if (name.startsWith('math/rand.')) return randMethod(globalRand(ctx).v1, name.slice('math/rand.'.length), args, ctx, 1);
+  if (name.startsWith('log.Logger.')) return logCall(name.slice('log.Logger.'.length), args[0], args.slice(1), ctx);
+  if (name.startsWith('log.')) return logCall(name.slice('log.'.length), stdLogger(ctx.rt), args, ctx);
   throw ctx.panic('other', `${name} はまだ対応していません`, `${name} is not supported yet`);
 }
 
@@ -1461,4 +1475,112 @@ function durationMethod(name, d) {
     }
   }
   return encodeString((neg ? '-' : '') + out);
+}
+
+/**
+ * time.Time の String（本物の書式 2006-01-02 15:04:05.999999999 -0700 MST）。ゼロ値は本物と同じ 0001-01-01 00:00:00 +0000 UTC。
+ * time.After の時刻は仮の時計（2009-11-10 23:00:00 UTC から。ADR-016 の 3）で、本物と同じく単調時計の読み（m=+0.500000000）も書く
+ */
+/** 受け手（time.Time か、それを指すポインタ p.IsZero()） */
+const timeOf = (v) => (isGoPtr(v) ? ptrLoad(v) : v);
+
+function timeString(t) {
+  const ns = BigInt(t.fields.ext);
+  const fmt = (date, nanos) => {
+    const frac = pad2(nanos, 9).replace(/0+$/, '');
+    return `${pad2(date.getUTCFullYear(), 4)}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}:${pad2(date.getUTCSeconds())}${frac ? `.${frac}` : ''} +0000 UTC`;
+  };
+  if (BigInt(t.fields.wall) === 0n && ns === 0n) return encodeString('0001-01-01 00:00:00 +0000 UTC');
+  const { date, nanos } = clockParts(ns);
+  return encodeString(`${fmt(date, nanos)} m=+${ns / 1000000000n}.${pad2(nanos, 9)}`);
+}
+
+// ── 出し先（io.Writer）と log（ADR-016） ───────────────────────────────────────
+
+/** os.Stdout・os.Stderr（*os.File）。実行ごとに 1 つずつ作る */
+export function osFile(rt, name) {
+  rt.osFiles ??= {};
+  return (rt.osFiles[name] ??= ptrTo(makeStruct(OS_FILE)));
+}
+
+/**
+ * io.Writer の値 iv に書く関数を返す（Go の文字列 s を受け取る）。書けるのは os.Stdout・os.Stderr と *strings.Builder。
+ * nil は書くときにパニック（本物と同じ）。ほかの io.Writer はまだ対応していない
+ */
+function writerSink(iv, ctx) {
+  const nil = () => { throw ctx.panic('nil', '出し先（io.Writer）が nil です', 'invalid memory address or nil pointer dereference'); };
+  if (iv === null) return nil;
+  const t = isPointer(iv.t) ? under(iv.t).elem : null;
+  if (t === STRINGS_BUILDER) return iv.v === null ? nil : (s) => { builderMethod('WriteString', [iv.v, s], ctx); };
+  if (t === OS_FILE && iv.v !== null) {
+    const file = ptrLoad(iv.v);
+    if (file === ptrLoad(osFile(ctx.rt, 'os.Stdout'))) return (s) => ctx.rt.write(s);
+    if (file === ptrLoad(osFile(ctx.rt, 'os.Stderr'))) return (s) => ctx.rt.writeErr(s);
+  }
+  throw unsupportedWriter(ctx.loc);
+}
+
+/** fmt.Fprint*・os.File の Write*：書いて、(書いたバイト数, nil) を返す */
+function fwrite(iv, s, ctx) {
+  writerSink(iv, ctx)(s);
+  return tuple([s.length, null]);
+}
+
+/** 既定のロガー（log.Println などが使う。log.Default() が返す）。出し先は os.Stderr、旗は LstdFlags */
+function stdLogger(rt) {
+  return (rt.logStd ??= ptrTo(makeStruct(LOG_LOGGER, { prefix: '', flag: 3, out: box(osFile(rt, 'os.Stderr'), pointerTo(OS_FILE)) })));
+}
+
+const L_DATE = 1, L_TIME = 2, L_MICRO = 4, L_LONGFILE = 8, L_SHORTFILE = 16, L_MSGPREFIX = 64;
+
+/** 仮の時計の始まり（Go Playground と同じ 2009-11-10 23:00:00 UTC）。ミリ秒（JS の Date） */
+const CLOCK_EPOCH_MS = Date.UTC(2009, 10, 10, 23, 0, 0);
+
+/** 仮の時計のいまの時刻 → { date（UTC の Date。秒まで）, nanos（秒より下のナノ秒） } */
+function clockParts(ns) {
+  const n = BigInt(ns);
+  return { date: new Date(CLOCK_EPOCH_MS + Number(n / 1000000000n) * 1000), nanos: Number(n % 1000000000n) };
+}
+const pad2 = (n, w = 2) => String(n).padStart(w, '0');
+
+/** ロガー l（ポインタ）で 1 行を書く（本物の log.go の formatHeader・output と同じ順） */
+function logOutput(l, s, ctx) {
+  const lg = ptrLoad(l).fields;
+  const flag = Number(lg.flag);
+  let head = '';
+  if (!(flag & L_MSGPREFIX)) head += lg.prefix;
+  if (flag & (L_DATE | L_TIME | L_MICRO)) {
+    const { date, nanos } = clockParts(ctx.rt.sched?.now ?? 0);
+    if (flag & L_DATE) head += `${pad2(date.getUTCFullYear(), 4)}/${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())} `;
+    if (flag & (L_TIME | L_MICRO)) {
+      head += `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}:${pad2(date.getUTCSeconds())}`;
+      if (flag & L_MICRO) head += `.${pad2(Math.floor(nanos / 1000), 6)}`;
+      head += ' ';
+    }
+  }
+  // ファイル名は main.go（エンジンにはフォルダーがないので、Llongfile も同じ）。行は呼び出した行
+  if (flag & (L_SHORTFILE | L_LONGFILE)) head += `main.go:${ctx.loc?.line ?? 0}: `;
+  if (flag & L_MSGPREFIX) head += lg.prefix;
+  writerSink(lg.out, ctx)(head + s + (s.endsWith('\n') ? '' : '\n'));
+}
+
+/** log の関数・*log.Logger のメソッド（l はロガーを指すポインタ） */
+function logCall(name, l, args, ctx) {
+  if (l === null) throw ctx.panic('nil', 'nil の *log.Logger のメソッドを呼ぼうとしました', 'invalid memory address or nil pointer dereference');
+  const lg = ptrLoad(l);
+  switch (name) {
+    case 'SetFlags': noteHeapWrite(); lg.fields.flag = args[0]; return undefined;
+    case 'Flags': return lg.fields.flag;
+    case 'SetPrefix': noteHeapWrite(); lg.fields.prefix = args[0]; return undefined;
+    case 'Prefix': return lg.fields.prefix;
+    case 'SetOutput': writerSink(args[0], ctx); noteHeapWrite(); lg.fields.out = args[0]; return undefined;
+    case 'Writer': return lg.fields.out;
+  }
+  const m = /^(Print|Fatal|Panic)(f|ln|)$/.exec(name);
+  if (!m) throw ctx.panic('other', `log.${name} はまだ対応していません`, `log.${name} is not supported yet`);
+  const s = m[2] === 'f' ? sprintf(args[0], anyArgs(args[1]), ctx) : m[2] === 'ln' ? sprintln(anyArgs(args[0]), ctx) : sprint(anyArgs(args[0]), ctx);
+  logOutput(l, s, ctx);
+  if (m[1] === 'Fatal') throw new ExitSignal(1);   // os.Exit(1)：defer は動かない
+  if (m[1] === 'Panic') throw ctx.textPanic(s);
+  return undefined;
 }

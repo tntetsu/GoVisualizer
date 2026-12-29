@@ -121,3 +121,8 @@ ADR-010 の範囲。`range` で回す関数は流れを足さず、ループの�
 ## 標準の `slices` の足し（2026-12-27。田中さん「slices の 9 個を進めてください」。人とのセッションで済ませた）
 
 - [x] S-001 `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc`（題材 172・174・176、compile-errors 286〜301）と、見つけた前からの誤り 3 つ（要素を指すポインタから `copy` などの書き込みが見えない（173）、切り出しの負の数（175）、`slices` の引数の型が合わないときの文面）— 本物と同じ（試した回数: 0）
+
+## 台帳 XR-071・XR-075 の Go の分（2026-12-29。田中さんの依頼。人とのセッションで済ませた）
+
+- [x] X-001 台帳 XR-071 の 6 つ：`fmt.Printf` の引数番号・`time.Time{}` の表示・後で宣言する型の map のキー・`s[i](x)`・`m |= 1 << i`・`"-0+"[d+1]`（題材 177〜184・192・193、compile-errors 302〜310・315〜317・319）
+- [x] X-002 `log`・`fmt.Fprint*`・`os.Stdout`・`os.Stderr`・`io.Writer` と、標準エラー出力の見せ方（[ADR-016](adr/ADR-016-log-and-stderr.md)。題材 185〜191、compile-errors 311〜314・318）

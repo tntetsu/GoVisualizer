@@ -239,6 +239,22 @@ const MUTATIONS = [
     ['文字列の切り出しで、負の始まりを通す', 'src/engine/interpreter.js', '  if (lo < 0) throw sliceBoundsPanic(`[${lo}:${colon}]`, loc);\n', '', 'tests/engine.test.js'],
     ['s = slices.Insert(s, …) で、s がエスケープすると見なす', 'src/engine/escape.js', 'return assignsTo(gp, parent, v);\n      return idx === 0 && NO', 'return false;\n      return idx === 0 && NO', 'tests/engine.test.js'],
     ['slices.Clone に渡したスライスを、エスケープすると見なす', 'src/engine/escape.js', "'slices.Sort', 'slices.Clone', ", "'slices.Sort', ", 'tests/engine.test.js'],
+    // 台帳 XR-071・ADR-016（log と標準エラー出力）
+    ['fmt の引数番号 %[n]d を使わない（順に読む）', 'src/engine/fmt.js', '      if (ok && index >= 0 && index < args.length) argNum = index;', '      if (false) argNum = index;', 'tests/engine.test.js'],
+    ['fmt の引数番号を使っても、余った引数（EXTRA）を調べる', 'src/engine/fmt.js', '  if (!reordered && argNum < args.length) {', '  if (argNum < args.length) {', 'tests/engine.test.js'],
+    ['time.Time に String がない（{0 0 <nil>} と書く）', 'src/engine/packages.js', "nativeMethods(TIME_TIME, [['String', f([], [T.string])], ['IsZero', f([], [T.bool])]], false);", "nativeMethods(TIME_TIME, [['IsZero', f([], [T.bool])]], false);", 'tests/engine.test.js'],
+    ['後で宣言する型の map のキーを、中身が決まる前に調べる（内部の誤り）', 'src/engine/check.js', '        if (unresolvedType(k)) this.pendingMapKeys.push({ k, node: te.key });', '        if (false) this.pendingMapKeys.push({ k, node: te.key });', 'tests/engine.test.js'],
+    ['後回しにした map のキーの検査をしない（比べられない型を通す）', 'src/engine/check.js', '    for (const { k, node } of list) this.guard(() => { if (!unresolvedType(k)) this.checkMapKey(k, node); });', '', 'tests/engine.test.js'],
+    ['添字で取り出した関数の呼び出し s[i](x) を、型引数と読む', 'src/engine/check.js', "    return e?.kind === 'var' || e?.kind === 'const';", '    return false;', 'tests/engine.test.js'],
+    ['型の決まっていない定数のシフトを、すぐに int にする（m |= 1 << i が型のエラー）', 'src/engine/check.js', "    if (isUntyped(a.type) && a.type.cls === 'int' && n.type === 'BinaryExpression') {", '    if (false) {', 'tests/engine.test.js'],
+    ['型の決まっていないシフトを、小数の型でも通す（var f float64 = 1 << i）', 'src/engine/check.js', '      if (ops.shift && !isInteger(t)) {', '      if (false) {', 'tests/engine.test.js'],
+    ['定数の文字列の添字を扱わない（"-0+"[d+1]）', 'src/engine/check.js', "    if (isString(t)) {\n      n.indexKind = 'string';", "    if (isString(t) && !isUntyped(t)) {\n      n.indexKind = 'string';", 'tests/engine.test.js'],
+    ['標準エラー出力を、コンソールにふつうの行として出す（エラーの行にしない）', 'src/engine/interpreter.js', "      if (text) recorder.write(text, 'error');", '      if (text) recorder.write(text);', 'tests/adr-examples.test.js'],
+    ['log の既定の出し先を標準出力にする', 'src/engine/builtins.js', "out: box(osFile(rt, 'os.Stderr'), pointerTo(OS_FILE)) })));", "out: box(osFile(rt, 'os.Stdout'), pointerTo(OS_FILE)) })));", 'tests/adr-examples.test.js'],
+    ['log.Fatal が終了コード 0 で終わる', 'src/engine/builtins.js', "  if (m[1] === 'Fatal') throw new ExitSignal(1);", "  if (m[1] === 'Fatal') throw new ExitSignal(0);", 'tests/adr-examples.test.js'],
+    ['log.Panic が panic しない（書くだけ）', 'src/engine/builtins.js', "  if (m[1] === 'Panic') throw ctx.textPanic(s);\n", '', 'tests/adr-examples.test.js'],
+    ['log の日付と時刻が、仮の時計で進まない', 'src/engine/builtins.js', 'const { date, nanos } = clockParts(ctx.rt.sched?.now ?? 0);', 'const { date, nanos } = clockParts(0);', 'tests/adr-examples.test.js'],
+    ['自分で書いた io.Writer を、黙って捨てる（まだ対応していませんと言わない）', 'src/engine/builtins.js', '  throw unsupportedWriter(ctx.loc);', '  return () => {};', 'tests/adr-examples.test.js'],
   ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
   // インタープリター単体（ADR-012）。CppVisualizer の「ライブラリ：」の写し
   ...[

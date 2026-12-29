@@ -121,7 +121,7 @@ export function formatValue(v, t, verb, f, ctx, depth = 0) {
   const u = under(t);
   switch (u.kind) {
     case 'basic':
-      if (u.cls === 'bool') return verb === 't' || verb === 'v' ? pad(String(v), f) : badVerb(verb, t, String(v), f);
+      if (u.cls === 'bool') return verb === 't' || verb === 'v' ? pad(String(v), f) : badVerb(verb, t, pad(String(v), f), f);
       if (u.cls === 'int') return formatInt(v, t, verb, f);
       if (u.cls === 'float') return formatFloat(v, u.bits, verb, f, t);
       if (u.cls === 'string') return formatString(v, verb, f, t);
@@ -240,6 +240,7 @@ function pad(s, f, zeroOk = false) {
   return ' '.repeat(fill) + s;
 }
 
+/** 動詞が型に合わない：%!動詞(型=値)。値の部分 text は、本物と同じく書式の幅・精度のまま %v で書いたもの（%.5z の 4 は int=00004） */
 function badVerb(verb, t, text, f) {
   return pad(ASCII(`%!${verb}(${typeString(t, true)}=`) + text + ASCII(')'), { ...f, width: 0 });
 }
@@ -262,9 +263,7 @@ function formatInt(v, t, verb, f) {
       const h = abs.toString(16).toUpperCase().padStart(4, '0');
       return pad(`U+${h}${f.sharp ? ` '${runeToString(v)}'` : ''}`, f);
     }
-    case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': case 's': case 't':
-      return badVerb(verb, t, abs.toString(10).replace(/^/, neg ? '-' : ''), f);
-    default: return badVerb(verb, t, (neg ? '-' : '') + abs.toString(10), f);
+    default: return badVerb(verb, t, formatInt(v, t, 'v', f), f);
   }
   if (f.prec !== undefined && f.prec >= 0) digits = f.prec === 0 && abs === 0n ? '' : digits.padStart(f.prec, '0');
   const sign = neg ? '-' : f.plus ? '+' : f.space ? ' ' : '';
@@ -283,7 +282,7 @@ function formatFloat(x, bits, verb, f, t) {
     case 'g': case 'G': body = formatFloatV(x, bits, verb, prec); break;
     case 'e': case 'E': body = formatFloatV(x, bits, verb, prec < 0 ? 6 : prec); break;
     case 'f': case 'F': body = formatFloatV(x, bits, 'f', prec < 0 ? 6 : prec); break;
-    default: return badVerb(verb, t, formatFloatV(x, bits), f);
+    default: return badVerb(verb, t, formatFloat(x, bits, 'v', f, t), f);
   }
   if (f.plus && !/^[-+]/.test(body)) body = `+${body}`;
   else if (f.space && !/^[-+]/.test(body)) body = ` ${body}`;
@@ -305,7 +304,7 @@ function formatString(s, verb, f, t = T.string) {
       return pad(verb === 'X' ? h.toUpperCase() : h, f);
     }
   }
-  return badVerb(verb, t, s, f);
+  return badVerb(verb, t, formatString(s, 'v', f, t), f);
 }
 
 function truncRunes(s, n) {
@@ -360,21 +359,70 @@ export function sprintln(args, ctx) {
   return `${args.map(([v, t]) => formatValue(v, t, 'v', {}, ctx)).join(' ')}\n`;
 }
 
+/** 書式の中の数（本物の parsenum。100 万を超える数は「数がない」とし、書式の終わりまで読んだことにする） */
+function parseNum(format, i, end) {
+  let num = 0, isNum = false;
+  for (; i < end && format[i] >= '0' && format[i] <= '9'; i++) {
+    if (num > 1e6 || num < -1e6) return [0, false, end];
+    num = num * 10 + (format.charCodeAt(i) - 48);
+    isNum = true;
+  }
+  return [num, isNum, i];
+}
+
+/** 引数番号 [n]（本物の parseArgNumber）。返すのは [0 から数えた番号, 読んだ長さ, 正しい形か] */
+function parseArgNumber(format, i) {
+  if (format.length - i < 3) return [0, 1, false];
+  for (let j = i + 1; j < format.length; j++) {
+    if (format[j] === ']') {
+      const [n, ok, newi] = parseNum(format, i + 1, j);
+      if (!ok || newi !== j) return [0, j - i + 1, false];
+      return [n - 1, j - i + 1, true];
+    }
+  }
+  return [0, 1, false];
+}
+
+/** 幅・精度の * に渡した引数を int として読む（本物の intFromArg）。整数でない・大きすぎるは「数がない」 */
+function intFromArg(args, argNum) {
+  if (argNum >= args.length) return [0, false, argNum];
+  const [v, t] = unwrap(args[argNum][0], args[argNum][1]);
+  let num = 0, isInt = false;
+  if (t && isInteger(t)) { num = Number(v); isInt = true; }
+  if (num > 1e6 || num < -1e6) { num = 0; isInt = false; }
+  return [num, isInt, argNum + 1];
+}
+
 /**
- * fmt.Sprintf（書式はバイトの列）
+ * fmt.Sprintf（書式はバイトの列）。本物の doPrintf と同じ順に読む：フラグ → 引数番号 → 幅 → 精度 → 引数番号 → 動詞。
+ * 引数番号 %[n]d は n 番目の引数（1 から数える）を使い、その後の動詞は n+1 番目から続ける。番号が範囲の外・形が正しくないときは
+ * %!d(BADINDEX)。番号を 1 回でも使ったら、余った引数（%!(EXTRA …)）は調べない
  * @param {number[]} [wrapped] fmt.Errorf のときだけ渡す。%w の引数の番号を書き足す（本物の p.wrappedErrs）
  */
 export function sprintf(format, args, ctx, wrapped) {
   let out = '';
-  let ai = 0;
-  for (let i = 0; i < format.length;) {
+  let argNum = 0;
+  let reordered = false;
+  const end = format.length;
+  for (let i = 0; i < end;) {
     const c = format[i];
     if (c !== '%') { out += c; i++; continue; }
     i++;
-    if (i >= format.length) { out += '%!(NOVERB)'; break; }
+    let goodArgNum = true;
+    let afterIndex = false;
+    /** 引数番号があれば読む（本物の argNumber） */
+    const argNumber = () => {
+      if (i >= end || format[i] !== '[') { afterIndex = false; return; }
+      reordered = true;
+      const [index, wid, ok] = parseArgNumber(format, i);
+      i += wid;
+      afterIndex = ok;
+      if (ok && index >= 0 && index < args.length) argNum = index;
+      else goodArgNum = false;
+    };
     const f = {};
     // フラグ
-    for (; i < format.length; i++) {
+    for (; i < end; i++) {
       const ch = format[i];
       if (ch === '+') f.plus = true;
       else if (ch === '-') f.minus = true;
@@ -383,38 +431,49 @@ export function sprintf(format, args, ctx, wrapped) {
       else if (ch === '0') f.zero = !f.minus;
       else break;
     }
+    argNumber();
     // 幅
-    if (format[i] === '*') {
+    if (i < end && format[i] === '*') {
       i++;
-      const a = args[ai++];
-      f.width = a ? Number(a[0]?.v ?? a[0]) : 0;
-      if (f.width < 0) { f.minus = true; f.width = -f.width; }
+      let present;
+      [f.width, present, argNum] = intFromArg(args, argNum);
+      if (!present) out += '%!(BADWIDTH)';
+      if (f.width < 0) { f.minus = true; f.zero = false; f.width = -f.width; }
+      afterIndex = false;
     } else {
-      let w = '';
-      while (/[0-9]/.test(format[i] ?? '')) w += format[i++];
-      if (w) f.width = Number(w);
+      let present;
+      [f.width, present, i] = parseNum(format, i, end);
+      if (afterIndex && present) goodArgNum = false;   // %[3]2d
     }
     // 精度
-    if (format[i] === '.') {
+    if (i < end && format[i] === '.') {
       i++;
-      if (format[i] === '*') { i++; const a = args[ai++]; f.prec = a ? Number(a[0]?.v ?? a[0]) : 0; }
-      else {
-        let p = '';
-        while (/[0-9]/.test(format[i] ?? '')) p += format[i++];
-        f.prec = p ? Number(p) : 0;
+      if (afterIndex) goodArgNum = false;   // %[3].2d
+      argNumber();
+      if (i < end && format[i] === '*') {
+        i++;
+        let present;
+        [f.prec, present, argNum] = intFromArg(args, argNum);
+        if (f.prec < 0) present = false;   // 負の精度は「精度なし」で、本物は %!(BADPREC) も書く
+        if (!present) { f.prec = undefined; out += '%!(BADPREC)'; }
+        afterIndex = false;
+      } else {
+        [f.prec, , i] = parseNum(format, i, end);
       }
     }
-    if (i >= format.length) { out += '%!(NOVERB)'; break; }
+    if (!afterIndex) argNumber();
+    if (i >= end) { out += '%!(NOVERB)'; break; }
     // 動詞（UTF-8 の 1 文字）
     const [vr, vn] = decodeRune(format, i);
     const verb = String.fromCodePoint(vr);
     i += vn;
     if (verb === '%') { out += '%'; continue; }
-    if (ai >= args.length) { out += ASCII(`%!${verb}(MISSING)`); continue; }
-    const [v, t] = args[ai++];
+    if (!goodArgNum) { out += ASCII(`%!${verb}(BADINDEX)`); continue; }
+    if (argNum >= args.length) { out += ASCII(`%!${verb}(MISSING)`); continue; }
+    const [v, t] = args[argNum++];
     if (verb === 'w') {
       // %w：fmt.Errorf の error の引数だけ %v として書く。ほかは %!w(型=値)
-      if (wrapped) wrapped.push(ai - 1);
+      if (wrapped) wrapped.push(argNum - 1);
       const [dv, dt] = unwrap(v, t);
       if (wrapped && implementsError(dv, dt)) { out += formatValue(v, t, 'v', f, ctx); continue; }
       out += dt ? badVerb(verb, dt, plainText(dv, dt), f) : formatValue(v, t, verb, f, ctx);
@@ -423,8 +482,8 @@ export function sprintf(format, args, ctx, wrapped) {
     if (verb === 'v') { if (f.plus) { f.plusV = true; f.plus = false; } if (f.sharp) { f.sharpV = true; f.sharp = false; } }
     out += formatValue(v, t, verb, f, ctx);
   }
-  if (ai < args.length) {
-    out += ASCII('%!(EXTRA ') + args.slice(ai).map(([v, t]) => {
+  if (!reordered && argNum < args.length) {
+    out += ASCII('%!(EXTRA ') + args.slice(argNum).map(([v, t]) => {
       const [, dt] = unwrap(v, t);
       return ASCII(`${dt ? typeString(dt, true) : '<nil>'}=`) + formatValue(v, t, 'v', {}, ctx);
     }).join(ASCII(', ')) + ASCII(')');
