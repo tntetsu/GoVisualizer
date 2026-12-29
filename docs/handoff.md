@@ -64,11 +64,11 @@
 20. **XR-064（`slices.Clone`）：済み。go-interpreter 0.1.4 を Release・公開済み**（12-27。細目は [handoff-history.md](handoff-history.md) の 12-27 の節）
 21. **`tests/library.test.js` の遅さ・JS のエンジンのタグ `multilang-lezer-2026.12.27`：済み、push 済み・CI 成功**（12-27。1c66f01・bb81c9d、run 52122563037。細目は [handoff-history.md](handoff-history.md) の 12-27 の節）。CI のテストの手順は 8 分 5 秒・6 分 34 秒で、前（4 分半〜7 分半）より速くはなっていない（手元では速くなった）
 22. **`slices` の 9 個・23. HAR-025（深い再帰の画面のテストを単独で流す）：済み、push 済み・CI 成功。go-interpreter 0.1.5 を Release・公開済み**（12-28。細目は [handoff-history.md](handoff-history.md) の 12-29 に移した節）。`slices` の残り 15 個（`Grow`・`Clip`・`Replace`・`Repeat`・`Chunk`・`IsSorted`・`SortStableFunc` など）はまだ。共有の画面の英語表示の残り（台帳 XR-067）は、田中さんが 2027-01-20 以降に直すと決めた（それまで触らない）
-24. **台帳 XR-071 の 6 つと、XR-075 の Go の分（`log`）：実装して、コミットした。push・Release・公開はまだ（田中さんの確認を取ってから）**（12-29、田中さんの依頼）。版は go-interpreter 0.1.6。
+24. **台帳 XR-071 の 6 つと、XR-075 の Go の分（`log`）：実装して、コミットした（73cf249）。push・Release・公開はまだ（田中さんの確認を取ってから）**（12-29、田中さんの依頼）。版は go-interpreter 0.1.6。
    XR-071：`fmt.Printf` の引数番号（`%[1]d`。fmt.js の `sprintf` を本物の doPrintf と同じ読み方に）・`time.Time{}` の表示（`String`・`IsZero`）・後で宣言する型の map のキー（検査を後回し）・`s[i](x)`（パーサーが添字の形 `asIndex` も付け、検査が選ぶ）・`m |= 1 << i`（型の決まっていないシフトは使われる所で型が決まる。check.js の `lazyOps`）・`"-0+"[d+1]`。
    XR-075：[ADR-016](adr/ADR-016-log-and-stderr.md)（このセッションが決めた。**田中さんに見てほしい決定**：扱う範囲・標準エラー出力はコンソールに赤い行で出した順・日付と時刻は仮の時計 2009-11-10 23:00:00 UTC から・組み込みの `println` もコンソールに出す）。`log`・`fmt.Fprint*`・`os.Stdout`・`os.Stderr`・`io.Writer`。共有の画面・共通コアは変えていない。
    一緒に直した前からの誤り：組み込みの `println`・`panic` の小数（Go 1.27 は `2.5`）・動詞が合わないときの値の書き方（`%!f(int=00004)`）・総称型への変換 `Box[int](x)` の内部の誤り・map のキーが別名のときの文面。突き合わせ（oracle.test.js）は標準エラー出力も比べる。題材 177〜193・compile-errors 302〜319・わざと壊す確認（mutation）15 個。
-   確認：`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（85 通り）・`test:alone` は通った。残り：小数の `%x`（16 進の小数）・`log.Output`・自分で書いた `io.Writer`・`time.Now` はまだ。台帳は XR-071 を done、XR-075 は Go の行にチェック（4 つとも付いたら done）
+   確認：`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（85 通り）・`test:alone` は通った。残り：小数の `%x`（16 進の小数）・`log.Output`・自分で書いた `io.Writer`・`time.Now` はまだ。台帳は XR-071 を done、XR-075 は Go の行にチェック（agentic-coding-notes の c76743c。push していない。CppVisualizer の行がまだなので XR-075 は open のまま）
 
 ### 利用者とのやり取りで決まっていること
 
