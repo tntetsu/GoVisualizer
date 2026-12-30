@@ -166,7 +166,10 @@ export function typeString(t, qualified = false) {
       const e = t.dir === 'both' && t.elem.kind === 'chan' && t.elem.dir === 'recv' ? `(${s(t.elem)})` : s(t.elem);
       return `${t.dir === 'recv' ? '<-chan' : t.dir === 'send' ? 'chan<-' : 'chan'} ${e}`;
     }
-    case 'struct': return `struct{${t.fields.map(f => (f.embedded ? s(f.type) : `${f.name} ${s(f.type)}`)).join('; ')}}`;
+    case 'struct':
+      // %T・panic の文面（qualified）は、本物（reflect）と同じく struct { x int; y string }
+      if (qualified) return t.fields.length ? `struct { ${t.fields.map(f => (f.embedded ? s(f.type) : `${f.name} ${s(f.type)}`)).join('; ')} }` : 'struct {}';
+      return `struct{${t.fields.map(f => (f.embedded ? s(f.type) : `${f.name} ${s(f.type)}`)).join('; ')}}`;
     case 'func': {
       // 名前つきの引数・結果（func(a int, b int) int）は、%T（qualified）では書かない（reflect と同じ）
       const pn = !qualified && t.names?.params.some(n => n) ? t.names.params : null;
@@ -180,7 +183,14 @@ export function typeString(t, qualified = false) {
       // 制約の型の和だけのインターフェース（[T int | float64] の制約）は、和の書き方で（本物の文面と同じ）
       if (t.terms && !t.methods.length && !t.written) return t.terms.map(tm => (tm.tilde ? '~' : '') + s(tm.type)).join(' | ');
       if (t.written && !qualified) return `interface{${t.written.join('; ')}}`;
-      return t.methods.length ? `interface{${t.methods.map(m => `${m.name}${typeString(m.type).slice(4)}`).join('; ')}}` : (qualified ? 'interface {}' : 'interface{}');
+      if (qualified) {
+        // %T・panic の文面は、本物（reflect）と同じく interface { M(int) string; main.m() }：
+        // メソッドは名前の順（大文字が先）、公開でない名前にはパッケージ名を付け、引数の名前は書かない
+        if (!t.methods.length) return 'interface {}';
+        const ms = [...t.methods].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+        return `interface { ${ms.map(m => `${/^[A-Z]/.test(m.name) ? '' : 'main.'}${m.name}${typeString(m.type, true).slice(4)}`).join('; ')} }`;
+      }
+      return t.methods.length ? `interface{${t.methods.map(m => `${m.name}${typeString(m.type).slice(4)}`).join('; ')}}` : 'interface{}';
     case 'tuple': return `(${t.types.map(s).join(', ')})`;
   }
   return '?';

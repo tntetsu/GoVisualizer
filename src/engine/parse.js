@@ -651,12 +651,15 @@ class Converter {
       }
       case 'String': {
         const r = unquote(this.text(n));
-        if (!r.ok) throw new GoSyntaxError('文字列の中の \\ の後の文字が正しくありません', this.pm.loc(n.from), r.error);
+        if (!r.ok) throw new GoSyntaxError('文字列の中の \\ の後の文字が正しくありません', this.pm.loc(n.from + r.at), r.error, { raw: true });
         return this.node('Literal', n.from, n.to, { kind: 'string', value: r.bytes, raw: this.text(n) });
       }
       case 'Rune': {
         const v = runeValue(this.text(n));
-        if (v === null) throw new GoSyntaxError('ルーンのリテラルの \\ の後の文字が正しくありません', this.pm.loc(n.from), 'unknown escape sequence');
+        if (v === null) {
+          const r = unquote(this.text(n));
+          throw new GoSyntaxError('ルーンのリテラルの \\ の後の文字が正しくありません', this.pm.loc(n.from + r.at), r.error, { raw: true });
+        }
         return this.node('Literal', n.from, n.to, { kind: 'rune', value: BigInt(v), raw: this.text(n) });
       }
       case 'Bool': return this.node('Identifier', n.from, n.to, { name: this.text(n) });

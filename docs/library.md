@@ -17,7 +17,7 @@ GoVisualizer のエンジンを、画面とは別に「Go のインタープリ�
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.6.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.7.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 [GitHub の Release](https://github.com/tntetsu/GoVisualizer/releases)（タグ `go-interpreter-vX.Y.Z`）から `go-interpreter-X.Y.Z.js` を取ってきて import する（npm にはまだ出していない。Node 22 以上）。
 
 ```js
-import { run } from './go-interpreter-0.1.6.js';
+import { run } from './go-interpreter-0.1.7.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 Release の `go-interpreter-cli-X.Y.Z.mjs`（ライブラリを中に含めた 1 ファイル）。
 
 ```bash
-node go-interpreter-cli-0.1.6.mjs main.go                    # 出力を表示する
-node go-interpreter-cli-0.1.6.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
-node go-interpreter-cli-0.1.6.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
+node go-interpreter-cli-0.1.7.mjs main.go                    # 出力を表示する
+node go-interpreter-cli-0.1.7.mjs main.go input.txt          # fmt.Scan が input.txt を読む（--stdin input.txt も同じ）
+node go-interpreter-cli-0.1.7.mjs main.go --trace out.json   # トレースを JSON で書く（traceToJSON の形）
 ```
 
 | 選択肢 | 意味 |
@@ -358,6 +358,7 @@ func main() {
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | 最初の版。共通コア `multilang-core-2026.12.08` |
+| 0.1.7 | 2026-12-30 | エラーなしで違う答えになっていたものを直した（台帳 XR-084）：`fmt.Printf` の `% x`・`% X`（文字列・`[]byte` のバイトの間を空白で区切る。`61 62`。前は `6162`）と、その `#`・精度（`%# x` は `0x61 0x62`、`%.2x` は先頭の 2 バイト）、文字列の 0 埋め（`%05s` は `0000a`）、`%T` が書く名前のないインターフェース型・構造体型（`interface { M(); main.m() }`・`struct { x int }`）、`%#v` の入れ子の中の nil のインターフェース（`[]error{error(nil)}`）。インターフェース型への型アサーションの panic の文面を本物と同じにした（`interface conversion: interface is nil, not main.I`・`main.T is not main.I: missing method m`）。正しいのに止まっていた `'\''`（ルーンのリテラルの中の `\'`）を読めるようにした。文字列・ルーンの `\` の後の文字が誤っているときの文面と位置を本物と同じにした（`unknown escape`。前は `syntax error: unknown escape sequence` で、位置がリテラルの先頭だった） |
 | 0.1.6 | 2026-12-29 | `log`（`Print`・`Fatal`・`Panic` の 3 つずつ、`SetFlags`・`SetPrefix`・`SetOutput`、`log.New`・`log.Default` と `*log.Logger` のメソッド）、`fmt.Fprint`・`Fprintf`・`Fprintln`、`os.Stdout`・`os.Stderr`、`io.Writer` を使えるようにした（[ADR-016](adr/ADR-016-log-and-stderr.md)。台帳 XR-075）。標準エラー出力は `consoleLogs` に `level: 'error'` で入る（`print`・`println` も）。エラーなしで違う答えになっていた 2 つを直した（台帳 XR-071）：`fmt.Printf` の引数番号（`%[1]d %#[1]x`。前は `%!…` の文字列になった）と、`time.Time{}` の表示（前は `{0 0}`）。正しいのに止まっていた 4 つを直した：後で宣言する型を map のキーにする struct（内部の誤り）、添字で取り出した関数の呼び出し `s[i](x)`、`m \|= 1 << i`（`m` が `uint32`。型のない定数のシフトの型は使われる所で決まる）、定数の文字列の添字 `"-0+"[d+1]`。組み込みの `print`・`println`・`panic` の小数の書き方を Go 1.27 と同じにした（`2.5`。前は `+2.500000e+000`） |
 | 0.1.5 | 2026-12-28 | `slices` の `IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc` を使えるようにした。`&s[0]` のように構造体・配列の要素を指すポインタから、`copy`・`clear`・容量の足りる `append` の書き込みが見えるようにした（前は古い値のままだった）。`slices` の関数に渡した引数の型が合わないときの文面を本物と同じにし、本物がエラーにする `slices.Contains([]any{1}, s)` を通さないようにした。負の数での切り出し（`s[n:]`）の panic の文面を本物と同じにし、文字列の `t[n:]` を通さないようにした |
 | 0.1.4 | 2026-12-27 | `slices.Clone`（スライスの中身を新しい配列に写す。`nil` は `nil` のまま、容量は本物と同じ）を使えるようにした（台帳 XR-064） |

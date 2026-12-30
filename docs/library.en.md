@@ -17,7 +17,7 @@ One ES module with no other dependencies (the shared core and `@lezer/go` are bu
 
 ```html
 <script type="module">
-  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.6.js';
+  import { run, createDebugger, toJSON } from 'https://tntetsu.github.io/GoVisualizer/lib/go-interpreter-0.1.7.js';
 
   const result = run(`package main
 
@@ -45,7 +45,7 @@ func main() {
 Download `go-interpreter-X.Y.Z.js` from the [GitHub Releases](https://github.com/tntetsu/GoVisualizer/releases) (tag `go-interpreter-vX.Y.Z`) and import it (not on npm yet; Node 22 or later).
 
 ```js
-import { run } from './go-interpreter-0.1.6.js';
+import { run } from './go-interpreter-0.1.7.js';
 const { status, output, error } = run(source, { stdin: '3 4\n' });
 ```
 
@@ -54,9 +54,9 @@ const { status, output, error } = run(source, { stdin: '3 4\n' });
 `go-interpreter-cli-X.Y.Z.mjs` in the Release (one file with the library bundled in).
 
 ```bash
-node go-interpreter-cli-0.1.6.mjs main.go                    # print the output
-node go-interpreter-cli-0.1.6.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
-node go-interpreter-cli-0.1.6.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
+node go-interpreter-cli-0.1.7.mjs main.go                    # print the output
+node go-interpreter-cli-0.1.7.mjs main.go input.txt          # fmt.Scan reads input.txt (same as --stdin input.txt)
+node go-interpreter-cli-0.1.7.mjs main.go --trace out.json   # write the trace as JSON (the traceToJSON format)
 ```
 
 | Option | Meaning |
@@ -360,6 +360,7 @@ Old versions are not fixed (a bug fix is a new PATCH). The contents of a version
 | Version | Date | Changes |
 |---|---|---|
 | 0.1.0 | 2026-12-12 | First version. Shared core `multilang-core-2026.12.08` |
+| 0.1.7 | 2026-12-30 | Fixed cases that gave a wrong answer without an error (ledger XR-084): `% x` and `% X` in `fmt.Printf` (bytes of a string or `[]byte` separated by spaces: `61 62`; it was `6162`), together with `#` and the precision (`%# x` gives `0x61 0x62`, `%.2x` the first 2 bytes), zero padding of strings (`%05s` gives `0000a`), unnamed interface and struct types written by `%T` (`interface { M(); main.m() }`, `struct { x int }`), and a nil interface nested in a value with `%#v` (`[]error{error(nil)}`). The panic message of a type assertion to an interface type is now the same as the real one (`interface conversion: interface is nil, not main.I`, `main.T is not main.I: missing method m`). `'\''` (`\'` in a rune literal), which is correct but used to stop, can now be read. The message and position for a wrong character after `\` in a string or rune literal are now the same as the real ones (`unknown escape`; it was `syntax error: unknown escape sequence` at the start of the literal) |
 | 0.1.6 | 2026-12-29 | `log` (`Print`, `Fatal` and `Panic` in their three forms, `SetFlags`, `SetPrefix`, `SetOutput`, `log.New`, `log.Default` and the methods of `*log.Logger`), `fmt.Fprint`, `Fprintf`, `Fprintln`, `os.Stdout`, `os.Stderr` and `io.Writer` can be used ([ADR-016](adr/ADR-016-log-and-stderr.md)). Standard error goes into `consoleLogs` with `level: 'error'` (`print`/`println` too). Fixed two cases that gave a wrong answer without an error: argument indexes in `fmt.Printf` (`%[1]d %#[1]x`; it printed a `%!…` string) and printing `time.Time{}` (it printed `{0 0}`). Fixed four correct programs that stopped: a struct with a map keyed by a type declared later (an internal error), calling a function taken by index `s[i](x)`, `m \|= 1 << i` with `m` a `uint32` (the type of an untyped constant shift is decided where it is used), and indexing a constant string `"-0+"[d+1]`. The built-in `print`, `println` and `panic` now write floats as Go 1.27 does (`2.5`; it was `+2.500000e+000`) |
 | 0.1.5 | 2026-12-28 | `IndexFunc`, `ContainsFunc`, `Insert`, `Delete`, `DeleteFunc`, `Compact`, `Concat`, `MaxFunc` and `MinFunc` of `slices` can be used. Pointers to struct and array elements (`&s[0]`) now see writes by `copy`, `clear` and an `append` that fits the capacity (they kept the old value before). Type mismatches in arguments to `slices` functions give the same message as Go, and `slices.Contains([]any{1}, s)`, which Go rejects, is rejected. Slicing with a negative index (`s[n:]`) gives the same panic message as Go, and a string `t[n:]` is no longer accepted |
 | 0.1.4 | 2026-12-27 | `slices.Clone` (copies the elements of a slice into a new array; `nil` stays `nil`, and the capacity matches Go) can be used |

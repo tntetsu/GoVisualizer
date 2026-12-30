@@ -102,8 +102,11 @@ function fakeAddress(v) {
  * @param {number} depth 入れ子の深さ
  */
 export function formatValue(v, t, verb, f, ctx, depth = 0) {
+  const declared = t;
   [v, t] = unwrap(v, t);
   if (t === null) {
+    // 入れ子の中の nil のインターフェース：%#v は型を付ける（[]error{error(nil)}。いちばん外は <nil>）
+    if (f.sharpV && depth > 0 && declared) return ASCII(`${typeString(declared, true)}(nil)`);
     if (verb === 'T' || verb === 'v') return pad('<nil>', f);
     return pad(`%!${verb}(<nil>)`, f);
   }
@@ -290,18 +293,30 @@ function formatFloat(x, bits, verb, f, t) {
   return pad(body, f, Number.isFinite(x));
 }
 
+/** 文字列の幅そろえ。本物（fmt の padString）と同じく、0 のフラグは文字列も 0 で埋める（%05s の a は 0000a。符号は見ない） */
+function padString(s, f) {
+  if (!f.zero || f.minus || !f.width) return pad(s, f);
+  return '0'.repeat(Math.max(0, f.width - stringRunes(s).length)) + s;
+}
+
 function formatString(s, verb, f, t = T.string) {
   switch (verb) {
     case 'v': case 's': {
-      if (f.sharpV) return pad(quoteString(s), f);
+      if (f.sharpV) return padString(quoteString(s), f);
       const r = f.prec !== undefined && f.prec >= 0 ? truncRunes(s, f.prec) : s;
-      return pad(r, f);
+      return padString(r, f);
     }
-    case 'q': return pad(quoteString(f.prec !== undefined && f.prec >= 0 ? truncRunes(s, f.prec) : s), f);
+    case 'q': return padString(quoteString(f.prec !== undefined && f.prec >= 0 ? truncRunes(s, f.prec) : s), f);
     case 'x': case 'X': {
-      let h = '';
-      for (let i = 0; i < s.length; i++) h += s.charCodeAt(i).toString(16).padStart(2, '0');
-      return pad(verb === 'X' ? h.toUpperCase() : h, f);
+      // 本物（fmt の fmtSbx）と同じ：精度はバイトの数の上限、空白のフラグはバイトの間を空白で区切る（% x → 61 62）、
+      // # は 0x を付ける（空白と一緒なら、バイトごとに付ける）
+      const n = f.prec !== undefined && f.prec >= 0 ? Math.min(f.prec, s.length) : s.length;
+      const pre = f.sharp ? `0${verb}` : '';
+      const hex = [];
+      for (let i = 0; i < n; i++) hex.push(s.charCodeAt(i).toString(16).padStart(2, '0'));
+      let h = f.space ? hex.map(b => pre + b).join(' ') : (n > 0 ? pre : '') + hex.join('');
+      if (verb === 'X') h = h.toUpperCase();
+      return padString(h, f);
     }
   }
   return badVerb(verb, t, formatString(s, 'v', f, t), f);

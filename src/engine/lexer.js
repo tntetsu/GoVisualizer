@@ -126,7 +126,7 @@ export function parseFloatLiteral(text) {
 
 /**
  * 文字列・ルーンのリテラルの中身を読む。
- * @returns {{ ok: true, bytes: string } | { ok: false, error: string }}  bytes は Go の文字列（バイトの列）
+ * @returns {{ ok: true, bytes: string } | { ok: false, error: string, at: number }}  bytes は Go の文字列（バイトの列）
  */
 export function unquote(text) {
   if (text[0] === '`') return { ok: true, bytes: encodeString(text.slice(1, -1).replace(/\r/g, '')) };
@@ -143,7 +143,7 @@ export function unquote(text) {
     const e = body[++i];
     const simple = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '\\': 92, "'": 39, '"': 34 };
     if (e in simple) {
-      if ((e === "'" && text[0] === '"') || (e === '"' && text[0] === "'")) return { ok: false, error: 'unknown escape sequence' };
+      if ((e === "'" && text[0] === '"') || (e === '"' && text[0] === "'")) return { ok: false, error: 'unknown escape', at: i + 1 };
       out += String.fromCharCode(simple[e]);
     } else if (e === 'x') {
       out += String.fromCharCode(parseInt(body.slice(i + 1, i + 3), 16));
@@ -156,7 +156,8 @@ export function unquote(text) {
       out += encodeString(String.fromCodePoint(parseInt(body.slice(i + 1, i + 1 + n), 16)));
       i += n;
     } else {
-      return { ok: false, error: 'unknown escape sequence' };
+      // at：\ の次の文字の位置（text の中。本物のエラーの位置と同じ）
+      return { ok: false, error: 'unknown escape', at: i + 1 };
     }
   }
   return { ok: true, bytes: out };
@@ -166,7 +167,8 @@ export function unquote(text) {
 export function runeValue(text) {
   const body = text.slice(1, -1);
   if (body[0] !== '\\') return body.codePointAt(0);
-  const r = unquote(`"${body}"`);
+  // ルーンの引用符のまま読む（'\'' は正しく、'\"' は誤り。文字列ではその逆）
+  const r = unquote(`'${body}'`);
   if (!r.ok) return null;
   const s = r.bytes;
   if (s.length === 1) return s.charCodeAt(0);

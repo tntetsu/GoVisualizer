@@ -2,6 +2,14 @@
 
 [handoff.md](handoff.md) の「0. 最新」の古いもの。新しいものを先頭に足す。
 
+## 2026-12-30 に引継ぎから移した節（12-29 の台帳 XR-071・XR-075 の Go の分と 0.1.6 の Release）
+
+24. **台帳 XR-071 の 6 つと、XR-075 の Go の分（`log`）：実装した（73cf249）。push・Release・公開済み**（12-29、田中さんの依頼と「push して、Release を作って、公開してください」）。39200ab まで push・CI 成功（run 52517532335）、Release `go-interpreter-v0.1.6`（39200ab）、公開 run 52518772020（公開版で lib の 0.1.6・最新の写し・サイトのエンジン・マニュアルを確かめた）。0.1.5 との違いは 1138 件のうち 74 件（新しい題材 70 件と、題材 23 の `println` の小数・題材 120 の `time.Time` のフィールド）。
+   XR-071：`fmt.Printf` の引数番号（`%[1]d`。fmt.js の `sprintf` を本物の doPrintf と同じ読み方に）・`time.Time{}` の表示（`String`・`IsZero`）・後で宣言する型の map のキー（検査を後回し）・`s[i](x)`（パーサーが添字の形 `asIndex` も付け、検査が選ぶ）・`m |= 1 << i`（型の決まっていないシフトは使われる所で型が決まる。check.js の `lazyOps`）・`"-0+"[d+1]`。
+   XR-075：[ADR-016](adr/ADR-016-log-and-stderr.md)（このセッションが決めた。**田中さんに見てほしい決定**：扱う範囲・標準エラー出力はコンソールに赤い行で出した順・日付と時刻は仮の時計 2009-11-10 23:00:00 UTC から・組み込みの `println` もコンソールに出す）。`log`・`fmt.Fprint*`・`os.Stdout`・`os.Stderr`・`io.Writer`。共有の画面・共通コアは変えていない。
+   一緒に直した前からの誤り：組み込みの `println`・`panic` の小数（Go 1.27 は `2.5`）・動詞が合わないときの値の書き方（`%!f(int=00004)`）・総称型への変換 `Box[int](x)` の内部の誤り・map のキーが別名のときの文面。突き合わせ（oracle.test.js）は標準エラー出力も比べる。題材 177〜193・compile-errors 302〜319・わざと壊す確認（mutation）15 個。
+   確認：`coverage:check`・`test:dom`（39 本・2769 件が同じ）・`mutation:check`（85 通り）・`test:alone` は通った。残り：小数の `%x`（16 進の小数）・`log.Output`・自分で書いた `io.Writer`・`time.Now` はまだ。台帳は XR-071 を done、XR-075 は Go の行にチェック（agentic-coding-notes の c76743c と、Release・公開の追記 4557a07。どちらも push 済み。4557a07 の push では、田中さんの許可で RsVisualizer のセッションの 6242509（XR-072 を済みに）も一緒に出した。CppVisualizer の行がまだなので XR-075 は open のまま）
+
 ## 2026-12-29 に引継ぎから移した節（12-27・12-28 の slices の 9 個と HAR-025、0.1.5 の Release）
 
 22. **`slices` の 9 個（`IndexFunc`・`ContainsFunc`・`Insert`・`Delete`・`DeleteFunc`・`Compact`・`Concat`・`MaxFunc`・`MinFunc`）：実装して、コミットした（8330384。push 済み・CI 成功）。go-interpreter 0.1.5 を Release・公開済み**（12-27、田中さん「slices の 9 個を進めてください」）。

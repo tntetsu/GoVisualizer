@@ -262,6 +262,17 @@ const MUTATIONS = [
     ['log.Panic が panic しない（書くだけ）', 'src/engine/builtins.js', "  if (m[1] === 'Panic') throw ctx.textPanic(s);\n", '', 'tests/adr-examples.test.js'],
     ['log の日付と時刻が、仮の時計で進まない', 'src/engine/builtins.js', 'const { date, nanos } = clockParts(ctx.rt.sched?.now ?? 0);', 'const { date, nanos } = clockParts(0);', 'tests/adr-examples.test.js'],
     ['自分で書いた io.Writer を、黙って捨てる（まだ対応していませんと言わない）', 'src/engine/builtins.js', '  throw unsupportedWriter(ctx.loc);', '  return () => {};', 'tests/adr-examples.test.js'],
+    // 台帳 XR-084（% x・'\''・インターフェース型への型アサーションの panic）
+    ['% x の空白のフラグで、バイトの間を区切らない（6162）', 'src/engine/fmt.js', '      let h = f.space ? hex.map(b => pre + b).join(\' \') : (n > 0 ? pre : \'\') + hex.join(\'\');', '      let h = (n > 0 ? pre : \'\') + hex.join(\'\');', 'tests/engine.test.js'],
+    ['文字列の %.2x の精度（バイトの数の上限）を見ない', 'src/engine/fmt.js', '      const n = f.prec !== undefined && f.prec >= 0 ? Math.min(f.prec, s.length) : s.length;', '      const n = s.length;', 'tests/engine.test.js'],
+    ['文字列を 0 で埋めない（%05s が空白になる）', 'src/engine/fmt.js', '  if (!f.zero || f.minus || !f.width) return pad(s, f);', '  if (true) return pad(s, f);', 'tests/engine.test.js'],
+    ['%#v の入れ子の nil のインターフェースに型を付けない（<nil>）', 'src/engine/fmt.js', '    if (f.sharpV && depth > 0 && declared) return ASCII(`${typeString(declared, true)}(nil)`);', '', 'tests/engine.test.js'],
+    ['ルーンのリテラルを文字列の引用符で読む（\'\\\'\' が誤りになる）', 'src/engine/lexer.js', '  const r = unquote(`\'${body}\'`);', '  const r = unquote(`"${body}"`);', 'tests/engine.test.js'],
+    ['エスケープの誤りの位置を、リテラルの先頭にする', 'src/engine/parse.js', 'this.pm.loc(n.from + r.at), r.error, { raw: true });\n        return this.node(\'Literal\', n.from, n.to, { kind: \'string\'', 'this.pm.loc(n.from), r.error, { raw: true });\n        return this.node(\'Literal\', n.from, n.to, { kind: \'string\'', 'tests/engine.test.js'],
+    ['nil のインターフェース型への変換の panic に、元の型を書く（interface {} is nil）', 'src/engine/interpreter.js', '    if (isIface(t) && v === null) {', '    if (false) {', 'tests/engine.test.js'],
+    ['インターフェース型への変換の panic に、足りないメソッドを書かない', 'src/engine/interpreter.js', '    } else if (isIface(t)) {\n      const miss', '    } else if (false) {\n      const miss', 'tests/engine.test.js'],
+    ['%T の名前のないインターフェース型のメソッドを、名前の順に並べない', 'src/engine/types.js', '        const ms = [...t.methods].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));', '        const ms = [...t.methods];', 'tests/engine.test.js'],
+    ['%T の名前のない構造体型を、空白なしで書く（struct{x int}）', 'src/engine/types.js', '      if (qualified) return t.fields.length ? `struct { ', '      if (false) return t.fields.length ? `struct { ', 'tests/engine.test.js'],
   ].map(([name, file, from, to, test]) => ({ name: `エンジン：${name}`, file, from, to, test })),
   // インタープリター単体（ADR-012）。CppVisualizer の「ライブラリ：」の写し
   ...[

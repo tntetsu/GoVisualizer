@@ -1089,9 +1089,21 @@ function typeAssert(v, node, commaOk) {
   if (!ok) {
     const it = typeString(node.expression.gtype, true);
     const has = v === null ? 'nil' : typeString(v.t, true);
-    const p = new GoPanic('conversion', `インターフェースの値の型は ${has} で、${typeString(t, true)} ではありません`, node.loc,
-      `panic: interface conversion: ${it} is ${has}, not ${typeString(t, true)}`);
-    p.value = box({ __type__: 'GoError', msg: `interface conversion: ${it} is ${has}, not ${typeString(t, true)}` }, RUNTIME_ERROR);
+    const want = typeString(t, true);
+    // 本物（runtime の TypeAssertionError）と同じ文面。インターフェース型への変換は、元の型を書かず（interface is nil）、
+    // nil でなければ、名前の順で最初に足りないメソッドを書く
+    let ja = `インターフェースの値の型は ${has} で、${want} ではありません`;
+    let msg = `interface conversion: ${it} is ${has}, not ${want}`;
+    if (isIface(t) && v === null) {
+      ja = `インターフェースの値は nil で、${want} ではありません`;
+      msg = `interface conversion: interface is nil, not ${want}`;
+    } else if (isIface(t)) {
+      const miss = [...under(t).methods].map(m => m.name).sort().find(name => !findMethod(v.t, name));
+      ja = `型 ${has} は ${want} を満たしません（メソッド ${miss} がありません）`;
+      msg = `interface conversion: ${has} is not ${want}: missing method ${miss}`;
+    }
+    const p = new GoPanic('conversion', ja, node.loc, `panic: ${msg}`);
+    p.value = box({ __type__: 'GoError', msg }, RUNTIME_ERROR);
     throw p;
   }
   return isIface(t) ? v : copyValue(v.v);

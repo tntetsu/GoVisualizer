@@ -847,3 +847,47 @@ test('log と出し先（ADR-016）：既定は標準エラー出力。SetOutput
   assert.equal(Buffer.from(r.stdout).toString(), 'main.go:16: P b 1\ne\nwb\n"L:7\\n" 3 <nil> 3 "P " 0 true\n');
   assert.equal(r.stderr, 'main.go:12: a\nL:c\nd\nws\n');
 });
+
+// ── 台帳 XR-084（開発に使っていない題材で見つけた誤りの 2 回目）。期待は本物の Go 1.27 の出力 ──
+test('% x・% X（台帳 XR-084）：文字列・[]byte のバイトの間を空白で区切る。# は 0x、精度はバイトの数、0 のフラグは文字列も 0 で埋める', () => {
+  const p = (args) => out(main(`\tfmt.Printf(${args})\n\tfmt.Println()`, '', FMT));
+  assert.equal(p('"[% x][% X][% x][% X]", "ab", "ab\\xff", []byte("abc"), []byte{0xde, 0xad}'), '[61 62][61 62 FF][61 62 63][DE AD]\n');
+  assert.equal(p('"[% x][% x][% x]", "", []byte{}, "a"'), '[][][61]\n');
+  assert.equal(p('"[%# x][%# X][%#x][%#X][%#x]", "ab", []byte("abc"), "ab", []byte("abc"), ""'), '[0x61 0x62][0X61 0X62 0X63][0x6162][0X616263][]\n');
+  assert.equal(p('"[% 10x][%- 10x]|[% 010x]", "ab", []byte("abc"), "ab"'), '[     61 62][61 62 63  ]|[0000061 62]\n');
+  assert.equal(p('"[% .2x][%.2x][%# .2x][%.9x]", "abcd", []byte("abc"), "abcd", "ab"'), '[61 62][6162][0x61 0x62][6162]\n');
+  assert.equal(p('"[% x][% x][% x]", 255, -255, []int{10, 11}'), '[ ff][-ff][[ a  b]]\n', '整数では、空白は符号の場所');
+  assert.equal(p('"[%05s][%-05s][%05q][%05x][%05s]", "a", "a", "a", "a", "-a"'), '[0000a][a    ][00"a"][00061][000-a]\n');
+});
+
+test("ルーンのリテラルの \\'（台帳 XR-084）：'\\'' は 39。'\\\"'・\"\\'\"・\\q は、本物と同じ位置（\\ の次の文字）で unknown escape", () => {
+  assert.equal(out(main("\tc := '\\''\n\tfmt.Println(c, string(c), '\"', \"'\", \"\\\"\", '\\\\')", '', FMT)), '39 \' 34 \' " 92\n');
+  for (const lit of ["'\\\"'", "\"\\'\"", "'\\q'", '"a\\qb"']) {
+    const e = runFail(main(`\tc := ${lit}\n\t_ = c`));
+    assert.equal(e.go, 'unknown escape', lit);
+    assert.equal(e.column, 7 + lit.indexOf('\\') + 1, lit);
+  }
+});
+
+test('インターフェース型への型アサーションの panic（台帳 XR-084）：nil は interface is nil、nil でなければ名前の順で最初に足りないメソッド', () => {
+  const go = (body, decls = '') => runFail(main(body, decls)).cause.go.split('\n')[0];
+  assert.equal(go('\tvar i interface{}\n\t_ = i.(interface{ m() })'), 'panic: interface conversion: interface is nil, not interface { main.m() }');
+  assert.equal(go('\tvar i interface{}\n\t_ = i.(I)', 'type I interface{ m() }'), 'panic: interface conversion: interface is nil, not main.I');
+  assert.equal(go('\tvar i error\n\t_ = i.(interface {\n\t\tm(a, b int) (x string, err error)\n\t\tM(f func(int) bool, xs ...string)\n\t})'),
+    'panic: interface conversion: interface is nil, not interface { M(func(int) bool, ...string); main.m(int, int) (string, error) }');
+  assert.equal(go('\tvar i interface{}\n\t_ = i.(interface{})'), 'panic: interface conversion: interface is nil, not interface {}');
+  assert.equal(go('\tvar i interface{}\n\t_ = i.(int)'), 'panic: interface conversion: interface {} is nil, not int', '具体的な型への変換は今までどおり');
+  assert.equal(go('\tvar i interface{} = 1\n\t_ = i.(interface{ m() })'), 'panic: interface conversion: int is not interface { main.m() }: missing method m');
+  assert.equal(go('\tvar i interface{} = T{}\n\t_ = i.(interface {\n\t\tm()\n\t\tb()\n\t\tM()\n\t})', 'type T struct{}\n\nfunc (T) m() {}'),
+    'panic: interface conversion: main.T is not interface { M(); main.b(); main.m() }: missing method M');
+  assert.equal(go('\tvar e any = struct{ x int }{1}\n\t_ = e.(struct{ y int })'), 'panic: interface conversion: interface {} is struct { x int }, not struct { y int }');
+});
+
+test('%T・%#v の名前のない型（台帳 XR-084 と同じ原因）：interface { M(); main.m() }・struct { x int }。入れ子の nil のインターフェースは 型(nil)', () => {
+  const p = (args, decls = '') => out(main(`\tfmt.Printf(${args})\n\tfmt.Println()`, decls, FMT));
+  assert.equal(p('"%T|%T", []interface {\n\t\tm()\n\t\tA(x int) string\n\t}{}, []interface{}{}'), '[]interface { A(int) string; main.m() }|[]interface {}\n');
+  assert.equal(p('"%T|%T|%T", struct{}{}, struct{ x, y int }{}, struct {\n\t\tT\n\t\tp *T\n\t}{}', 'type T struct{ a int }'), 'struct {}|struct { x int; y int }|struct { main.T; p *main.T }\n');
+  assert.equal(p('"%#v|%v", struct{ x, y int }{1, 2}, struct{ x, y int }{1, 2}'), 'struct { x int; y int }{x:1, y:2}|{1 2}\n');
+  assert.equal(p('"%v|%#v|%#v|%#v", []error{nil}, []error{nil}, []any{nil, 1}, struct{ e error }{}'), '[<nil>]|[]error{error(nil)}|[]interface {}{interface {}(nil), 1}|struct { e error }{e:error(nil)}\n');
+  assert.equal(p('"%#v|%v", nil, nil'), '<nil>|<nil>\n', 'いちばん外の nil は <nil>');
+});
