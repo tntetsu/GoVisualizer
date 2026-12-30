@@ -55,6 +55,13 @@ const MUTATIONS = [
     ['後回しにしても、全部を確かめた印を書く', "deferAlone ? 'coverage-part' : 'coverage'", "'coverage'"],
     ['後回しにした確認のあとでソースが変わっても、印を仕上げる', '  if (!r.ok) return false;', '  if (!r.stamp) return false;'],
   ].map(([name, from, to]) => ({ name: `単独のテスト：${name}`, file: 'scripts/lib/alone-tests.mjs', from, to, test: 'tests/harness.test.js' })),
+  // 画面のテストの一時的な JSON を残さない（台帳 XR-077）
+  { name: '画面の道具：書いたプログラムの一時的な JSON を、閉じても消さない', file: 'scripts/lib/go-page.mjs',
+    from: 'await ctx.dispose(); removeTemps();', to: 'await ctx.dispose();', test: 'tests/ui-deep-recursion.test.js' },
+  { name: 'ビルド：動いていないプロセスの一時的な JSON を消さない', file: 'scripts/build.mjs',
+    from: "    removeStaleTemps(join(site.out, 'samples'));\n", to: '', test: 'tests/ui-deep-recursion.test.js' },
+  { name: 'ビルド：動いているプロセスの一時的な JSON まで消す', file: 'scripts/build.mjs',
+    from: "if (e.code === 'ESRCH') rmSync(join(dir, f), { force: true }); }", to: "{} } rmSync(join(dir, f), { force: true });", test: 'tests/ui-deep-recursion.test.js' },
   // メモリのビューのスライス（ADR-006）
   { name: '言語プロファイル：スライスの中身（slice）を返さない（メモリのビューが要素の写しの箱に戻る）', file: 'src/lang/go.js',
     from: '    if (!isGoSlice(v)) return null;\n    return { target: v.array', to: '    return null;\n    return { target: v.array', test: 'tests/ui-memory.test.js' },

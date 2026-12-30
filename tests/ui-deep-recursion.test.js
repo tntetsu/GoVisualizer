@@ -8,14 +8,26 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { openSite } from '../scripts/lib/go-page.mjs';
 import { MAX_CALL_DEPTH } from '../src/engine/interpreter.js';
 
 const TABS = ['state', 'trace', 'exectrace', 'subst', 'exprtrace', 'colorbox', 'heatmap', 'calltree', 'lifetime', 'controlflow', 'memory', 'objgraph'];
 
+// 動いていないプロセスが残した一時的な JSON（pid は Linux の上限より大きい数）。ビルドが消すことを下のテストで確かめる
+const SAMPLES = new URL('../web/samples/', import.meta.url).pathname;
+const STALE = `${SAMPLES}_ui-2000000000-0.json`;
+// 動いているプロセス（このテスト自身）の分は、並んで流れているテストのものなので、ビルドが残す
+const LIVE = `${SAMPLES}_ui-${process.pid}-999.json`;
+
 let site;
-before(async () => { site = await openSite({ port: 8167 }); });
-after(async () => { await site?.close(); });
+before(async () => {
+  mkdirSync(SAMPLES, { recursive: true });
+  writeFileSync(STALE, '{}');
+  writeFileSync(LIVE, '{}');
+  site = await openSite({ port: 8167 });
+});
+after(async () => { await site?.close(); rmSync(LIVE, { force: true }); });
 
 test(`HAR-033（Cpp）：止まらない再帰が上限（${MAX_CALL_DEPTH} 段）で止まったあとも、画面が最後まで進み、全タブでエラーが出ない`, async () => {
   const code = 'package main\n\nimport "fmt"\n\nfunc f(n int) int {\n\treturn f(n + 1)\n}\n\nfunc main() {\n\tfmt.Println(f(0))\n}\n';
@@ -32,4 +44,15 @@ test(`HAR-033（Cpp）：止まらない再帰が上限（${MAX_CALL_DEPTH} 段�
     await page.waitForTimeout(200);
   }
   assert.deepEqual(page.errors, []);
+});
+
+test('書いたプログラムの一時的な JSON（web/samples/_ui-*.json）を残さない：閉じたら消える。動いていないプロセスの分はビルドが消す（台帳 XR-077）', async () => {
+  assert.ok(existsSync(LIVE), 'ビルドが、動いているプロセスの一時的な JSON まで消した');
+  rmSync(LIVE);
+  const mine = () => readdirSync(SAMPLES).filter(f => f.startsWith(`_ui-${process.pid}-`));
+  assert.ok(mine().length > 0, '前のテストが置いた一時的な JSON がない（このテストが何も確かめていない）');
+  await site.close();
+  site = null;
+  assert.deepEqual(mine(), []);
+  assert.equal(existsSync(STALE), false, 'ビルドが、動いていないプロセスの一時的な JSON を消していない');
 });
